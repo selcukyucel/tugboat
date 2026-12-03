@@ -425,6 +425,8 @@ def decide(
         if surface == CLAUDE:
             return Decision(ASK, f"{what} The developer decides whether the agent may run it.")
         return Decision(DENY, f"{what} An agent may not run it here. Tell the developer, who can run it themselves in a terminal.")
+    if runs_tug(command, "expire"):
+        return Decision(DENY, "Tugboat: `tug expire` removes task records from the team repo for the whole team. A teammate runs it in a terminal and confirms. Tell the developer that it is due.")
     if runs_tug(command, "records", "discard"):
         return Decision(DENY, "Tugboat: `tug records discard` deletes a task record. Only the developer runs it, in a terminal. Tell them which record and why.")
     if runs_tug(command, "records", "publish"):

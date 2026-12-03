@@ -233,12 +233,13 @@ def _why(state: str, signer: str, author: str) -> str | None:
     return None
 
 
-def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick: bool = False) -> Checked:
+def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick: bool = False, listing: Listing | None = None) -> Checked:
     """Every record that may be used, or every one of one story, and the published ones that may not. Needs no network.
 
     `quick` is for a session start: it checks at most `QUICK_BUDGET` new commits.
+    `listing` is a read of the same records that the caller already made.
     """
-    listing = recordstore.read_all(address, task)
+    listing = recordstore.read_all(address, task) if listing is None else listing
     store = recordstore.folder(address)
     if not listing.records or not recordstore.is_worktree(store):
         return Checked(listing, ())

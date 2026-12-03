@@ -57,12 +57,14 @@ class DispatchTests(unittest.TestCase):
 
     def test_a_planned_command_says_it_is_not_built_and_does_nothing(self):
         planned = [command.name for command in cli.COMMANDS if command.handler is None]
-        self.assertIn("expire", planned)
-        for name in planned:
-            with self.subTest(name=name):
-                code, out, err = run(name, "--anything", "extra")
-                self.assertEqual((code, out), (EXIT_NOT_BUILT, ""))
-                self.assertIn(f"'{name}' is not built yet", err)
+        self.assertEqual(planned, [])  # every command in the README is built
+        commands = (*cli.COMMANDS, cli.Command("later", "A command still to come"))
+        with mock.patch.object(cli, "COMMANDS", commands):
+            for name in ["later"]:
+                with self.subTest(name=name):
+                    code, out, err = run(name, "--anything", "extra")
+                    self.assertEqual((code, out), (EXIT_NOT_BUILT, ""))
+                    self.assertIn(f"'{name}' is not built yet", err)
 
     def test_command_names_are_unique(self):
         names = [command.name for command in cli.COMMANDS]

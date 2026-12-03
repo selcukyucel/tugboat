@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.37.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.38.0
 tug version
 ```
 
@@ -148,7 +148,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
 | `tug update` | Updates `tug` to the newest release | Works |
-| `tug expire` | Removes records older than six months, after confirmation | Not built yet |
+| `tug expire` | Removes task records older than six months from the team repo's `records` branch, after a teammate confirms in a terminal | Works |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
 | `tug hook session-start` | Called by the agent tool at the start of a session. Syncs and reports to the agent. | Works |
 | `tug hook pre-tool-use` | Called by the agent tool before each tool call. Allows, asks, or denies. | Works |
@@ -491,6 +491,7 @@ Only tools that write files or run shell commands are checked. A read passes at 
 | Change a file inside Tugboat's folder on the machine, `~/.tugboat/` | Asks the developer | Denied |
 | Run `tug remove`, which takes these checks out of the repo | Asks the developer | Denied |
 | Run `git reset --hard` while on a shared branch | Denied | Denied |
+| Run `tug records discard` or `tug expire`, which delete task records | Denied | Denied |
 | Anything else | Allowed | Allowed |
 
 - **A secret** is found with the same patterns the team repo check uses for notes. Only the text that is about to be written is read, not the file as it is. The answer names the kind of secret and the line, never the secret.
@@ -777,6 +778,22 @@ tug records publish   # asks, then publishes the ready records in one signed com
 - **Not from a tool below the project's minimum version.** It keeps the records on the machine until it is updated.
 - **A published record that was changed or deleted on the machine stops publishing**, with the command that puts it back. A record is never edited.
 - **`tug records discard PATH`** deletes one record that was held back, so that a clean one can take its place. Only the developer runs it, in a terminal: there is no option that skips its question, and the check before each action refuses it for an agent.
+
+### Expiring old records
+
+Every read leaves out a record older than six months, by its own time. Expiring takes such records off the `records` branch as well, so that the branch does not keep growing.
+
+```sh
+tug expire    # lists the expired records by story, asks, then removes them in one signed commit
+```
+
+- **Sync says when they are there.** Each sync, and `tug records status`, gives one line with how many published records are older than six months.
+- **Never without a person.** `tug expire` lists them and asks a teammate to confirm, in a terminal. No option skips the question, and the check before each action refuses it for an agent on every surface. Expiring is rare, and it changes the branch for the whole team.
+- **Only what no read uses any more.** The line is the same six months that every read uses, so removing them changes no brief, no task state, and no history anybody sees. A file that cannot be read, or that a newer Tugboat wrote, is left for a tool that can read it. A record that was never published is not touched.
+- **They stay in Git history.** The branch's history keeps every removed record. The goal is that they are unused, not that they are erased.
+- **One commit, signed with the teammate's key,** that only deletes files, with the same checks as a publish: a key listed in `signers`, a tool at or above the project's minimum version, and nothing waiting to be pushed on this machine.
+- **Two teammates can expire at the same moment.** As with a publish, the second machine goes again on top of what the first pushed. A record the other one removed already is simply not removed again.
+- **When GitHub refuses the push, nothing is removed.** The removal is undone on the machine, the records are back, and `tug expire` can run again.
 
 ### Records from other machines
 

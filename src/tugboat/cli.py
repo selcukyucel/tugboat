@@ -692,9 +692,11 @@ def _records(args: argparse.Namespace) -> int:
 
     address = _team_repo_of(args.team_repo)
     if args.action == "status":
-        from tugboat import recordverify
+        from tugboat import expire, recordstore, recordverify
 
-        lines = [publish.render_plan(address, publish.plan(address)), *recordverify.render(recordverify.load(address))]
+        listing = recordstore.read_all(address)
+        old = expire.note(expire.find(address, listing=listing))
+        lines = [publish.render_plan(address, publish.plan(address)), *recordverify.render(recordverify.load(address, listing=listing)), *([old] if old else [])]
         print("\n".join(lines))
         return EXIT_OK
 
@@ -732,6 +734,45 @@ def _records(args: argparse.Namespace) -> int:
     done = publish.publish(address, found)
     again = "" if done.tries == 1 else f" Other machines published at the same moment, so it took {done.tries} tries."
     print(f"Published {len(done.files)} record{'' if len(done.files) == 1 else 's'} to the `records` branch of {address.slug}, in the signed commit {done.commit[:12]}.{again}")
+    return EXIT_OK
+
+
+def _configure_expire(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--team-repo", metavar="ADDRESS", help="the team repo's address. Not needed inside an app repo that is set up.")
+
+
+def _expire(args: argparse.Namespace) -> int:
+    from tugboat import expire, recordverify, sync
+
+    address = _team_repo_of(args.team_repo)
+    # First the newest team repo and records: the signing keys, the minimum version, and what other machines removed already.
+    report = sync.sync_team_repo(address)
+    if not report.usable:
+        raise TugError(f"the team repo could not be reached, so nothing was removed ({report.error}).")
+    fetched = recordverify.fetch(address)
+    if fetched.note:
+        print(f"Note: {fetched.note}.")
+    found = expire.plan(address)
+    print(expire.render_plan(address, found))
+    if found.stop:
+        return EXIT_ERROR
+    if not found.expired:
+        return EXIT_OK
+    # A teammate, and only a teammate: no option skips the question, and an agent's shell is no terminal.
+    if not sys.stdin.isatty():
+        raise TugError("removing task records from the team repo needs a teammate to confirm it in a terminal. Nothing was removed.")
+    count = len(found.expired)
+    question = f"Remove {count} record{'' if count == 1 else 's'} from the `records` branch, for the whole team? They stay in its Git history. [y/N] "
+    if input(question).strip().lower() not in {"y", "yes"}:
+        raise TugError("stopped. Nothing was removed.")
+    done = expire.expire(address, found)
+    if done.commit is None:
+        print("Other machines had removed them already. Nothing more to do.")
+        return EXIT_OK
+    again = "" if done.tries == 1 else f" Other machines published at the same moment, so it took {done.tries} tries."
+    print(f"Removed {len(done.files)} record{'' if len(done.files) == 1 else 's'} from the `records` branch of {address.slug}, in the signed commit {done.commit[:12]}.{again}")
+    if len(done.files) < count:
+        print(f"Other machines had removed {count - len(done.files)} of them already.")
     return EXIT_OK
 
 
@@ -919,7 +960,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
-    Command("expire", "Remove records older than six months, after confirmation"),
+    Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),
     Command("remove", "Take Tugboat out of this repo, or out of every repo on this machine", _remove, _configure_remove),
     Command("team", "Start, check, or propose a change to a team repo: `tug team new`, `check`, `propose`", _team, _configure_team),
     Command("hook", "Called by the agent tool's hooks. Not typed by a developer.", _hook, _configure_hook),

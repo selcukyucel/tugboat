@@ -89,7 +89,7 @@ def run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: boo
 
 def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[str, ...]:
     """Fetch the task records and check them. Never stops a sync."""
-    from tugboat import recordverify
+    from tugboat import expire, recordstore, recordverify
 
     lines = []
     try:
@@ -99,7 +99,11 @@ def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[s
                 lines.append(f"Task records: {fetched.new} new from GitHub.")
             if fetched.note:
                 lines.append(f"Note: {fetched.note}.")
-        checked = recordverify.load(address, quick=quick)
+        listing = recordstore.read_all(address)  # read once, for both checks
+        checked = recordverify.load(address, quick=quick, listing=listing)
+        old = expire.note(expire.find(address, listing=listing))
+        if old:
+            lines.append(old)
         if checked.unverified:
             count = len(checked.unverified)
             lines.append(f"Task records: {count} published record{'' if count == 1 else 's'} {'is' if count == 1 else 'are'} not used, because {'it is' if count == 1 else 'they are'} not verified. `tug records status` says why.")
