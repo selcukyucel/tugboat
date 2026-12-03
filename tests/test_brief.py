@@ -195,13 +195,24 @@ class ChooseTests(unittest.TestCase):
         detached = state_of([made(CLAIM, 1, machine="sams-mac"), event(5, branch=None)])
         self.assertEqual(brief.choose([detached], HERE._replace(branch=None)), [])  # no branch on both sides is no match
 
-    def test_the_machine_name_is_the_host_name_without_the_network_part(self):
-        with mock.patch.dict(os.environ, {"TUG_MACHINE": ""}), mock.patch("socket.gethostname", return_value="Pats-MacBook-Pro.local"):
-            self.assertEqual(brief.machine_name(), "pats-macbook-pro")
+    def test_the_machine_name_is_the_mac_s_local_host_name_and_else_the_host_name(self):
+        with mock.patch.dict(os.environ, {"TUG_MACHINE": ""}), mock.patch.object(brief, "_local_host_name", return_value="Pats-MacBook-Pro"), mock.patch("socket.gethostname", return_value="Mac"):
+            self.assertEqual(brief.machine_name(), "pats-macbook-pro")  # not "mac", which many Macs are called
+        with mock.patch.dict(os.environ, {"TUG_MACHINE": ""}), mock.patch.object(brief, "_local_host_name", return_value=None), mock.patch("socket.gethostname", return_value="build-box.example.com"):
+            self.assertEqual(brief.machine_name(), "build-box")
         with mock.patch.dict(os.environ, {"TUG_MACHINE": "Build Mac #2"}):
             self.assertEqual(brief.machine_name(), "build-mac-2")
-        with mock.patch.dict(os.environ, {"TUG_MACHINE": ""}), mock.patch("socket.gethostname", return_value=""):
+        with mock.patch.dict(os.environ, {"TUG_MACHINE": ""}), mock.patch.object(brief, "_local_host_name", return_value=None), mock.patch("socket.gethostname", return_value=""):
             self.assertEqual(brief.machine_name(), "unknown-machine")
+
+    def test_a_teammate_s_mac_with_the_same_name_is_not_this_machine(self):
+        state = state_of([made(CLAIM, 1, author="sam-dev", machine="mac"), event(5, author="sam-dev", machine="mac")])
+        here = HERE._replace(machine="mac", login="pat-dev", branch="main")
+        self.assertEqual(brief.choose([state], here), [])  # the same name, another account: not this machine's task
+        text = brief.render(brief.choose([state], here._replace(branch="feat/checkout")), here._replace(branch="feat/checkout"), at=AT)
+        self.assertIn("Another machine holds this task: sam-dev on mac, since", text)
+        self.assertIn("This machine does not hold it.", text)
+        self.assertEqual(len(brief.choose([state], here._replace(login=None))), 1)  # with no signing key the name alone decides
 
 
 class BuildTests(InitCase):

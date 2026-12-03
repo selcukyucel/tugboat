@@ -34,7 +34,17 @@ The developer picks the story. You read the list from the tracker, keep it with 
 
 6. Ask the developer which story to work on. They can also ask to narrow the list: run `tug stories list --epic "<text>"`, `--milestone "<text>"`, or `--repo "<text>"`, and show the result.
 
-7. When the developer names a story, run `tug stories show <key>` and tell them the key and the title. Starting work on it is the next step and needs the developer's go-ahead.
+7. When the developer names a story, run `tug stories show <key>` and tell them the key and the title.
+
+8. Ask whether to start it, and where: in this checkout, on a new branch, or in a new worktree. Wait for the answer. Then run one of:
+
+   ```sh
+   tug task start <key>
+   tug task start <key> --branch <name>
+   tug task start <key> --branch <name> --worktree <folder>
+   ```
+
+   Show what it printed. When it warns that another machine holds the story, tell the developer who and since when; they decide whether to go on. The claim is written on this machine. Offer to publish it with `tug records publish --yes`, so that other machines see it; run that only when the developer says yes.
 
 ## Limits
 

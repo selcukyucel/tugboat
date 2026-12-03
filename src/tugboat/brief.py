@@ -49,10 +49,35 @@ _MONTHS = ("January", "February", "March", "April", "May", "June", "July", "Augu
 _MACHINE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
+def _local_host_name() -> str | None:
+    """The Mac's own name on the local network, such as Pats-MacBook-Pro. None when it cannot be read."""
+    import subprocess
+
+    try:
+        done = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True, timeout=3, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
+
+
 def machine_name() -> str:
-    """The name of this machine in a record: its host name, without the network part. TUG_MACHINE replaces it."""
-    name = os.environ.get("TUG_MACHINE") or socket.gethostname().split(".")[0]
+    """The name of this machine in a record. TUG_MACHINE replaces it.
+
+    On a Mac it is the local host name, such as pats-macbook-pro: the host
+    name is often just "Mac", which many machines share. Elsewhere, the
+    host name without the network part.
+    """
+    name = os.environ.get("TUG_MACHINE") or _local_host_name() or socket.gethostname().split(".")[0]
     return _MACHINE.sub("-", name).strip("-").lower()[:100] or "unknown-machine"
+
+
+def this_machine_holds(claim: Claim, now: "Now") -> bool:
+    """A claim of this machine: the same machine's name, and the account this machine signs for.
+
+    The account is compared too, because two developers' Macs can have the
+    same name. A machine with no signing key compares the name alone.
+    """
+    return claim.machine == now.machine and (now.login is None or claim.author.lower() == now.login.lower())
 
 
 class Now(NamedTuple):
@@ -64,6 +89,7 @@ class Now(NamedTuple):
     commit: str | None
     team_repo_revision: str | None
     machine: str
+    login: str | None = None  # the account that the team repo's signers gives for this machine's key
 
 
 class Shown(NamedTuple):
@@ -108,7 +134,7 @@ def choose(states: Sequence[TaskState], now: Now) -> list[Shown]:
     """The tasks a brief in this app repo is about, the main one first."""
     shown = []
     for state in states:
-        mine = any(claim.machine == now.machine for claim in state.claims)
+        mine = any(this_machine_holds(claim, now) for claim in state.claims)
         here = now.branch is not None and state.branch == now.branch
         if mine or here:
             shown.append(Shown(state, mine, here))
@@ -120,8 +146,8 @@ def choose(states: Sequence[TaskState], now: Now) -> list[Shown]:
 # ----------------------------------------------------------------- rendering
 
 
-def _claim_line(claim: Claim, machine: str) -> str:
-    mark = " (this machine)" if claim.machine == machine else ""
+def _claim_line(claim: Claim, now: "Now") -> str:
+    mark = " (this machine)" if this_machine_holds(claim, now) else ""
     return f"{claim.author} on {one_line(claim.machine, 60)}{mark}, since {when(claim.at)}"
 
 
@@ -154,13 +180,13 @@ def _head(shown: Shown, now: Now) -> list[str]:
         current = now.team_repo_revision
         changed = current is not None and current != state.team_repo_revision
         lines.append(f"Team repo revision: {state.team_repo_revision[:12]}" + (f" at that step, {current[:12]} now" if changed and current else ""))
-    mine = [claim for claim in state.claims if claim.machine == now.machine]
-    others = [claim for claim in state.claims if claim.machine != now.machine]
+    mine = [claim for claim in state.claims if this_machine_holds(claim, now)]
+    others = [claim for claim in state.claims if not this_machine_holds(claim, now)]
     if mine:
-        lines.append(f"Held by: {'; '.join(_claim_line(claim, now.machine) for claim in mine)}")
+        lines.append(f"Held by: {'; '.join(_claim_line(claim, now) for claim in mine)}")
     if others:
         # AC-14-5: said in the same words whether this machine holds the task too or not.
-        lines.append(f"Another machine holds this task: {'; '.join(_claim_line(claim, now.machine) for claim in others)}")
+        lines.append(f"Another machine holds this task: {'; '.join(_claim_line(claim, now) for claim in others)}")
         if not mine:
             lines.append("This machine does not hold it. Ask the developer before any work on it.")
     if not state.claims:
@@ -269,6 +295,21 @@ def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, at: d
 # ------------------------------------------------------------------ building
 
 
+def signing_account(address: TeamRepoAddress) -> str | None:
+    """The account that the team repo's signers gives for this machine's key. None without a key, or when the file cannot be used."""
+    from tugboat import paths, signing
+    from tugboat.errors import DataError
+
+    clone = paths.team_repo_clone(address)
+    key = signing.machine_setup(clone).key if (clone / ".git").exists() else None
+    if key is None:
+        return None
+    try:
+        return signing.login_of(signing.team_signers(clone) or [], key)
+    except DataError:
+        return None
+
+
 def position(repo: Path, address: TeamRepoAddress) -> Now | None:
     """Where the app repo stands now. None when it has no GitHub address, so no record can be about it."""
     from tugboat import detect, hostfiles, teamcopy
@@ -292,6 +333,7 @@ def position(repo: Path, address: TeamRepoAddress) -> Now | None:
         commit=ask("rev-parse", "--verify", "--quiet", "HEAD^{commit}"),
         team_repo_revision=state["revision"] if state else None,
         machine=machine_name(),
+        login=signing_account(address),
     )
 
 

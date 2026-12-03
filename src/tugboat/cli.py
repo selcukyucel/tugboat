@@ -793,6 +793,52 @@ def _stories(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_task(parser: argparse.ArgumentParser) -> None:
+    from tugboat import formats
+
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    start = actions.add_parser("start", help="start the task of a picked story: a claim and the first event, on this machine", description="Start the task of one story from the list the skill `tug-pick-story` kept. Writes a claim and the task's first event on this machine; in a terminal it offers to publish them. Changes nothing in the tracker. Works in this checkout, or on a new branch, or in a new worktree.")
+    start.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, owner/name#123 for GitHub")
+    start.add_argument("--branch", metavar="NAME", help="make this new branch and work on it. Uncommitted changes come along.")
+    start.add_argument("--worktree", metavar="FOLDER", help="make a new worktree in this folder, on the new branch of --branch, and set Tugboat up in it")
+    start.add_argument("--from", dest="base", metavar="REF", help="what the new branch starts from. The default branch as last fetched, when not given.")
+    start.add_argument("--login", metavar="ACCOUNT", help="the GitHub account that starts it, when this machine has no signing key the team repo lists")
+    start.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
+    start.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
+
+
+def _task(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, publish, taskstart, teamcopy
+    from tugboat.address import parse_team_repo_address
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
+    if (args.session is None) != (args.surface is None):
+        raise TugError("give --session and --surface together, or neither.")
+    address = parse_team_repo_address(state["team_repo"])
+    started = taskstart.start(repo, address, args.key, login=args.login, branch=args.branch, worktree=args.worktree, base=args.base, session=args.session, surface=args.surface)
+    for line in taskstart.render(args.key, started, repo):
+        print(line)
+    if started.workspace != repo:
+        print(taskstart.set_up_worktree(started.workspace, address))
+        print(f"Open the new worktree in your agent tool to work there: {started.workspace}")
+    if not started.written:
+        return EXIT_OK
+    # The developer at a terminal can publish now. An agent never publishes from here: `tug records publish` asks the developer.
+    if sys.stdin.isatty() and input("Publish the claim now, so that other machines see who works on it? [y/N] ").strip().lower() in {"y", "yes"}:
+        found = publish.plan(address)
+        if found.stop:
+            print(f"Not published: {found.stop}.")
+        else:
+            done = publish.publish(address, found)
+            print(f"Published {len(done.files)} record{'' if len(done.files) == 1 else 's'} in the signed commit {done.commit[:12]}.")
+    else:
+        print("Other machines see the claim once it is published: `tug records publish`.")
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -837,6 +883,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
+    Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove records older than six months, after confirmation"),

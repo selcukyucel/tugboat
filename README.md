@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.35.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.36.0
 tug version
 ```
 
@@ -145,6 +145,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, or repo | Works. Run by the skill `tug-pick-story`. |
+| `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug expire` | Removes records older than six months, after confirmation | Not built yet |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
@@ -720,6 +721,25 @@ Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 202
 2. acme/shop-ios#400 - Rounding for yen [epic: Checkout] [milestone: 3.0] [status: open]
 3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
 ```
+
+### Starting a task
+
+```sh
+tug task start acme/shop-ios#311                                   # in this checkout
+tug task start acme/shop-ios#311 --branch feat/fee                 # on a new branch
+tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
+```
+
+- **The story comes from the kept list** of the skill `tug-pick-story`. The skill asks the developer whether to start it, and where.
+- **Two records are written on the machine:** a claim (this developer, this machine, now) and the task's first event, with the story, the branch, the commit, and the team repo revision. In a terminal the developer is asked whether to publish them at once; from an agent they wait for `tug records publish`.
+- **Nothing changes in the tracker.** Assignee and status stay as they are.
+- **A claim locks nothing.** When another machine holds the story, the start says who and since when, and goes ahead.
+- **Nothing is reset, stashed, or deleted.** A new branch carries uncommitted changes with it, as Git does; when Git cannot do that safely, it refuses, and nothing is started. The new branch starts from the default branch as last fetched, or from `--from REF`.
+- **A new worktree gets Tugboat's files**, so that a session opened there has the rules, the brief, and the checks before each action. Git sees none of them.
+- **The developer's account** is the one that the team repo's `signers` gives for the machine's key. A machine without one passes `--login`.
+- **Starting the same task again on the same machine writes nothing.** `tug status` shows where it stopped.
+
+**The name of a machine** in a record is, on a Mac, its local host name, such as `pats-macbook-pro`: the host name alone is often just "Mac". "This machine" in the brief means the same name and the same account, so two developers' Macs with the same name are never mixed up.
 
 ### Publishing records
 
