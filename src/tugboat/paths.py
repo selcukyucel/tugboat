@@ -67,6 +67,11 @@ def app_repos_file() -> Path:
     return tug_home() / "app-repos.json"
 
 
+def stories_file(address: TeamRepoAddress) -> Path:
+    """The developer's assigned stories, as the agent last read them from the tracker. On this machine only."""
+    return tug_home() / "stories" / address.host / address.owner / (address.name + ".json")
+
+
 def kept_folder() -> Path:
     """Where `tug remove` puts the drafts and the unpublished task records a developer chose to keep."""
     return tug_home() / "kept"

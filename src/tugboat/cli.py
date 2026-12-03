@@ -735,6 +735,64 @@ def _records(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_stories(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    team = "the team repo's address. Not needed inside an app repo that is set up."
+    save = actions.add_parser("save", help="keep the assigned stories that the agent read from the tracker", description="Check the developer's assigned stories, as JSON from the agent, and keep them on this machine with the time they were read. Run by the skill `tug-pick-story`. Reads standard input when no file is given.")
+    save.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
+    save.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    listing = actions.add_parser("list", help="show the kept stories, with their age, filtered by epic, milestone, or repo", description="Show the developer's assigned stories as they were last read from the tracker, and how long ago. Needs no network. A filter matches part of the name, in any case.")
+    listing.add_argument("--epic", metavar="TEXT")
+    listing.add_argument("--milestone", metavar="TEXT")
+    listing.add_argument("--repo", metavar="TEXT", help="GitHub only: the repo of the issue")
+    listing.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    show = actions.add_parser("show", help="print the task record of one kept story, in the shape both trackers share", description="Print the task record of one kept story as JSON: its tracker and key, and its title, link, epic, and milestone.")
+    show.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, owner/name#123 for GitHub")
+    show.add_argument("--team-repo", metavar="ADDRESS", help=team)
+
+
+def _stories(args: argparse.Namespace) -> int:
+    import json
+    from pathlib import Path
+
+    from tugboat import profile, stories
+    from tugboat.errors import DataError
+    from tugboat.strict_json import parse_json
+
+    address = _team_repo_of(args.team_repo)
+    if args.action == "save":
+        working = profile.load(address)
+        if working.profile is None:
+            raise TugError("this project has no profile yet, so its tracker is not known. `tug init` creates it.")
+        try:
+            text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+            saved = stories.check(parse_json(text), working.profile["tracker"]["kind"], [repo["github"] for repo in working.profile["app_repos"]])
+        except (OSError, UnicodeDecodeError) as error:
+            raise TugError(f"the stories could not be read: {error}") from error
+        except DataError as error:
+            raise TugError(f"the stories were not kept: {error}") from error
+        stories.save(address, saved)
+        left = f" {saved.left_out} more are in repos that are not in the project profile, and were left out." if saved.left_out else ""
+        print(f"Kept {len(saved.stories)} assigned stor{'y' if len(saved.stories) == 1 else 'ies'} of {saved.user}, read just now.{left}")
+        epics, milestones = stories.epics_and_milestones(saved)
+        if epics:
+            print(f"Epics: {', '.join(epics[:20])}")
+        if milestones:
+            print(f"Milestones: {', '.join(milestones[:20])}")
+        return EXIT_OK
+    saved = stories.load(address)
+    if saved is None:
+        raise TugError("no assigned stories are kept on this machine yet. The skill `tug-pick-story` reads them from the tracker in an agent session.")
+    if args.action == "list":
+        print(stories.render(saved, stories.choose(saved, epic=args.epic, milestone=args.milestone, repo=args.repo)))
+        return EXIT_OK
+    found = stories.find(saved, args.key)
+    if found is None:
+        raise TugError(f"{args.key} is not among the kept stories. `tug stories list` shows them; the skill `tug-pick-story` reads them again.")
+    print(json.dumps(found.record, indent=2, ensure_ascii=False))
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -778,6 +836,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
+    Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove records older than six months, after confirmation"),

@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.34.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.35.0
 tug version
 ```
 
@@ -144,6 +144,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
+| `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, or repo | Works. Run by the skill `tug-pick-story`. |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug expire` | Removes records older than six months, after confirmation | Not built yet |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
@@ -699,6 +700,26 @@ A report can be written as Markdown, for a comment on the story, or as one HTML 
 - **Passed, failed, blocked, and untested stay distinct.**
 
 A bare web address in a story's text still becomes a link where the reader's tool makes one, such as GitHub. It was in the tracker already. How GitHub and Jira show an escaped page is not yet tried: that comes with the task that posts a comment.
+
+### Picking a story
+
+`tug` has no connection to the tracker; the agent tool has. So the built-in skill `tug-pick-story` reads the signed-in developer's open stories through the agent tool's tracker connection and hands them to Tugboat.
+
+- **GitHub Projects:** the open issues assigned to the signed-in account in the app repos of the profile, with the milestone, and the parent issue as the epic when the connection gives it.
+- **Jira:** `assignee = currentUser() AND statusCategory != Done`, with the epic and the first fix version as the milestone.
+- **`tug stories save`** checks the list and keeps it on the machine with the time it was read. Issues of repos outside the profile are left out and counted.
+- **`tug stories list`** shows the list with its age, and filters it: `--epic`, `--milestone`, `--repo`, each matching part of the name in any case. A list older than 24 hours says so.
+- **When the tracker cannot be reached**, the skill shows the kept list and its age instead.
+- **The developer picks.** `tug stories show KEY` prints the story's task record, the same shape for both trackers: tracker and key, and title, link, epic, and milestone, as the first event of a task holds them.
+- **Nothing changes in the tracker, and nothing is published.**
+
+```
+Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 2026, 09:00 UTC).
+3 stories.
+1. acme/shop-ios#311 - Show the delivery fee [epic: Checkout] [milestone: 2.9] [status: open]
+2. acme/shop-ios#400 - Rounding for yen [epic: Checkout] [milestone: 3.0] [status: open]
+3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
+```
 
 ### Publishing records
 

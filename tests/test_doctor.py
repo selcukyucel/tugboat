@@ -300,7 +300,7 @@ class RepoTests(DoctorCase):
         apprepo.set_excluded_patterns(self.ios, [])
         failed = self.group(self.doctor(self.ios)[1], "Failed")
         self.assertIn("that Tugboat generated", failed)
-        self.assertIn(".tugboat/", failed)
+        self.assertIn(".claude/rules/tugboat.md", failed)
 
     def test_an_open_project_step_is_a_failure_and_so_is_a_repo_outside_the_profile(self):
         failed = self.group(self.doctor(self.ios)[1], "Failed")
