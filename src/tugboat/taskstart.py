@@ -21,7 +21,7 @@ Three rules:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -208,4 +208,225 @@ def render(key: str, started: Started, repo: Path) -> list[str]:
         lines.append(f"Written on this machine: a claim and the task's first event ({len(started.written)} records). The tracker was not changed.")
     for claim in started.others:
         lines.append(f"Warning: {claim.author} on {claim.machine} holds this story too, since {brief.when(claim.at)}. A claim locks nothing: you can go on. Agree with them who does what.")
+    return lines
+
+
+# ------------------------------------------------------------------ release
+
+
+class Released(NamedTuple):
+    written: Stored  # the handover note
+    warnings: tuple[str, ...]  # what the next holder could not get from GitHub
+
+
+def unshared_work(repo: Path) -> tuple[str, ...]:
+    """What of the work in this checkout another machine cannot get from GitHub. Reads only what is on the machine."""
+    warnings = []
+    changed = _ask(repo, "status", "--porcelain", "--untracked-files=no")
+    if changed:
+        count = len(changed.splitlines())
+        warnings.append(f"{count} changed file{'' if count == 1 else 's'} are not committed. They stay on this machine")
+    branch = _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
+    if branch is None:
+        warnings.append("no branch is checked out, so the next holder cannot fetch where the work stands")
+    elif _ask(repo, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}") is None:
+        warnings.append(f"the branch {branch} is not on GitHub yet. Push it, so that the next holder can fetch it")
+    else:
+        ahead = _ask(repo, "rev-list", "--count", "@{upstream}..HEAD")
+        if ahead and ahead != "0":
+            warnings.append(f"{ahead} commit{'' if ahead == '1' else 's'} on {branch} {'is' if ahead == '1' else 'are'} not pushed")
+    return tuple(warnings)
+
+
+def release(
+    repo: Path,
+    address: TeamRepoAddress,
+    key: str,
+    *,
+    reason: str,
+    next_steps: str,
+    login: str | None = None,
+    session: str | None = None,
+    surface: str | None = None,
+) -> Released:
+    """Write a handover note that releases this developer's claim on the task. Raises TugError, with nothing written, when it cannot."""
+    remote = detect.remote_address(repo)
+    entry = hostfiles.repo_entry(repo, address)
+    if remote is None or entry is None:
+        raise TugError("this repo is not in the project profile, so it has no task to release.")
+    author = login or brief.signing_account(address)
+    if author is None:
+        raise TugError("this machine has no signing key that the team repo lists, so Tugboat cannot tell whose claim to release. Pass --login ACCOUNT.")
+    task = _task_of(key, address)
+    recordverify.fetch(address)
+    loaded = taskstate.load(address, task, remote.slug)
+    if loaded.state is None or not any(claim.author.lower() == author.lower() for claim in loaded.state.claims):
+        raise TugError(f"{author} holds no claim on {key} in {remote.slug}, so there is nothing to release.")
+    commit = _ask(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if commit is None:
+        raise TugError("this repo has no commit yet.")
+    note = {
+        **_base_record(records.HANDOVER, task, remote.slug, entry["platform"], author, brief.machine_name(), datetime.now(timezone.utc)),
+        "branch": _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD"),
+        "commit": commit,
+        "session": session,
+        "surface": surface,
+        "reason": reason,
+        "next_steps": next_steps,
+    }
+    return Released(recordcheck.write(address, note), unshared_work(repo))
+
+
+def _task_of(key: str, address: TeamRepoAddress) -> dict[str, str]:
+    """The task of a key: from the kept stories when it is there, otherwise from the key's own form."""
+    saved = stories.load(address)
+    found = stories.find(saved, key) if saved else None
+    if found is not None:
+        return dict(found.task)
+    tracker = "github-projects" if "#" in key else "jira"
+    return records._task({"tracker": tracker, "key": key.strip()}, "the task")
+
+
+# ------------------------------------------------------------------- resume
+
+
+class Resumed(NamedTuple):
+    workspace: Path
+    branch: str | None  # what is checked out in the workspace now
+    commit: str
+    recorded_branch: str | None  # where the task stood in its records
+    recorded_commit: str | None
+    step: str | None
+    written: tuple[Stored, ...]  # the claim and the "resumed" event. Empty when this machine holds the task already.
+    others: tuple[taskstate.Claim, ...]  # other machines that still hold it
+    handover: dict[str, Any] | None  # the note that released it, when it was released
+    moved: str | None  # what was done to the workspace, in words. None when nothing was.
+
+
+def _fetch_branch(repo: Path, branch: str) -> bool:
+    try:
+        git("fetch", "--quiet", "--no-tags", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}", cwd=repo, timeout=60.0)
+        return True
+    except GitError:
+        return False
+
+
+def _go_to_branch(repo: Path, branch: str) -> str:
+    """Check out the task's branch, only when nothing of the developer's can be touched. Returns what was done."""
+    if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
+        raise TugError(f"this checkout has changes that are not committed, so it is not switched to {branch}. Nothing was resumed. Commit them, or use --worktree.")
+    on_github = _fetch_branch(repo, branch)
+    local = _ask(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+    try:
+        if local is None:
+            if not on_github:
+                raise TugError(f"the branch {branch} is neither on this machine nor on GitHub. Ask the previous holder to push it. Nothing was resumed.")
+            git("switch", "--quiet", "-c", branch, "--track", f"origin/{branch}", cwd=repo, timeout=60.0)
+            return f"switched to {branch}, as fetched from GitHub"
+        git("switch", "--quiet", branch, cwd=repo, timeout=60.0)
+        if on_github and _ask(repo, "merge-base", "--is-ancestor", "HEAD", f"origin/{branch}") is not None:
+            git("merge", "--quiet", "--ff-only", f"origin/{branch}", cwd=repo, timeout=60.0)
+            return f"switched to {branch} and moved it forward to what GitHub has"
+        return f"switched to {branch}. It differs from GitHub's, and was left as it is" if on_github else f"switched to {branch}"
+    except GitError as error:
+        raise TugError(f"Git could not switch to {branch} without touching your files ({error.reason}). Nothing was resumed.") from error
+
+
+def resume(
+    repo: Path,
+    address: TeamRepoAddress,
+    key: str,
+    *,
+    checkout: bool = False,
+    worktree: str | None = None,
+    login: str | None = None,
+    session: str | None = None,
+    surface: str | None = None,
+) -> Resumed:
+    """Take a task up again on this machine, at the step its records reached. Never resets, stashes, or checks out over local changes."""
+    remote = detect.remote_address(repo)
+    entry = hostfiles.repo_entry(repo, address)
+    if remote is None or entry is None:
+        raise TugError("this repo is not in the project profile, so it has no task to resume.")
+    author = login or brief.signing_account(address)
+    if author is None:
+        raise TugError("this machine has no signing key that the team repo lists, so Tugboat cannot tell who resumes the task. Pass --login ACCOUNT.")
+    state_of_app = teamcopy.read_state(repo)
+    if state_of_app is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    task = _task_of(key, address)
+    recordverify.fetch(address)
+    loaded = taskstate.load(address, task, remote.slug)
+    if loaded.state is None:
+        raise TugError(f"no verified record of {key} in {remote.slug} is on this machine. It was never started here or elsewhere, or its records are not published yet.")
+    state = loaded.state
+    machine = brief.machine_name()
+    holds = any(claim.machine == machine and claim.author.lower() == author.lower() for claim in state.claims)
+    others = tuple(claim for claim in state.claims if not (claim.machine == machine and claim.author.lower() == author.lower()))
+
+    moved = None
+    workspace = repo
+    if worktree:
+        if not state.branch:
+            raise TugError("the task's records name no branch, so no worktree can be made for it. Nothing was resumed.")
+        target = Path(worktree).expanduser().resolve()
+        if target.exists() and any(target.iterdir()):
+            raise TugError(f"{target} exists and is not empty. Nothing was resumed.")
+        if _ask(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{state.branch}") is None and not _fetch_branch(repo, state.branch):
+            raise TugError(f"the branch {state.branch} is neither on this machine nor on GitHub. Ask the previous holder to push it. Nothing was resumed.")
+        exists_here = _ask(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{state.branch}") is not None
+        args = ["worktree", "add", "--quiet", str(target), state.branch] if exists_here else ["worktree", "add", "--quiet", "--track", "-b", state.branch, str(target), f"origin/{state.branch}"]
+        try:
+            git(*args, cwd=repo, timeout=60.0)
+        except GitError as error:
+            raise TugError(f"Git could not make the worktree ({error.reason}). Nothing was resumed.") from error
+        workspace, moved = target, f"made the worktree {target} on {state.branch}"
+    elif checkout and state.branch and _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD") != state.branch:
+        moved = _go_to_branch(repo, state.branch)
+
+    commit = _ask(workspace, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if commit is None:
+        raise TugError("this repo has no commit yet.")
+    branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
+    written: tuple[Stored, ...] = ()
+    if not holds or state.handover is not None:
+        moment = datetime.now(timezone.utc)
+        next_action = state.next_action or FIRST_ACTION
+        if state.handover is not None:
+            next_action = brief.one_line(state.handover["next_steps"], 500)
+        claim = _base_record(records.CLAIM, task, remote.slug, entry["platform"], author, machine, moment)
+        event = {
+            **_base_record(records.EVENT, task, remote.slug, entry["platform"], author, machine, moment),
+            "branch": branch,
+            "commit": commit,
+            "session": session,
+            "surface": surface,
+            "team_repo_revision": state_of_app["revision"],
+            "step": records.RESUMED,
+            "results": [],
+            "next_action": next_action,
+            "agent": {"produced": False, "files": []},
+        }
+        written = (recordcheck.write(address, claim), recordcheck.write(address, event))
+    return Resumed(workspace, branch, commit, state.branch, state.commit, state.step, written, others, state.handover, moved)
+
+
+def render_resume(key: str, done: Resumed, repo: Path) -> list[str]:
+    lines = []
+    if done.handover is not None:
+        note = done.handover
+        lines.append(f"{key} was released by {note['author']} on {brief.when(note['at'])}. Reason: {brief.one_line(note['reason'], 300)}")
+        lines.append(f"Their next steps: {brief.one_line(note['next_steps'], 600)}")
+    if done.written:
+        lines.append(f"Resumed {key} at the step {done.step or 'none'}. Written on this machine: a claim and a \"resumed\" event. The tracker was not changed.")
+    else:
+        lines.append(f"This machine holds {key} already, at the step {done.step or 'none'}. Nothing new was written.")
+    if done.moved:
+        lines.append(f"Done in the checkout: {done.moved}.")
+    if done.recorded_branch and done.branch != done.recorded_branch and done.workspace == repo:
+        lines.append(f"The task's work is on {done.recorded_branch}, and {done.branch or 'no branch'} is checked out here. Nothing was switched. `--checkout` switches when no change would be touched; `--worktree FOLDER` works beside it.")
+    elif done.recorded_commit and done.commit != done.recorded_commit:
+        lines.append(f"The records were made for commit {done.recorded_commit[:12]}, and {done.commit[:12]} is checked out. Results made for another commit show as stale in `tug status`, unless the files are the same.")
+    for claim in done.others:
+        lines.append(f"Warning: {claim.author} on {claim.machine} still holds this story, since {brief.when(claim.at)}. A claim locks nothing.")
     return lines

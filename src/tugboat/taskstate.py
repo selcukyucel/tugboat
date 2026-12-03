@@ -285,7 +285,9 @@ def compute(
         if base is None or index > base:
             if event["step"] == records.STARTED:
                 story = event["story"]
-            step, pending = event["step"], None  # any step after a checkpoint answers what it asked
+            if event["step"] != records.RESUMED:
+                step, pending = event["step"], None  # any step after a checkpoint answers what it asked
+            # Taking a task up again keeps the step it reached and the choice the developer still owes.
         elif story is None and event["step"] == records.STARTED:
             story = event["story"]  # the checkpoint's machine had not seen the first event
         # Results are taken from every event in the window, also from before the base. A checkpoint saved on a machine

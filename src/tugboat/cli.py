@@ -805,6 +805,19 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--login", metavar="ACCOUNT", help="the GitHub account that starts it, when this machine has no signing key the team repo lists")
     start.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
     start.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
+    release = actions.add_parser("release", help="release your claim on a task with a handover note", description="Write a handover note that releases your claim on the task: why, and what whoever takes it up should do next. Says what of your work another machine cannot get from GitHub yet.")
+    release.add_argument("key", metavar="KEY")
+    release.add_argument("--reason", required=True, metavar="TEXT", help="why the task is released")
+    release.add_argument("--next", dest="next_steps", required=True, metavar="TEXT", help="what whoever takes it up should do next")
+    resume = actions.add_parser("resume", help="take a task up on this machine at the step its records reached", description="Take a task up on this machine, from its verified records, at the step it reached. Writes a claim and a \"resumed\" event. Never resets, stashes, or checks out over local changes.")
+    resume.add_argument("key", metavar="KEY")
+    where = resume.add_mutually_exclusive_group()
+    where.add_argument("--checkout", action="store_true", help="switch this checkout to the task's branch, only when no change would be touched")
+    where.add_argument("--worktree", metavar="FOLDER", help="check the task's branch out in a new worktree beside this one, and set Tugboat up in it")
+    for sub in (release, resume):
+        sub.add_argument("--login", metavar="ACCOUNT", help="your GitHub account, when this machine has no signing key the team repo lists")
+        sub.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
+        sub.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
 
 
 def _task(args: argparse.Namespace) -> int:
@@ -818,6 +831,20 @@ def _task(args: argparse.Namespace) -> int:
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
     address = parse_team_repo_address(state["team_repo"])
+    if args.action == "release":
+        released = taskstart.release(repo, address, args.key, reason=args.reason, next_steps=args.next_steps, login=args.login, session=args.session, surface=args.surface)
+        print(f"Released your claim on {args.key} with a handover note. Written on this machine. The tracker was not changed.")
+        for warning in released.warnings:
+            print(f"Warning: {warning}.")
+        return _offer_publish(address, "the handover note")
+    if args.action == "resume":
+        done = taskstart.resume(repo, address, args.key, checkout=args.checkout, worktree=args.worktree, login=args.login, session=args.session, surface=args.surface)
+        for line in taskstart.render_resume(args.key, done, repo):
+            print(line)
+        if done.workspace != repo:
+            print(taskstart.set_up_worktree(done.workspace, address))
+            print(f"Open the new worktree in your agent tool to work there: {done.workspace}")
+        return _offer_publish(address, "the claim") if done.written else EXIT_OK
     started = taskstart.start(repo, address, args.key, login=args.login, branch=args.branch, worktree=args.worktree, base=args.base, session=args.session, surface=args.surface)
     for line in taskstart.render(args.key, started, repo):
         print(line)
@@ -826,8 +853,14 @@ def _task(args: argparse.Namespace) -> int:
         print(f"Open the new worktree in your agent tool to work there: {started.workspace}")
     if not started.written:
         return EXIT_OK
-    # The developer at a terminal can publish now. An agent never publishes from here: `tug records publish` asks the developer.
-    if sys.stdin.isatty() and input("Publish the claim now, so that other machines see who works on it? [y/N] ").strip().lower() in {"y", "yes"}:
+    return _offer_publish(address, "the claim")
+
+
+def _offer_publish(address, what: str) -> int:  # noqa: ANN001 - the address type is imported late
+    """The developer at a terminal can publish now. An agent never publishes from here: `tug records publish` asks the developer."""
+    from tugboat import publish
+
+    if sys.stdin.isatty() and input(f"Publish {what} now, so that other machines see it? [y/N] ").strip().lower() in {"y", "yes"}:
         found = publish.plan(address)
         if found.stop:
             print(f"Not published: {found.stop}.")
@@ -835,7 +868,7 @@ def _task(args: argparse.Namespace) -> int:
             done = publish.publish(address, found)
             print(f"Published {len(done.files)} record{'' if len(done.files) == 1 else 's'} in the signed commit {done.commit[:12]}.")
     else:
-        print("Other machines see the claim once it is published: `tug records publish`.")
+        print(f"Other machines see {what} once it is published: `tug records publish`.")
     return EXIT_OK
 
 

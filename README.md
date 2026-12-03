@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.36.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.37.0
 tug version
 ```
 
@@ -146,6 +146,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, or repo | Works. Run by the skill `tug-pick-story`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
+| `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug expire` | Removes records older than six months, after confirmation | Not built yet |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
@@ -740,6 +741,23 @@ tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
 - **Starting the same task again on the same machine writes nothing.** `tug status` shows where it stopped.
 
 **The name of a machine** in a record is, on a Mac, its local host name, such as `pats-macbook-pro`: the host name alone is often just "Mac". "This machine" in the brief means the same name and the same account, so two developers' Macs with the same name are never mixed up.
+
+### Handing a task over, and taking it up again
+
+```sh
+tug task release acme/shop-ios#311 --reason "I am away from Monday." --next "Fix the rounding test, then run the checks."
+tug task resume acme/shop-ios#311                      # on the other machine; switches nothing
+tug task resume acme/shop-ios#311 --checkout           # switches to the task's branch, only when nothing would be touched
+tug task resume acme/shop-ios#311 --worktree ../shop-ios-fee
+```
+
+- **Release writes a handover note:** why, and what the next holder should do. It releases every claim of its author on the task. It says what of the work another machine cannot get from GitHub yet: changes not committed, commits not pushed, a branch not on GitHub.
+- **Resume continues at the step the records reached**, with the handover note's next steps as the next action. It writes a claim and a "resumed" event; the step stays the one the task had reached.
+- **Resume never resets, stashes, or checks out over local changes.** With no option it switches nothing and says where the task's work is. `--checkout` switches to the task's branch, fetched from GitHub, and stops when a change of yours would be touched. `--worktree` checks the branch out beside the current checkout and sets Tugboat up there.
+- **Results of the previous holder count only for what they were made for.** On the same commit, or another with the same files, they stay current. After a new commit they show as stale.
+- **Resume reads verified records only**, so a task can be taken up only after its records were published, and only from records whose signatures check out.
+- **The other agent tool on the same machine needs no resume:** the brief at its session start shows the same task.
+- **Only after the developer confirms** are the note and the claim published, as with every record.
 
 ### Publishing records
 

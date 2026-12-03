@@ -363,11 +363,11 @@ class ClaimTests(unittest.TestCase):
         self.assertEqual((state.step, state.next_action), ("checks-run", EVENT["next_action"]))  # the work itself is where it was
 
     def test_a_task_that_was_taken_up_again_is_no_longer_released(self):
-        state = state_of([made(CLAIM, 1), made(HANDOVER, 20), made(CLAIM, 30, author="sam-dev", machine="sams-mac"), event(31, "resumed", author="sam-dev", machine="sams-mac")])
+        state = state_of([made(CLAIM, 1), event(10), made(HANDOVER, 20), made(CLAIM, 30, author="sam-dev", machine="sams-mac"), event(31, "resumed", author="sam-dev", machine="sams-mac", next_action="Fix the rounding.")])
         self.assertIsNone(state.handover)
         self.assertEqual([claim.author for claim in state.claims], ["sam-dev"])
-        self.assertEqual(state.step, "resumed")
-        self.assertEqual(len(state.history), 4)  # the note stays in the history
+        self.assertEqual((state.step, state.next_action), ("checks-run", "Fix the rounding."))  # resumed at the step it had reached
+        self.assertEqual(len(state.history), 5)  # the note stays in the history
 
     def test_a_claim_saved_in_a_checkpoint_outlives_its_own_record(self):
         old_claim = made(CLAIM, 1, "2026-04-14")
