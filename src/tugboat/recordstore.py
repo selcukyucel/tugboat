@@ -89,6 +89,11 @@ def folder(address: TeamRepoAddress) -> Path:
     return paths.records_worktree(address)
 
 
+def is_worktree(store: Path) -> bool:
+    """True when the folder is a checkout of the `records` branch."""
+    return _is_worktree(store)
+
+
 def _is_worktree(store: Path) -> bool:
     """True when the folder is a checkout of the `records` branch."""
     if not (store / ".git").exists():

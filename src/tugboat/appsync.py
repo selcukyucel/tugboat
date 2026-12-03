@@ -25,6 +25,7 @@ class AppSync(NamedTuple):
     profile_note: str | None = None  # what became of a profile change this machine proposed
     minimum: Version | None = None  # the oldest tool the project accepts, when this tool is older
     newer: Version | None = None  # a release newer than this tool, when one is known
+    records: tuple[str, ...] = ()  # what the fetch of the task records found
 
 
 def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tuple[tuple[str, ...], str | None, Version | None]:
@@ -83,7 +84,28 @@ def run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: boo
         # Read from the copy that was just brought up to date.
         step = aiuse.unfinished(aiuse.load(repo))
         unfinished += (step,) if step else ()
-    return AppSync(repo, report, copy, host, problem, unfinished, profile_note, minimum, newer)
+    return AppSync(repo, report, copy, host, problem, unfinished, profile_note, minimum, newer, _records(address, quick=quick, reached=report.ok))
+
+
+def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[str, ...]:
+    """Fetch the task records and check them. Never stops a sync."""
+    from tugboat import recordverify
+
+    lines = []
+    try:
+        if reached:
+            fetched = recordverify.fetch(address, quick=quick)
+            if fetched.new:
+                lines.append(f"Task records: {fetched.new} new from GitHub.")
+            if fetched.note:
+                lines.append(f"Note: {fetched.note}.")
+        checked = recordverify.load(address, quick=quick)
+        if checked.unverified:
+            count = len(checked.unverified)
+            lines.append(f"Task records: {count} published record{'' if count == 1 else 's'} {'is' if count == 1 else 'are'} not used, because {'it is' if count == 1 else 'they are'} not verified. `tug records status` says why.")
+    except Exception as error:  # noqa: BLE001 - records must never stop a sync
+        lines.append(f"Note: the task records could not be checked ({type(error).__name__}: {error}).")
+    return tuple(lines)
 
 
 def render(result: AppSync) -> str:
@@ -104,6 +126,7 @@ def render(result: AppSync) -> str:
     if result.profile_note:
         lines.append(result.profile_note)
     lines.extend(f"Setup is not finished: {step}." for step in result.unfinished)
+    lines.extend(result.records)
     if result.newer is not None:
         lines.append(f"A newer Tugboat is released: {result.newer}. This machine has {installed_version()}. `tug update` installs it.")
     return "\n".join(lines)

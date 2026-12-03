@@ -692,7 +692,10 @@ def _records(args: argparse.Namespace) -> int:
 
     address = _team_repo_of(args.team_repo)
     if args.action == "status":
-        print(publish.render_plan(address, publish.plan(address)))
+        from tugboat import recordverify
+
+        lines = [publish.render_plan(address, publish.plan(address)), *recordverify.render(recordverify.load(address))]
+        print("\n".join(lines))
         return EXIT_OK
 
     if args.action == "discard":

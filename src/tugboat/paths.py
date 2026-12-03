@@ -39,6 +39,11 @@ def signing_check_file(address: TeamRepoAddress) -> Path:
     return _sync_file(address, ".signing.json")
 
 
+def record_signatures_file(address: TeamRepoAddress) -> Path:
+    """What was found for each commit of the `records` branch, so that a signature is checked once."""
+    return _sync_file(address, ".record-signatures.json")
+
+
 def sync_state_file(address: TeamRepoAddress) -> Path:
     return _sync_file(address, ".json")
 

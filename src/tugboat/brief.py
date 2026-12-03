@@ -74,6 +74,7 @@ class Shown(NamedTuple):
 
 class Counts(NamedTuple):
     unpublished: int = 0
+    unverified: tuple[str, ...] = ()  # why each published record of the task is not used
     held: tuple[str, ...] = ()  # why each record that publishing would hold back is held back
     expired: int = 0
     newer: int = 0
@@ -214,6 +215,8 @@ def _records(state: TaskState, counts: Counts) -> list[str]:
         left_out.append(f"{counts.newer} written by a newer tug (`tug update` reads them)")
     if counts.unreadable:
         left_out.append(f"{counts.unreadable} that could not be read")
+    if counts.unverified:
+        left_out.append(f"{len(counts.unverified)} published that are not verified (`tug records status` says why)")
     if left_out:
         lines.append(f"Left out of this brief: {', '.join(left_out)}.")
     return lines
@@ -296,7 +299,7 @@ def _folder_of(path: str) -> str:
     return path.rsplit("/", 1)[0]
 
 
-def _counts(address: TeamRepoAddress, listing: recordstore.Listing, task: str, moment: datetime | None) -> Counts:
+def _counts(address: TeamRepoAddress, listing: recordstore.Listing, task: str, moment: datetime | None, unverified: tuple = ()) -> Counts:
     """What is not published and what was left out, for one story's folder of records."""
     from tugboat import recordcheck
 
@@ -310,6 +313,7 @@ def _counts(address: TeamRepoAddress, listing: recordstore.Listing, task: str, m
         expired=sum(1 for item in listing.records if recordstore.task_path(item.record["task"]) == task and _moment(item.record["at"]) < limit),
         newer=sum(1 for item in listing.unreadable if _folder_of(item.path) == task and item.newer),
         unreadable=sum(1 for item in listing.unreadable if _folder_of(item.path) == task and not item.newer),
+        unverified=tuple(item.reason for item in unverified if _folder_of(item.path) == task),
     )
 
 
@@ -322,7 +326,10 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
     now = position(repo, address)
     if now is None:
         return NO_TASK
-    listing = recordstore.read_all(address)
+    from tugboat import recordverify
+
+    checked = recordverify.load(address, quick=True)  # a session start must not wait for a full check
+    listing = checked.listing
     kept, _expired = taskstate.within_window(listing.records, at)
     by_task: dict[str, list[recordstore.Stored]] = {}
     for item in kept:
@@ -344,4 +351,4 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
         same_content=taskstate.same_content_in(repo),
     )
     assert judged is not None  # the same records gave a state a moment ago
-    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at), at=at)
+    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), at=at)

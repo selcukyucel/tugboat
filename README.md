@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.33.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.34.0
 tug version
 ```
 
@@ -143,7 +143,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
-| `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records, publishes the ready ones after you confirm, and deletes one that was held back | Works. Not yet run against GitHub. No command makes a task record yet. |
+| `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug expire` | Removes records older than six months, after confirmation | Not built yet |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
@@ -718,6 +718,21 @@ tug records publish   # asks, then publishes the ready records in one signed com
 - **Not from a tool below the project's minimum version.** It keeps the records on the machine until it is updated.
 - **A published record that was changed or deleted on the machine stops publishing**, with the command that puts it back. A record is never edited.
 - **`tug records discard PATH`** deletes one record that was held back, so that a clean one can take its place. Only the developer runs it, in a terminal: there is no option that skips its question, and the check before each action refuses it for an agent.
+
+### Records from other machines
+
+Each sync, at session start and with `tug sync`, fetches the team repo's `records` branch and checks every record on it before anything uses it.
+
+- **Fetched by fast-forward only.** A machine with published records that GitHub refused keeps its own branch until `tug records publish` pushes them, and the sync report says so.
+- **The commit that last added or changed a record's file must be signed** with a key that the team repo's `signers` lists, on the approved revision. Git checks it on the machine, with no network.
+- **The record's author must be the account that `signers` gives for that key.** Nobody can publish a record in a teammate's name.
+- **A published record with something that looks like a secret is not used either.** The secret stays in the branch's history, so it must be replaced where it is used.
+- **A record that fails is not used anywhere**: not in the brief, not in a task's state, not for resume. `tug records status` lists each one with the reason, and the sync report and the brief count them.
+- **A record this machine wrote and has not pushed yet is used.** It never left the machine.
+- **Each commit is checked once.** What was found is kept on the machine. Adding a teammate's key to `signers` checks nothing again; removing or changing an account's lines checks that account's commits again.
+- **A session start checks at most 400 new commits**, newest first, so that a new machine does not wait. The rest show as "not checked yet" until `tug sync` checks them. A check takes about 9 ms for each commit.
+
+Git judges a retired key by the commit's date, which the signer sets. Retire a key with `valid-before` when it is replaced. When it may be stolen, delete its line: everything it signed becomes unverified.
 
 ### The task brief
 

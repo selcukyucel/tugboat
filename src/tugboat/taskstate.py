@@ -105,6 +105,7 @@ class Loaded(NamedTuple):
     newer: tuple[Unreadable, ...]  # records that a newer tool wrote. They were skipped.
     unreadable: tuple[Unreadable, ...]  # files that could not be read as records. They were left out.
     cut_short: bool = False
+    unverified: tuple[Any, ...] = ()  # published records left out because their signature or author did not check out
 
 
 def _moment(stamp: str) -> datetime:
@@ -366,7 +367,10 @@ def load(
     same_content: SameContent | None = None,
 ) -> Loaded:
     """Read the story's records from the store and work out the task's state. Expired records are dropped before anything else."""
-    listing = recordstore.read_all(address, task)
+    from tugboat import recordverify
+
+    checked = recordverify.load(address, dict(task))
+    listing = checked.listing
     kept, expired = within_window(listing.records, now)
     state = compute(kept, task, repo, commit=commit, team_repo_revision=team_repo_revision, rules_changed=rules_changed, criteria=criteria, same_content=same_content)
     return Loaded(
@@ -375,4 +379,5 @@ def load(
         tuple(item for item in listing.unreadable if item.newer),
         tuple(item for item in listing.unreadable if not item.newer),
         listing.cut_short,
+        checked.unverified,
     )

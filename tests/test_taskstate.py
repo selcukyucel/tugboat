@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from datetime import datetime, timezone
 
@@ -399,17 +400,18 @@ class LoadTests(InitCase):
         return self.revision()
 
     def test_published_and_unpublished_records_give_one_state(self):
-        store = recordstore.ensure(self.address)
+        from tugboat import publish, signing
+        from test_publish import PublishCase
+        from test_signing import make_key
+
+        PublishCase.list_key(self, "pat-dev", signing.use_key(self.clone, os.fspath(make_key(self.tmp, "pat"))))
         published = recordstore.write(self.address, started(2).record)
-        self.git(store, "add", "-A")
-        self.git(store, "commit", "--quiet", "-m", "records")
-        self.git(store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
-        self.git(store, "update-ref", "refs/remotes/origin/records", "HEAD")
+        publish.publish(self.address, publish.plan(self.address))  # signed with a key that signers gives to the author
         recordstore.write(self.address, event(10, results=[result("build")]).record)
         loaded = taskstate.load(self.address, TASK, REPO, now=NOW)
         self.assertEqual((loaded.state.step, loaded.state.story, loaded.expired), ("checks-run", STORY, 0))
         self.assertEqual(loaded.state.history[0], published)
-        self.assertEqual((loaded.newer, loaded.unreadable), ((), ()))
+        self.assertEqual((loaded.newer, loaded.unreadable, loaded.unverified), ((), (), ()))
         self.assertIsNone(taskstate.load(self.address, {"tracker": "jira", "key": "SHOP-9"}, REPO, now=NOW).state)
 
     def test_a_record_from_a_newer_tool_is_skipped_and_named(self):
