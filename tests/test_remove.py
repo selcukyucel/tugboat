@@ -284,7 +284,7 @@ class UnpublishedRecordTests(RemoveCase):
         out = self.removed(self.ios, answers=["y", "n", "y", "3"])
         self.assertEqual(self.questions[2], "Delete this clone? [y/N] ")
         self.assertIn("What should happen to the task records that were not published?", out)
-        self.assertIn("Publishing task records is not built yet.", out)
+        self.assertIn("Keep the clone, so that they can be published first with `tug records publish`.", out)
         self.assertIn("The clone was kept, because it holds task records that were not published.", out)
         self.assertTrue((self.clone / ".git").exists())
         self.assertEqual(len(recordstore.read_all(self.address).records), 2)
@@ -292,6 +292,8 @@ class UnpublishedRecordTests(RemoveCase):
     def test_published_records_do_not_hold_the_clone_back(self):
         self.git(self.store, "add", "-A")
         self.git(self.store, "commit", "--quiet", "-m", "records")
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         out = self.removed(self.tmp, "--all", "--yes", "--delete-clone")
         self.assertNotIn("not published yet", out)
         self.assertFalse(self.clone.exists())

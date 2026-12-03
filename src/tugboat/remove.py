@@ -558,7 +558,7 @@ def _records_choice(options: Options) -> str | None:
         (
             (KEEP, f"Keep them. They are moved to {paths.kept_folder()}/."),
             (DELETE, "Delete them with the clone."),
-            (STOP, "Keep the clone. Publishing task records is not built yet."),
+            (STOP, "Keep the clone, so that they can be published first with `tug records publish`."),
         ),
     )
 

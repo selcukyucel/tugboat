@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.32.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.33.0
 tug version
 ```
 
@@ -143,6 +143,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
+| `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records, publishes the ready ones after you confirm, and deletes one that was held back | Works. Not yet run against GitHub. No command makes a task record yet. |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug expire` | Removes records older than six months, after confirmation | Not built yet |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
@@ -698,6 +699,25 @@ A report can be written as Markdown, for a comment on the story, or as one HTML 
 - **Passed, failed, blocked, and untested stay distinct.**
 
 A bare web address in a story's text still becomes a link where the reader's tool makes one, such as GitHub. It was in the tracker already. How GitHub and Jira show an escaped page is not yet tried: that comes with the task that posts a comment.
+
+### Publishing records
+
+A record is written on the machine first. Publishing sends it to the team repo's `records` branch, where every teammate's machine reads it.
+
+```sh
+tug records status    # what is ready, and what is held back and why
+tug records publish   # asks, then publishes the ready records in one signed commit
+```
+
+- **Only after the developer confirms.** `tug records publish` asks in a terminal. An agent's shell is no terminal, so an agent needs `--yes`, and the check before each action asks the developer on Claude Code, and refuses on Copilot: there the developer runs it in a terminal.
+- **Only what passed the checks before publishing.** A record that fails stays on the machine with the reason, and holds no other record up.
+- **Only records this machine may sign.** The record's author must be the account that the team repo's `signers` gives for this machine's key. Otherwise the record stays, with the reason: other machines would not trust it.
+- **One commit, signed with the developer's key,** pushed to `records`. GitHub shows it as verified. See "Signed commits and verified identity".
+- **Two machines can publish at the same moment.** Git refuses the second push; that machine fetches what the other pushed, puts its own commit on top, signs it again, and pushes again. No merge, and no person has to solve anything: each record's file name holds its own random ID, so two files never collide. It tries up to six times.
+- **When GitHub refuses the push for another reason**, such as a key that is not a signing key of the account, the records stay committed on the machine and the next `tug records publish` pushes them. Until then they count as not published.
+- **Not from a tool below the project's minimum version.** It keeps the records on the machine until it is updated.
+- **A published record that was changed or deleted on the machine stops publishing**, with the command that puts it back. A record is never edited.
+- **`tug records discard PATH`** deletes one record that was held back, so that a clean one can take its place. Only the developer runs it, in a terminal: there is no option that skips its question, and the check before each action refuses it for an agent.
 
 ### The task brief
 

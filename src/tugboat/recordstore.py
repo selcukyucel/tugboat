@@ -321,6 +321,29 @@ def changes(address: TeamRepoAddress) -> Changes:
     return Changes(tuple(sorted(new)), tuple(sorted(other)), tuple(sorted(changed)))
 
 
+REMOTE_REF = f"refs/remotes/origin/{BRANCH}"
+
+
+def unpushed(address: TeamRepoAddress) -> tuple[str, ...]:
+    """Record files that a publish committed on this machine and could not push yet. Empty when there is no store."""
+    store = folder(address)
+    if not _is_worktree(store):
+        return ()
+    try:
+        git("rev-parse", "--verify", "--quiet", "HEAD^{commit}", cwd=store)
+    except GitError:
+        return ()  # a branch with no commit yet
+    try:
+        git("rev-parse", "--verify", "--quiet", f"{REMOTE_REF}^{{commit}}", cwd=store)
+        listed = git("diff", "--name-only", "--no-renames", "--diff-filter=A", "-z", REMOTE_REF, "HEAD", cwd=store)
+    except GitError:
+        try:
+            listed = git("ls-tree", "-r", "--name-only", "-z", "HEAD", cwd=store)  # GitHub has no branch yet: every commit is this machine's
+        except GitError:
+            return ()
+    return tuple(sorted(path for path in listed.split("\0") if path.endswith(SUFFIX)))
+
+
 def unpublished(address: TeamRepoAddress) -> tuple[str, ...]:
-    """The record files that Git has not committed yet, relative to the store. Empty when there is no store."""
-    return changes(address).new
+    """The record files that have not reached GitHub, relative to the store: new files, and those a publish committed and could not push."""
+    return tuple(sorted({*changes(address).new, *unpushed(address)}))

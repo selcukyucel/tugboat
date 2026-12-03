@@ -153,7 +153,7 @@ def discard(address: TeamRepoAddress, path: str) -> Held:
     that passes the checks is not deleted here, and neither is one that
     was published, or one a newer tool wrote.
     """
-    if path not in recordstore.unpublished(address):
+    if path not in recordstore.changes(address).new:  # a committed record, pushed or not, is never discarded
         raise TugError(f"{path} is not an unpublished record of {address.slug}. Nothing was deleted.")
     result = check_one(address, path)
     if isinstance(result, Stored):

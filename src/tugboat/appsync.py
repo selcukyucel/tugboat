@@ -92,7 +92,7 @@ def render(result: AppSync) -> str:
         # First, because nothing this machine proposes or publishes is accepted until it is fixed.
         lines.append(
             f"This project needs tug {result.minimum} or newer, and this machine has {installed_version()}. "
-            "Update it with `tug update`. Until then Tugboat opens no pull request in the team repo."
+            "Update it with `tug update`. Until then Tugboat opens no pull request in the team repo and publishes no task record."
         )
     lines.append(sync.render(result.sync))
     if result.copy is not None:

@@ -674,6 +674,64 @@ def _signing(args: argparse.Namespace) -> int:
     return EXIT_ERROR if failed else EXIT_OK
 
 
+def _configure_records(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    team = "the team repo's address. Not needed inside an app repo that is set up."
+    status = actions.add_parser("status", help="list the task records on this machine that are not published, and what holds any back", description="List the task records on this machine that are not published yet: those ready to publish, and those held back with the reason. Reads only, and needs no network.")
+    status.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    publish = actions.add_parser("publish", help="publish the ready records to the team repo, after you confirm", description="Commit the ready task records in one commit signed with this machine's key, and push it to the team repo's `records` branch. Asks first. When another machine publishes at the same moment, it goes again on top of what that machine pushed.")
+    publish.add_argument("--yes", action="store_true", help="publish without being asked. For an agent, once the developer said yes in the session.")
+    publish.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    discard = actions.add_parser("discard", help="delete one record that was held back, so that a clean one can take its place", description="Delete one unpublished task record that the checks held back. Asks first, in a terminal: an agent cannot run it. A record is never edited, so the way out of a record with a secret is a new record, and this deletes the old one.")
+    discard.add_argument("path", metavar="PATH", help="the record's path, as `tug records status` lists it")
+    discard.add_argument("--team-repo", metavar="ADDRESS", help=team)
+
+
+def _records(args: argparse.Namespace) -> int:
+    from tugboat import publish, recordcheck, sync
+
+    address = _team_repo_of(args.team_repo)
+    if args.action == "status":
+        print(publish.render_plan(address, publish.plan(address)))
+        return EXIT_OK
+
+    if args.action == "discard":
+        # The developer, and only the developer: no option skips the question, and an agent's shell is no terminal.
+        if not sys.stdin.isatty():
+            raise TugError("discarding a record needs the developer to confirm it in a terminal. Nothing was deleted.")
+        result = recordcheck.check_one(address, args.path)
+        reasons = result.reasons if isinstance(result, recordcheck.Held) else ()
+        print(f"This deletes the unpublished record {args.path}.")
+        for reason in reasons:
+            print(f"  Held back because {reason}.")
+        if input("Delete it? [y/N] ").strip().lower() not in {"y", "yes"}:
+            raise TugError("stopped. Nothing was deleted.")
+        recordcheck.discard(address, args.path)
+        print(f"Deleted {args.path}.")
+        return EXIT_OK
+
+    # publish: first the newest team repo, for the signing keys and the minimum version
+    report = sync.sync_team_repo(address)
+    if not report.usable:
+        raise TugError(f"the team repo could not be reached, so nothing was published ({report.error}). The records stay on this machine.")
+    found = publish.plan(address)
+    print(publish.render_plan(address, found))
+    if found.stop:
+        return EXIT_ERROR
+    if not found.ready and not found.pending:
+        return EXIT_OK
+    count = len(found.ready) + len(found.pending)
+    if not args.yes:
+        if not sys.stdin.isatty():
+            raise TugError("publishing needs the developer to confirm it. Run this in a terminal, or pass --yes once the developer said yes. Nothing was published.")
+        if input(f"Publish {count} record{'' if count == 1 else 's'} to the team repo, where the whole team reads them? [y/N] ").strip().lower() not in {"y", "yes"}:
+            raise TugError("stopped. Nothing was published. The records stay on this machine.")
+    done = publish.publish(address, found)
+    again = "" if done.tries == 1 else f" Other machines published at the same moment, so it took {done.tries} tries."
+    print(f"Published {len(done.files)} record{'' if len(done.files) == 1 else 's'} to the `records` branch of {address.slug}, in the signed commit {done.commit[:12]}.{again}")
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -717,6 +775,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
+    Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove records older than six months, after confirmation"),
     Command("remove", "Take Tugboat out of this repo, or out of every repo on this machine", _remove, _configure_remove),

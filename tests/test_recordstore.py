@@ -217,6 +217,8 @@ class WorktreeTests(StoreCase):
         published = recordstore.write(self.repo, CLAIM)
         self.git(self.store, "add", "--", published.path)
         self.git(self.store, "commit", "--quiet", "-m", "records")  # what publishing will do
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         waiting = recordstore.write(self.repo, at(EVENT, "2026-11-15T10:15:31Z", "b"))
         self.assertEqual(recordstore.read_all(self.repo).records, (published, waiting))
         self.assertEqual(recordstore.unpublished(self.repo), (waiting.path,))
@@ -247,6 +249,8 @@ class WorktreeTests(StoreCase):
         published = recordstore.write(self.repo, CLAIM)
         self.git(self.store, "add", "--", published.path)
         self.git(self.store, "commit", "--quiet", "-m", "records")
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         for current, _folders, _files in os.walk(self.store):
             os.chmod(current, 0o700)
         import shutil

@@ -109,6 +109,8 @@ class CheckTests(StoreCase):
         published = recordstore.write(self.repo, seeded(SUMMARY, "2026-11-15T10:15:31Z", "b", ("summary",), f"The CI token is {GITHUB_TOKEN}."))
         self.git(self.store, "add", "--", published.path)
         self.git(self.store, "commit", "--quiet", "-m", "records")  # as an older tool without this check could have done
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         self.assertEqual(recordcheck.check(self.repo), recordcheck.Checked((), ()))
 
     def test_what_is_no_new_record_is_named_and_never_ready(self):
@@ -116,6 +118,8 @@ class CheckTests(StoreCase):
         gone = recordstore.write(self.repo, at(CLAIM, "2026-11-15T10:15:31Z", "b"))
         self.git(self.store, "add", "-A")
         self.git(self.store, "commit", "--quiet", "-m", "records")
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         # A person edits one published record, deletes another, and leaves a file of their own.
         os.chmod(self.store / published.path, 0o644)
         (self.store / published.path).write_text(json.dumps({**CLAIM, "machine": "another-machine"}), encoding="utf-8")
@@ -132,6 +136,8 @@ class CheckTests(StoreCase):
         published = recordstore.write(self.repo, CLAIM)
         self.git(self.store, "add", "-A")
         self.git(self.store, "commit", "--quiet", "-m", "records")
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         renamed = published.path.replace("3f9a1c2b7d4e", "aaaaaaaaaaaa")
         self.git(self.store, "mv", published.path, renamed)
         found = recordstore.changes(self.repo)
@@ -187,6 +193,8 @@ class DiscardTests(StoreCase):
         published = recordstore.write(self.repo, seeded(SUMMARY, "2026-11-15T10:15:31Z", "b", ("summary",), f"The CI token is {GITHUB_TOKEN}."))
         self.git(self.store, "add", "--", published.path)
         self.git(self.store, "commit", "--quiet", "-m", "records")
+        self.git(self.store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         (self.store / "notes.txt").write_text("my notes", encoding="utf-8")
         newer = self.store / recordstore.record_path(at(EVENT, "2026-11-15T10:15:32Z", "c"))
         newer.write_text(json.dumps({**at(EVENT, "2026-11-15T10:15:32Z", "c"), "schema": "tug.task-event/2"}), encoding="utf-8")

@@ -303,8 +303,9 @@ def _counts(address: TeamRepoAddress, listing: recordstore.Listing, task: str, m
     limit = taskstate.cutoff(moment)
     checked = recordcheck.check(address)
     held = [item for item in checked.held if _folder_of(item.path) == task]
+    unpushed = sum(1 for path in recordstore.unpushed(address) if _folder_of(path) == task)
     return Counts(
-        unpublished=sum(1 for item in checked.ready if _folder_of(item.path) == task) + len(held),
+        unpublished=sum(1 for item in checked.ready if _folder_of(item.path) == task) + len(held) + unpushed,
         held=tuple(item.reasons[0] for item in held if not item.newer),
         expired=sum(1 for item in listing.records if recordstore.task_path(item.record["task"]) == task and _moment(item.record["at"]) < limit),
         newer=sum(1 for item in listing.unreadable if _folder_of(item.path) == task and item.newer),

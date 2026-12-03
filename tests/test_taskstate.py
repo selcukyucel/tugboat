@@ -403,6 +403,8 @@ class LoadTests(InitCase):
         published = recordstore.write(self.address, started(2).record)
         self.git(store, "add", "-A")
         self.git(store, "commit", "--quiet", "-m", "records")
+        self.git(store, "push", "--quiet", "origin", "HEAD:refs/heads/records")
+        self.git(store, "update-ref", "refs/remotes/origin/records", "HEAD")
         recordstore.write(self.address, event(10, results=[result("build")]).record)
         loaded = taskstate.load(self.address, TASK, REPO, now=NOW)
         self.assertEqual((loaded.state.step, loaded.state.story, loaded.expired), ("checks-run", STORY, 0))

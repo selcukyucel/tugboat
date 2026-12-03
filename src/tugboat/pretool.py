@@ -322,15 +322,20 @@ def git_problem(command: str, cwd: str, shared: tuple[str, ...], current_branch:
     return None
 
 
-def removes_tugboat(command: str) -> bool:
-    """True for a shell command that runs `tug remove`, which takes these very checks out of the repo."""
-    if "remove" not in command:
+def runs_tug(command: str, *words: str) -> bool:
+    """True for a shell command that runs `tug` with these first words, such as ("records", "publish")."""
+    if words[-1] not in command:
         return False
     for segment in _segments(_tokens(command)):
-        words = _command_words(segment)
-        if words and os.path.basename(words[0]) == "tug" and _operands(words)[:1] == ["remove"]:
+        found = _command_words(segment)
+        if found and os.path.basename(found[0]) == "tug" and _operands(found)[: len(words)] == list(words):
             return True
     return False
+
+
+def removes_tugboat(command: str) -> bool:
+    """True for a shell command that runs `tug remove`, which takes these very checks out of the repo."""
+    return runs_tug(command, "remove")
 
 
 # ------------------------------------------------------------ the decision
@@ -420,6 +425,13 @@ def decide(
         if surface == CLAUDE:
             return Decision(ASK, f"{what} The developer decides whether the agent may run it.")
         return Decision(DENY, f"{what} An agent may not run it here. Tell the developer, who can run it themselves in a terminal.")
+    if runs_tug(command, "records", "discard"):
+        return Decision(DENY, "Tugboat: `tug records discard` deletes a task record. Only the developer runs it, in a terminal. Tell them which record and why.")
+    if runs_tug(command, "records", "publish"):
+        what = "Tugboat: `tug records publish` sends this machine's task records to the team repo, where the whole team reads them."
+        if surface == CLAUDE:
+            return Decision(ASK, f"{what} The developer confirms it.")
+        return Decision(DENY, f"{what} The developer confirms it by running it in a terminal. Tell them.")
     for given, removal in shell_writes(command):
         path = repo_relative(repo, cwd, given)
         if path is None:

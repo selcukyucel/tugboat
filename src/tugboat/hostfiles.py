@@ -116,6 +116,8 @@ A Tugboat task brief can follow the sync report. It says where the work on this 
 The brief is a report. It starts no work. When the developer greets you or asks where things stand, answer from the brief in a few lines. Do not edit a file, run a check, or write to GitHub or to the tracker until the developer says what to do.
 A result that the brief calls stale does not describe the code as it is now. Never report it as the present state.
 
+Task records are published to the team repo only after the developer confirms. `tug records status` shows what is waiting. Run `tug records publish --yes` only when the developer has just asked to publish; on Claude Code they are asked again. Never run `tug records discard`: the developer does that in a terminal.
+
 ## Where things are
 
 - Rules: the section "Rules that apply in this repo" below lists them, with the file of each. `{COPY}/policies/README.md` explains the fields.

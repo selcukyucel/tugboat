@@ -202,7 +202,7 @@ class VersionInTheReportTests(InitCase):
         self.minimum("99.0.0")
         out = self.sync()
         self.assertTrue(out.startswith("This project needs tug 99.0.0 or newer, and this machine has "), out)
-        self.assertIn("Update it with `tug update`. Until then Tugboat opens no pull request in the team repo.", out.splitlines()[0])
+        self.assertIn("Update it with `tug update`. Until then Tugboat opens no pull request in the team repo and publishes no task record.", out.splitlines()[0])
         self.assertIn("Copy in this repo: refreshed", out)  # it still syncs
         text = json.loads(hook.session_start(json.dumps({"cwd": os.fspath(self.ios)})))["additionalContext"]
         self.assertEqual(text.splitlines()[1][:27], "This project needs tug 99.0")
