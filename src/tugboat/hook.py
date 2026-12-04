@@ -163,6 +163,11 @@ def pre_tool_use(raw: str) -> str:
     decision = pretool.decide(payload, repo, compiled, _current_branch, compiled.shared_branches)
     if decision.action != pretool.ALLOW:
         return decision_output(decision.action, decision.reason)
+    if pretool.kind_of(payload.get("tool_name")) == "write":
+        from tugboat import agentlines, observed
+
+        # Counted only once the write is allowed. A denied or asked-about write is not the agent's code.
+        agentlines.note(repo, start, observed.surface_of(payload), payload.get("session_id"), payload.get("tool_input"))
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else tool_input
     if isinstance(command, str) and is_check_command(command):

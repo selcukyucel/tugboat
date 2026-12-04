@@ -298,6 +298,13 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
     base = {**_base_record(records.REPORT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, moment)}
     where = {"branch": branch, "commit": commit, "session": session, "surface": surface, "team_repo_revision": app_state["revision"]}
 
+    from tugboat import agentlines
+
+    taken = agentlines.take(repo)
+    if taken.agent["produced"] and where["surface"] is None:
+        # The lines were written in an agent tool: the event names it, as the format asks.
+        where = {**where, "surface": taken.surface, "session": taken.session}
+
     def write(with_summaries: bool) -> None:
         report = {**base, **where, "report": records.CHECKS, "checks": [
             {"name": item.name, "status": item.status, "summary": item.summary if with_summaries else None, "seconds": item.seconds} for item in outcomes
@@ -309,7 +316,7 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
             "step": records.CHECKS_RUN,
             "results": [{"name": item.name, "status": item.status, "summary": (item.summary[:297] + "...") if with_summaries and item.summary and len(item.summary) > 300 else (item.summary if with_summaries else None), "report": stored.record["id"]} for item in outcomes],
             "next_action": next_action(outcomes),
-            "agent": {"produced": False, "files": []},
+            "agent": taken.agent,
         }
         recordcheck.write(address, event)
 

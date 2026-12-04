@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.40.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.41.0
 tug version
 ```
 
@@ -744,6 +744,16 @@ tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
 - **Starting the same task again on the same machine writes nothing.** `tug status` shows where it stopped.
 
 **The name of a machine** in a record is, on a Mac, its local host name, such as `pats-macbook-pro`: the host name alone is often just "Mac". "This machine" in the brief means the same name and the same account, so two developers' Macs with the same name are never mixed up.
+
+### Lines an agent wrote
+
+The check before each action sees every write an agent tool makes through its file tools. When it allows one, it counts the lines the write adds, file by file, with the agent tool and the session, in the app repo's `.tugboat/agent-lines.json`. Git ignores that file.
+
+- **The next event takes the counts.** A "checks-run" event says that an agent produced the change, in which agent tool, and how many lines it wrote in each file. Then the count starts again from nothing. Starting or resuming a task also starts it from nothing.
+- **An edit counts the lines its new text adds**, a new file all its lines, a patch its added lines. Blank lines are not counted.
+- **A developer's own edit is never counted as the agent's.** It does not pass through the hook.
+- **What is not counted:** a write the check denies or asks about, a file changed with a shell command, Tugboat's own folder, and, at the event, files Git ignores.
+- **It is an estimate.** The count is made before the write, so a write that fails is counted all the same, and a file written again whole counts all its lines. The report of slice 4 labels it as an estimate, per repo and month, never per person.
 
 ### Handing a task over, and taking it up again
 

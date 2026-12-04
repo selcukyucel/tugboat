@@ -195,6 +195,9 @@ def start(
         "story": dict(story.story),
     }
     written = (recordcheck.write(address, claim), recordcheck.write(address, event))
+    from tugboat import agentlines
+
+    agentlines.clear(workspace)  # the task's lines are counted from its start
     return Started(workspace, current_branch, commit, written, others, None)
 
 
@@ -409,6 +412,9 @@ def resume(
             "agent": {"produced": False, "files": []},
         }
         written = (recordcheck.write(address, claim), recordcheck.write(address, event))
+        from tugboat import agentlines
+
+        agentlines.clear(workspace)  # this machine's lines are counted from here
     return Resumed(workspace, branch, commit, state.branch, state.commit, state.step, written, others, state.handover, moved)
 
 
