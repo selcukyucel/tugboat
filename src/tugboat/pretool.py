@@ -10,6 +10,12 @@ ask, or deny. Three things are checked:
    Copilot.
 3. Git. A force push to a shared branch, a hard reset on one, and the
    deletion or forced move of one are denied.
+4. The tracker. An agent writes comments to Jira or a GitHub issue and
+   nothing else. Each comment is asked about on Claude Code, so the
+   developer confirms every post, and denied on Copilot, which cannot ask.
+   A transition, an assignment, a changed field, and a new or deleted
+   issue are denied everywhere. This holds for the tracker tools of the
+   agent tool's connections and for the `gh`, `jira`, and `acli` commands.
 
 A shell command is checked only for the writes this module can recognise:
 redirects, and a list of commands that change files. A script that writes a
@@ -67,9 +73,11 @@ def surface_of(payload: dict[str, Any]) -> str:
 
 
 def kind_of(tool: object) -> str | None:
-    """ "write" for a tool that changes files, "shell" for one that runs commands, None for the rest."""
+    """ "tracker" for a tool that writes to the tracker, "write" for a tool that changes files, "shell" for one that runs commands, None for the rest."""
     if not isinstance(tool, str):
         return None
+    if tracker_action(tool) in {COMMENT, TRACKER_WRITE, TRACKER_UNKNOWN}:
+        return "tracker"
     if _SHELL_TOOL.search(tool):
         return "shell"
     if _WRITE_TOOL.search(tool):
@@ -128,6 +136,164 @@ def write_parts(tool_input: object) -> tuple[list[str], list[str]]:
         elif isinstance(key, str):
             texts.extend(_written_texts(value, key))
     return targets, texts
+
+
+# ------------------------------------------------------------ the tracker
+
+COMMENT, TRACKER_WRITE, TRACKER_READ, TRACKER_UNKNOWN = "comment", "tracker-write", "tracker-read", "tracker-unknown"
+# A tool is the tracker's when its name holds one of these words, as the tools of the GitHub and Atlassian connections are named:
+# mcp__github__add_issue_comment, mcp__atlassian__addCommentToJiraIssue, jira_transition_issue, github-mcp-server-list_issues.
+_TRACKER_NOUNS = frozenset({"issue", "issues", "jira", "ticket", "tickets", "epic", "epics", "workitem", "workitems"})
+_PROJECT_ITEM = frozenset({"item", "items", "field", "fields", "write"})  # a GitHub project's item or field: its status column is a transition
+_COMMENT_NOUNS = frozenset({"comment", "comments", "reply"})
+_COMMENT_VERBS = frozenset({"add", "create", "post", "update", "edit", "write", "reply", "put"})
+_WRITE_VERBS = frozenset({
+    "add", "create", "post", "update", "edit", "write", "set", "assign", "unassign", "transition", "move", "delete", "remove",
+    "close", "reopen", "link", "unlink", "label", "labels", "change", "patch", "put", "rank", "worklog", "archive", "lock",
+    "unlock", "pin", "unpin", "transfer", "convert", "mark", "upload", "attach", "clone", "merge", "batch",
+})  # fmt: skip
+_READ_VERBS = frozenset({"get", "list", "search", "read", "lookup", "fetch", "find", "query", "view", "show", "describe", "count"})
+_REMOVE_VERBS = frozenset({"delete", "remove"})
+_COMMENT_TARGET_KEYS = (("issueIdOrKey", "issue_key", "issueKey", "issue_id", "issueId", "key"), ("owner", "repo", "issue_number", "issueNumber"))
+_COMMENT_BODY_KEYS = ("body", "comment", "commentBody", "text", "content")
+_CAMEL = re.compile(r"([a-z0-9])([A-Z])")
+
+
+def _name_words(tool: str) -> list[str]:
+    return [word for word in re.split(r"[^a-z0-9]+", _CAMEL.sub(r"\1 \2", tool).lower()) if word]
+
+
+def tracker_action(tool: object) -> str | None:
+    """What a tool does to the tracker, from its name: a comment, another write, a read, or not known. None for a tool that is not the tracker's."""
+    if not isinstance(tool, str):
+        return None
+    words = set(_name_words(tool))
+    project = bool({"project", "projects"} & words) and bool(_PROJECT_ITEM & words)
+    if not (_TRACKER_NOUNS & words or project):
+        return None
+    if _COMMENT_NOUNS & words and _COMMENT_VERBS & words and not _REMOVE_VERBS & words:
+        return COMMENT
+    if _WRITE_VERBS & words:
+        return TRACKER_WRITE
+    if _READ_VERBS & words:
+        return TRACKER_READ
+    return TRACKER_UNKNOWN
+
+
+def _comment_target(tool_input: object) -> str:
+    """Where a comment goes, as the tool's input names it: SHOP-123 or owner/name#311. Empty when it does not say."""
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in _COMMENT_TARGET_KEYS[0]:
+        value = tool_input.get(key)
+        if isinstance(value, (str, int)) and str(value).strip():
+            return str(value).strip()[:100]
+    owner, repo = tool_input.get("owner"), tool_input.get("repo")
+    number = tool_input.get("issue_number", tool_input.get("issueNumber"))
+    if isinstance(owner, str) and isinstance(repo, str) and isinstance(number, (str, int)):
+        return f"{owner}/{repo}#{number}"[:100]
+    return ""
+
+
+def _comment_start(tool_input: object) -> str:
+    if not isinstance(tool_input, dict):
+        return ""
+    for key in _COMMENT_BODY_KEYS:
+        value = tool_input.get(key)
+        if isinstance(value, str) and value.strip():
+            line = " ".join(value.split())
+            return line if len(line) <= 160 else line[:157] + "..."
+    return ""
+
+
+def _comment_decision(surface: str, target: str, start: str) -> Decision:
+    where = f" on {target}" if target else ""
+    if surface == CLAUDE:
+        shown = f' It begins: "{start}"' if start else ""
+        return Decision(ASK, f"Tugboat: this posts one comment{where} in the tracker, where the team reads it. The developer confirms each comment.{shown}")
+    return Decision(DENY, f"Tugboat: an agent does not post to the tracker here, because this agent tool cannot ask the developer to confirm each comment. Show the developer the comment and where it goes{where}; they post it themselves.")
+
+
+_TRACKER_DENIED = (
+    "The agent writes comments to the tracker and nothing else: no transition, no assignment, no changed field, and no new or "
+    "deleted issue. Tell the developer what you would change; they change it in the tracker."
+)
+
+
+def _tracker_decision(surface: str, action: str, tool: str, tool_input: object) -> Decision:
+    findings = [found for text in _written_texts(tool_input) for found in secretscan.find(text)]
+    if findings:
+        return _secret_decision(findings, "what would be sent to the tracker")
+    if action == COMMENT:
+        return _comment_decision(surface, _comment_target(tool_input), _comment_start(tool_input))
+    if action == TRACKER_UNKNOWN:
+        what = f"Tugboat: whether the tracker tool {tool} only reads cannot be told from its name."
+        if surface == CLAUDE:
+            return Decision(ASK, f"{what} The developer decides. {_TRACKER_DENIED}")
+        return Decision(DENY, f"{what} {_TRACKER_DENIED}")
+    return Decision(DENY, f"Tugboat: {tool} changes the tracker. {_TRACKER_DENIED}")
+
+
+_GH_ISSUE_WRITES = frozenset({"create", "edit", "close", "reopen", "delete", "transfer", "pin", "unpin", "lock", "unlock", "develop"})
+_GH_API_WRITES = frozenset({"-f", "-F", "--field", "--raw-field", "--input"})
+_GH_COMMENTS_ENDPOINT = re.compile(r"(?:^|/)repos/[^/]+/[^/]+/issues/\d+/comments/?$")
+_JIRA_ISSUE_WRITES = frozenset({"create", "edit", "move", "assign", "delete", "link", "unlink", "clone", "worklog", "watch"})
+_ACLI_WRITES = frozenset({"create", "edit", "transition", "assign", "delete", "link", "clone", "archive", "create-bulk"})
+
+
+_GH_API_VALUE_OPTIONS = frozenset({"-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "--input", "-q", "--jq", "-t", "--template", "--hostname", "-p", "--preview", "--cache"})
+
+
+def _gh_api_endpoint(rest: list[str]) -> str:
+    """The endpoint of `gh api`: its first word that is neither an option nor an option's value."""
+    skip = False
+    for word in rest[1:]:
+        if skip:
+            skip = False
+        elif word in _GH_API_VALUE_OPTIONS:
+            skip = True
+        elif not word.startswith("-"):
+            return word
+    return ""
+
+
+def shell_tracker_action(command: str) -> str | None:
+    """What a shell command does to the tracker through `gh`, `jira`, or `acli`: a comment, another write, or nothing it recognises."""
+    found = None
+    for segment in _segments(_tokens(command)):
+        words = _command_words(segment)
+        if not words:
+            continue
+        program, rest = os.path.basename(words[0]), words[1:]
+        plain = [word for word in rest if not word.startswith("-")]
+        action = None
+        if program == "gh" and plain[:1] == ["issue"] and len(plain) > 1:
+            action = COMMENT if plain[1] == "comment" and not {"--delete-last", "--edit-last"} & set(rest) else (TRACKER_WRITE if plain[1] in _GH_ISSUE_WRITES or plain[1] == "comment" else None)
+        elif program == "gh" and plain[:1] == ["project"] and len(plain) > 1 and plain[1].startswith(("item-", "field-")) and plain[1] != "item-list" and plain[1] != "field-list":
+            action = TRACKER_WRITE
+        elif program == "gh" and plain[:1] == ["api"] and len(plain) > 1:
+            method = next((rest[index + 1].upper() for index, word in enumerate(rest[:-1]) if word in {"-X", "--method"}), None)
+            method = method or next((word.split("=", 1)[1].upper() for word in rest if word.startswith("--method=")), None)
+            writes = method not in (None, "GET") or bool(_GH_API_WRITES & set(rest)) or any(word.startswith(("--field=", "--raw-field=", "--input=")) for word in rest)
+            endpoint = _gh_api_endpoint(rest)
+            if endpoint == "graphql" and any("mutation" in word for word in rest):
+                action = TRACKER_WRITE
+            elif writes and "/issues" in endpoint:
+                action = COMMENT if _GH_COMMENTS_ENDPOINT.search(endpoint) and method in (None, "POST") else TRACKER_WRITE
+        elif program == "jira" and plain[:1] == ["issue"] and len(plain) > 1:
+            if plain[1] == "comment":
+                action = COMMENT if plain[2:3] == ["add"] else None
+            elif plain[1] in _JIRA_ISSUE_WRITES:
+                action = TRACKER_WRITE
+        elif program == "acli" and plain[:2] == ["jira", "workitem"] and len(plain) > 2:
+            if plain[2] == "comment":
+                action = COMMENT if plain[3:4] == ["create"] else (TRACKER_WRITE if plain[3:4] in (["update"], ["delete"]) else None)
+            elif plain[2] in _ACLI_WRITES:
+                action = TRACKER_WRITE
+        if action == TRACKER_WRITE:
+            return TRACKER_WRITE
+        found = found or action
+    return found
 
 
 def repo_relative(repo: Path, cwd: str, given: str) -> str | None:
@@ -396,6 +562,10 @@ def decide(
     cwd = cwd if isinstance(cwd, str) and os.path.isabs(cwd) else os.fspath(repo)
     tool_input = payload.get("tool_input")
 
+    if kind == "tracker":
+        tool = payload.get("tool_name")
+        return _tracker_decision(surface, tracker_action(tool) or TRACKER_UNKNOWN, str(tool), tool_input)
+
     if kind == "write":
         written, texts = write_parts(tool_input)
         for text in texts:
@@ -425,6 +595,11 @@ def decide(
         if surface == CLAUDE:
             return Decision(ASK, f"{what} The developer decides whether the agent may run it.")
         return Decision(DENY, f"{what} An agent may not run it here. Tell the developer, who can run it themselves in a terminal.")
+    tracker = shell_tracker_action(command)
+    if tracker == COMMENT:
+        return _comment_decision(surface, "", "")
+    if tracker == TRACKER_WRITE:
+        return Decision(DENY, f"Tugboat: this command changes the tracker. {_TRACKER_DENIED}")
     if runs_tug(command, "expire"):
         return Decision(DENY, "Tugboat: `tug expire` removes task records from the team repo for the whole team. A teammate runs it in a terminal and confirms. Tell the developer that it is due.")
     if runs_tug(command, "records", "discard"):

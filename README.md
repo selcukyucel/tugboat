@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.44.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.45.0
 tug version
 ```
 
@@ -496,6 +496,8 @@ Only tools that write files or run shell commands are checked. A read passes at 
 | Run `tug remove`, which takes these checks out of the repo | Asks the developer | Denied |
 | Run `git reset --hard` while on a shared branch | Denied | Denied |
 | Run `tug records discard` or `tug expire`, which delete task records | Denied | Denied |
+| Post a comment to the tracker, through a tracker connection or with `gh`, `jira`, or `acli` | Asks the developer, for each comment | Denied: the developer posts it |
+| Change the tracker in any other way: a transition, an assignment, a field, a new or deleted issue | Denied | Denied |
 | Anything else | Allowed | Allowed |
 
 - **A secret** is found with the same patterns the team repo check uses for notes. Only the text that is about to be written is read, not the file as it is. The answer names the kind of secret and the line, never the secret.
@@ -727,6 +729,18 @@ Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 202
 2. acme/shop-ios#400 - Rounding for yen [epic: Checkout] [milestone: 3.0] [status: open]
 3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
 ```
+
+### Posting a comment to the tracker
+
+A comment is the only thing an agent writes to the tracker, and the developer confirms each one. The built-in skill `tug-post-comment` is the one way the other steps post: a story's gap list, a QA handoff.
+
+- **The agent shows the comment and where it goes, and calls the tracker connection's comment tool once.** The check before each action asks the developer to confirm that one post, and the question names the story and the comment's first words. That answer is the confirmation; the agent does not ask again in the chat.
+- **An allow rule does not skip the question.** Tried with Claude Code 4 December: with the comment tool allowed in the permission settings, the check's question still held the call back. Without the check, the same allowed call went through.
+- **On Copilot no comment is posted by the agent**, because the check cannot ask there. The agent gives the developer the comment and the link, and they post it.
+- **Comments only.** A transition, an assignment, a changed field, a label, a new issue, and a deleted comment are denied on every surface. So are the same through `gh issue`, `gh project item-...`, `gh api` writes to issues, `jira issue`, and `acli jira workitem`.
+- **A tracker tool is known by the words in its name**: a tool whose name holds "issue", "Jira", or a project item, such as `mcp__github__add_issue_comment` or `mcp__atlassian__transitionJiraIssue`. A read (get, list, search, read) passes at once. A tracker tool whose name says neither read nor write is asked about on Claude Code and denied on Copilot.
+- **A comment with a secret pattern is denied**, and the answer does not repeat the secret.
+- **One comment for each confirmation.** When a post fails or gives no answer, the skill reads the story's comments before it posts again, and a new post asks again.
 
 ### Starting a task
 
