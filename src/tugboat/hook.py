@@ -24,7 +24,7 @@ from tugboat.strict_json import parse_json
 MAX_INPUT_BYTES = 1024 * 1024
 # Claude Code documents 10,000 characters for session-start text. Stay well under it.
 MAX_CONTEXT = 9000
-EVENTS = ("session-start", "pre-tool-use")
+EVENTS = ("session-start", "pre-tool-use", "pre-compact")
 EXIT_DENY = 2  # both Claude Code and Copilot block the action on this exit code
 REPAIR_COMMAND = "tug sync"
 
@@ -52,9 +52,88 @@ def context_output(text: str) -> str:
     )
 
 
+def pre_compact(raw: str) -> str | None:
+    """Save a checkpoint of the task this machine holds, before the agent tool compacts the conversation.
+
+    Returns the path of the record, or None when there was nothing to save.
+    No network: the state is worked out from the records on this machine.
+    The record is written even when publishing would hold it back, because
+    nobody is there to write it again; it stays on the machine.
+    """
+    payload = _payload(raw)
+    cwd = payload.get("cwd")
+    start = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else os.getcwd()
+    try:
+        repo: Path = apprepo.find_app_repo(start)
+        app_state = teamcopy.read_state(repo)
+    except TugError:
+        return None
+    if app_state is None:
+        return None
+    from datetime import datetime, timezone
+
+    from tugboat import checkrun, observed, recordcheck, records, taskstate
+    from tugboat.gitrun import GitError, git
+    from tugboat.taskstart import _base_record
+
+    address = parse_team_repo_address(app_state["team_repo"])
+    found = checkrun.held_task(repo, address, None)
+    if found is None:
+        return None
+    state, now = found
+    try:
+        saved = taskstate.checkpoint_state(state)
+    except TugError:
+        return None  # a task that was only claimed has no step to save
+    try:
+        commit = git("rev-parse", "HEAD", cwd=repo, timeout=5.0)
+        branch = git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=repo, timeout=5.0) if git("rev-parse", "--abbrev-ref", "HEAD", cwd=repo, timeout=5.0) != "HEAD" else None
+    except GitError:
+        return None
+    session = payload.get("session_id")
+    event = {
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc)),
+        "branch": branch,
+        "commit": commit,
+        "session": session.strip()[:200] if isinstance(session, str) and session.strip() else "unknown",
+        "surface": observed.surface_of(payload),
+        "team_repo_revision": app_state["revision"],
+        "step": records.CHECKPOINT,
+        "results": [],
+        "next_action": state.next_action or "Read the task brief, then go on with the task.",
+        "agent": {"produced": False, "files": []},
+        "state": saved,
+    }
+    return recordcheck.write(address, event, keep=True).path
+
+
+def after_compaction(payload: dict) -> str:
+    """The task brief again, right after the agent tool compacted the conversation. No sync: the session synced at its start."""
+    cwd = payload.get("cwd")
+    start = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else os.getcwd()
+    try:
+        repo: Path = apprepo.find_app_repo(start)
+        state = teamcopy.read_state(repo)
+        if state is None:
+            return ""
+    except TugError:
+        return ""
+    try:
+        from tugboat import brief
+
+        task_brief = brief.build(repo, parse_team_repo_address(state["team_repo"])) or ""
+    except Exception as error:  # noqa: BLE001 - a hook must not break the session
+        task_brief = f"Tugboat could not work out the task brief: {type(error).__name__}: {error}. `tug status` shows more."
+    if not task_brief:
+        return ""
+    return context_output(f"The conversation was compacted. Tugboat gives the task brief again.\n\n{task_brief}")
+
+
 def session_start(raw: str) -> str:
     """Sync this repo and return the report for the agent. Returns "" outside a Tugboat repo."""
     payload = _payload(raw)
+    if payload.get("source") == "compact":
+        return after_compaction(payload)
     cwd = payload.get("cwd")
     start = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else os.getcwd()
     try:
@@ -207,5 +286,12 @@ def main(event: str) -> int:
         output = session_start(raw)
         if output:
             print(output)
+        return 0
+    if event == "pre-compact":
+        # Never blocks the compaction: whatever happens, the answer is "go on".
+        try:
+            pre_compact(raw)
+        except Exception:  # noqa: BLE001 - a checkpoint that cannot be saved must not stop the agent tool
+            pass
         return 0
     return 2

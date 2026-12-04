@@ -59,7 +59,7 @@ class ListAndConfirmTests(RemoveCase):
         self.assertIn("Nothing was removed.", err)
         for expected in (
             f"Tugboat is set up in {self.ios} (acme/shop-ios), for the team repo {TEAM}.",
-            "Tugboat's 2 hooks and ",
+            "Tugboat's 3 hooks and ",
             f"permission rules in {SETTINGS}",
             "generated files under .claude/: .claude/agents/reviewer.md, .claude/rules/tugboat.md",
             "The folder .tugboat/",
@@ -70,7 +70,7 @@ class ListAndConfirmTests(RemoveCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, out)
         self.assertTrue(self.set_up(self.ios))
-        self.assertEqual(len(settingsmerge.installed_hooks(self.ios)), 2)
+        self.assertEqual(len(settingsmerge.installed_hooks(self.ios)), 3)
 
     def test_a_no_stops_and_removes_nothing(self):
         code, out, err = self.remove(self.ios, answers=["n"])
@@ -122,7 +122,7 @@ class ListAndConfirmTests(RemoveCase):
         out = self.ok(self.ios, "--yes", "--team-repo", TEAM)
         self.assertIn("This repo is set up for the project", out)
         self.assertTrue(self.set_up(self.ios))
-        self.assertEqual(len(settingsmerge.installed_hooks(self.ios)), 2)
+        self.assertEqual(len(settingsmerge.installed_hooks(self.ios)), 3)
         self.assertIn(os.fspath(self.ios), self.listed())
 
 
@@ -148,7 +148,7 @@ class WhatStaysTests(RemoveCase):
         self.assertEqual((code, err), (1, ""))
         self.assertEqual((self.ios / SETTINGS).read_bytes(), before)
         self.assertIn(f"- {SETTINGS}: Git tracks it in this repo, so Tugboat does not change it.", out)
-        self.assertIn(f"2 Tugboat hooks are still in {SETTINGS}, which Git tracks in this repo.", out)
+        self.assertIn(f"3 Tugboat hooks are still in {SETTINGS}, which Git tracks in this repo.", out)
         self.assertNotIn("no hook calls `tug`", out)
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")
 

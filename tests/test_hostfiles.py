@@ -93,6 +93,7 @@ class GenerateTests(HostCase):
             {
                 "SessionStart": [{"hooks": [{"type": "command", "command": f"{TUG} hook session-start", "timeout": 30}]}],
                 "PreToolUse": [{"hooks": [{"type": "command", "command": f"{TUG} hook pre-tool-use", "timeout": 10, "onFailure": "block"}]}],
+                "PreCompact": [{"hooks": [{"type": "command", "command": f"{TUG} hook pre-compact", "timeout": 10}]}],
             },
         )
         self.assertEqual(sorted(settings), ["hooks", "permissions"])
@@ -233,7 +234,7 @@ class SettingsFileTests(HostCase):
         with mock.patch.dict(os.environ, {"TUG_COMMAND": "/elsewhere/tug"}):
             report = self.apply()
         self.assertTrue(report.settings_changed)
-        self.assertEqual(settingsmerge.installed_hooks(self.app), ["/elsewhere/tug hook session-start", "/elsewhere/tug hook pre-tool-use"])
+        self.assertEqual(settingsmerge.installed_hooks(self.app), ["/elsewhere/tug hook session-start", "/elsewhere/tug hook pre-tool-use", "/elsewhere/tug hook pre-compact"])
 
 
 class AppSyncTests(HostCase):

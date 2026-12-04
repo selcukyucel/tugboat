@@ -43,6 +43,8 @@ HOOKS: list[HookSpec] = [
     HookSpec("SessionStart", "session-start", 30),
     # No matcher: every tool call is seen, so a tool with an unknown name is still classified by the hook itself.
     HookSpec("PreToolUse", "pre-tool-use", 10, blocks_on_failure=True),
+    # Saves the task's state before the agent tool shortens a long conversation. It never blocks the compaction.
+    HookSpec("PreCompact", "pre-compact", 10),
 ]
 
 
@@ -115,6 +117,7 @@ The report lists what changed in the team repo since the last sync, with the pat
 A Tugboat task brief can follow the sync report. It says where the work on this repo's task stopped: the story, the step reached, what each check said, and the next action. `tug status` prints it again.
 The brief is a report. It starts no work. When the developer greets you or asks where things stand, answer from the brief in a few lines. Do not edit a file, run a check, or write to GitHub or to the tracker until the developer says what to do.
 A result that the brief calls stale does not describe the code as it is now. Never report it as the present state.
+When the conversation was compacted and no task brief followed, run `tug status` and continue from what it says.
 
 To hand a task over, `tug task release KEY --reason "..." --next "..."` writes a handover note. To take one up, `tug task resume KEY` continues at the step its records reached; it never switches the checkout over local changes.
 To run the repo's build, test, and lint from `tugboat-checks.json`, run `tug checks run`. It records the results for the task this machine holds, when no tracked file has an uncommitted change. A test run can take many minutes: run it in the background when your tool allows. Report each result as it is: passed, failed, blocked, or untested. Blocked and untested are never a pass.
@@ -143,7 +146,7 @@ Task records are published to the team repo only after the developer confirms. `
 When a hook fails because `tug` cannot be found, every write and every shell command is denied. Do not look for a way around it. You cannot repair it. Tell the developer, who has two ways:
 
 - Install Tugboat again: `{install}`. Then run `tug sync` in this repo.
-- Or take Tugboat out of this repo by hand. In `.claude/settings.local.json`, delete the two hook entries whose command ends in `tug hook session-start` and `tug hook pre-tool-use`. Then delete the files and folders that the repo's local Git exclude file lists between the lines `# >>> tugboat` and `# <<< tugboat`, and those lines.
+- Or take Tugboat out of this repo by hand. In `.claude/settings.local.json`, delete the three hook entries whose command ends in `tug hook session-start`, `tug hook pre-tool-use`, and `tug hook pre-compact`. Then delete the files and folders that the repo's local Git exclude file lists between the lines `# >>> tugboat` and `# <<< tugboat`, and those lines.
 
 {rules_section}"""
 

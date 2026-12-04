@@ -497,7 +497,7 @@ class SessionTests(DoctorCase):
         code, out = self.doctor(self.ios)
         self.assertEqual(code, 1)
         disk, session = out.split("== Observed in a session")
-        self.assertIn("Both hooks are in `.claude/settings.local.json`", disk)
+        self.assertIn("Tugboat's 3 hooks are in `.claude/settings.local.json`", disk)
         self.assertIn("Copilot CLI trusts this folder, so it loads the hooks.", disk)
         self.assertIn("- GitHub Copilot CLI: no hook ran in its session (checked just now). So there nothing syncs at the start and no action is checked.", session)
         self.assertIn("  To repair: Start `copilot` in this folder and choose to trust it and remember it. Then run the skill again in a new session.", session)

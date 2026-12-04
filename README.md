@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.42.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.43.0
 tug version
 ```
 
@@ -154,6 +154,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
 | `tug hook session-start` | Called by the agent tool at the start of a session. Syncs and reports to the agent. | Works |
 | `tug hook pre-tool-use` | Called by the agent tool before each tool call. Allows, asks, or denies. | Works |
+| `tug hook pre-compact` | Called by the agent tool before it compacts a long conversation. Saves a checkpoint of the task. Never blocks. | Works. Seen on Claude Code. |
 
 Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a hook as "deny"), `3` command not built yet.
 
@@ -745,6 +746,17 @@ tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
 
 **The name of a machine** in a record is, on a Mac, its local host name, such as `pats-macbook-pro`: the host name alone is often just "Mac". "This machine" in the brief means the same name and the same account, so two developers' Macs with the same name are never mixed up.
 
+### When the agent tool compacts a long conversation
+
+A long session is shortened by the agent tool: it replaces the conversation with a summary. Tugboat keeps the task through it.
+
+- **Before the compaction, a hook saves a checkpoint** of the task this machine holds in the repo: the step, each result with what it was made for, the pending choice, the next action, the story, and who holds it. It needs no network.
+- **The checkpoint stays on the machine.** It is published with the next `tug records publish` the developer confirms. It is written even when publishing would hold it back, because nobody is there to write it again.
+- **After the compaction the brief comes again**, at once, without a sync: "The conversation was compacted. Tugboat gives the task brief again." Where an agent tool does not give it, the instruction file tells the agent to run `tug status`.
+- **The hook never blocks the compaction.** It has a time limit of 10 seconds, and whatever goes wrong, it answers "go on".
+- **Without the hook** the task still resumes, from its last records.
+- **Seen on Claude Code** with a manual `/compact`. Copilot CLI documents a pre-compaction hook, and whether it runs Tugboat's entry is not seen yet; VS Code hooks are in preview.
+
 ### Lines an agent wrote
 
 The check before each action sees every write an agent tool makes through its file tools. When it allows one, it counts the lines the write adds, file by file, with the agent tool and the session, in the app repo's `.tugboat/agent-lines.json`. Git ignores that file.
@@ -1315,7 +1327,7 @@ Do the steps in this order. The hooks come first, because a hook that calls a `t
 
 **1. Take Tugboat's entries out of `.claude/settings.local.json`.**
 
-- Under `hooks`, delete the two entries whose command ends in `tug hook session-start` and `tug hook pre-tool-use`.
+- Under `hooks`, delete the three entries whose command ends in `tug hook session-start`, `tug hook pre-tool-use`, and `tug hook pre-compact`.
 - Under `permissions`, in `ask`, delete the rules that `.tugboat/settings-rules.json` lists. They all start with `Edit(//` and the full path of the repo.
 - When the file holds nothing of your own, delete the whole file. Tugboat created it only if it was not there.
 

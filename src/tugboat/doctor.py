@@ -562,7 +562,7 @@ def check_hooks(repo: Path) -> list[Check]:
                 "Install Tugboat again, then run `tug sync` in this repo. Or take Tugboat out of the repo: see \"Remove Tugboat\" in the README.",
             )
         ]
-    return [Check(PASSED, f"Both hooks are in `{settingsmerge.SETTINGS_FILE}`, and the `tug` they call is there ({programs[0]}).")]
+    return [Check(PASSED, f"Tugboat's {len(hostfiles.HOOKS)} hooks are in `{settingsmerge.SETTINGS_FILE}`, and the `tug` they call is there ({programs[0]}).")]
 
 
 def check_protected_paths(repo: Path) -> list[Check]:
