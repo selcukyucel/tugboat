@@ -1113,6 +1113,78 @@ def _analysis(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    criteria = actions.add_parser("criteria", help="take the acceptance criteria out of the story's text, as the project keeps them", description="Take the acceptance criteria out of the story's text that the agent read from the tracker, from the source the project profile names, each with its tracker text, numbered. Without --file, says where the criteria are kept. A story with no criteria there gives a blocked report at once. Run by the skill `tug-acceptance-report`.")
+    criteria.add_argument("--file", metavar="FILE", help="the story's text: its body for a section or a task list, the field's value for a field")
+    criteria.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    record = actions.add_parser("record", help="record each criterion's status and evidence, and write the readable page", description="Record the acceptance report from JSON: {\"criteria\": [{\"number\": 1, \"status\": \"met\", \"evidence\": \"...\"}]}. A criterion without a status is unverified, and met needs evidence other than a passing build or a clean analysis.")
+    record.add_argument("--file", metavar="FILE", required=True, help="the JSON file")
+    record.add_argument("--key", metavar="KEY")
+    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--session", metavar="ID", help="given together with --surface")
+
+
+def _acceptance(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from tugboat import acceptance, apprepo, checkrun, profile, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+    from tugboat.strict_json import parse_json
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    address = parse_team_repo_address(state["team_repo"])
+    working = profile.load(address)
+    source = working.profile["tracker"]["criteria_source"] if working.profile else None
+    if args.action == "criteria":
+        found = checkrun.held_task(repo, address, args.key)
+        if found is None:
+            raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
+        task_state, _now = found
+        where = f"{source['kind']} \"{source['name']}\"" if source else None
+        if not args.file:
+            if where is None:
+                print("Where this project keeps acceptance criteria is not chosen yet. The skill `tug-criteria-source` chooses it.")
+            else:
+                read = "the value of that field" if source["kind"] == "field" else "the story's whole text"
+                print(f"This project keeps acceptance criteria in the {where} of each story. Read {read} through the tracker connection, write it to .tugboat/acceptance/story.md, and run `tug acceptance criteria --file .tugboat/acceptance/story.md`.")
+            return EXIT_OK
+        try:
+            text = Path(args.file).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            raise TugError(f"the story's text could not be read: {error}") from error
+        criteria = acceptance.take_criteria(repo, task_state.task, source, text)
+        if not criteria:
+            said, page = acceptance.record(repo, address, acceptance.judge(repo, None, acceptance.read_pending(repo)), key=args.key)
+            print(f"Blocked: {said} The page: {page.relative_to(repo).as_posix()}")
+            return EXIT_OK
+        for note in (acceptance.read_pending(repo) or {}).get("notes", []):
+            print(f"Note: {note}. If the project's stories are written so, `tug profile set-criteria` corrects the profile.")
+        print(f"Acceptance criteria of {task_state.task['key']}, from the {where}, as the tracker has them:")
+        for number, text in enumerate(criteria, start=1):
+            print(f"  {number}. {text}")
+        print("Judge each one for this commit, with evidence that shows the behaviour, then run `tug acceptance record`.")
+        return EXIT_OK
+    if (args.session is None) != (args.surface is None):
+        raise TugError("give --session and --surface together, or neither.")
+    try:
+        judged = acceptance.judge(repo, parse_json(Path(args.file).read_text(encoding="utf-8")), acceptance.read_pending(repo))
+        said, page = acceptance.record(repo, address, judged, key=args.key, session=args.session, surface=args.surface)
+    except (OSError, UnicodeDecodeError) as error:
+        raise TugError(f"the judgement could not be read: {error}") from error
+    except DataError as error:
+        raise TugError(f"the acceptance report was not recorded: {error}") from error
+    for note in judged.notes:
+        print(f"Note: {note}.")
+    print(said)
+    print(f"The page: {page.relative_to(repo).as_posix()} (and the same as Markdown beside it).")
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -1159,6 +1231,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
+    Command("acceptance", "Take out the story's acceptance criteria and record the acceptance report: `tug acceptance criteria`, `record`", _acceptance, _configure_acceptance),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),

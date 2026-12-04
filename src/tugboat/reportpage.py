@@ -252,6 +252,7 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
         else:
             met = sum(item["status"] == records.MET for item in criteria)
             blocks += [Text(f"{met} of {_count(len(criteria), 'criterion', 'criteria')} met."), _criteria_table(criteria)]
+        blocks.append(Text("This report grants no product acceptance. A criterion is met only on the evidence named beside it; a passing build or a clean analysis is no such evidence. Accepting the story is the developer's and QA's call."))
         return blocks
     blocks = [Heading(2, "What changed"), Bullets(tuple(report["changes"])), Heading(2, "Acceptance criteria")]
     blocks.append(_criteria_table(report["criteria"]) if report["criteria"] else Text("None named."))

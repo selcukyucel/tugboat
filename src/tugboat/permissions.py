@@ -42,6 +42,7 @@ TEAM, OWN = "team", "tugboat"
 OWN_PATHS: tuple[tuple[str, str], ...] = (
     (f"{COPY}/**", "The read-only copy of the team repo. Team content changes through a pull request in the team repo."),
     (f"{apprepo.LOCAL_FOLDER}/*.json", "Tugboat's own records for this repo. Only the `tug` command writes them."),
+    (f"{apprepo.LOCAL_FOLDER}/acceptance/pending.json", "The acceptance criteria as Tugboat took them out of the story. Only `tug acceptance criteria` writes it, so that the tracker's text stays as it is."),
     (f"{apprepo.LOCAL_FOLDER}/analysis/pending.json", "What the code analysis was set up for. Only `tug analysis prepare` writes it, so that a review cannot be recorded for something else."),
 )
 GENERATED_REASON = "Tugboat generated this file. The next sync writes it again. Its content changes through the team repo."

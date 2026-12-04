@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.46.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.47.0
 tug version
 ```
 
@@ -142,6 +142,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
+| `tug acceptance criteria`, `record` | Takes the story's acceptance criteria out of its text, and records each criterion's status and evidence, with a readable page | Works. Run by the skill `tug-acceptance-report`. Seen on Claude Code. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
@@ -1216,6 +1217,23 @@ tug analysis record --blocked "why the review could not run"
 - **What can never be passed:** no reviewer agent in the repo (blocked); a review that says it is incomplete; a changed file the review did not cover; a new commit or a changed file while the review ran; a review that took longer than 20 minutes. Each is recorded as untested or blocked, with the reason.
 - **Findings make the result failed**, with each finding's severity, file, line, and rule. The brief shows the count, and the next action is to show the findings to the developer, who chooses what happens next.
 - **The team can replace the skill.** A team skill named `tug-analyse-code` replaces the built-in one, and the reviewer itself is the team repo's `agents/reviewer.md`.
+
+### The acceptance report
+
+After the code analysis, the agent runs the built-in skill `tug-acceptance-report` without being asked.
+
+```sh
+tug acceptance criteria --file .tugboat/acceptance/story.md   # the criteria, as the tracker has them
+tug acceptance record --file .tugboat/acceptance/review.json   # each criterion's status and evidence
+```
+
+- **The criteria come from the source the project profile names**: a tracker field, a headed section, or a task list. The agent reads the story through its tracker connection and writes the text to `.tugboat/acceptance/story.md`; Tugboat itself takes the criteria out, each with the tracker's own words, and numbers them.
+- **Stories are not all written alike.** The heading the profile names is looked for first; else a heading or a bold line that is a shorter or longer form of it ("Acceptance" for "Acceptance criteria"); for a task list with no check boxes, a plain list. Each of these is named in a note, so that a profile that does not fit the stories can be corrected with `tug profile set-criteria`.
+- **Each criterion gets one status:** met, not met, blocked, unverified, or not applicable. The agent judges them by number, so the words stay the tracker's.
+- **What Tugboat holds to:** a criterion the agent did not judge is unverified; "met" needs evidence; evidence that names only a passing build, the checks, or a clean analysis does not show the behaviour, and the criterion stays unverified. Ticked boxes in the tracker are not evidence either.
+- **A story with no criteria gives a blocked report**, at once: never an empty pass. So does a project that has not chosen where criteria are kept.
+- **The report is bound to the commit** the criteria were read for: a judgement after a new commit is refused. It is recorded as a report and an "acceptance-reported" event, and written as a readable page in `.tugboat/reports/acceptance-<commit>.html`, with the same as Markdown. Text from the tracker shows there as text.
+- **The report grants no product acceptance.** The page says so. Accepting the story is the developer's and QA's call.
 
 ## Setup check
 
