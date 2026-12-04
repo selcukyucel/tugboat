@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.38.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.39.0
 tug version
 ```
 
@@ -141,6 +141,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug protected [path...]` | Says whether a file or folder in an app repo is a protected path, and why | Works |
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
+| `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
@@ -1087,6 +1088,52 @@ At the start of a session the hook runs a sync and hands its report to the agent
 
 `tug sync --team-repo ADDRESS` brings only the clone of one team repo up to date, from any folder. `--app-repo FOLDER` names an app repo when the command is run from somewhere else.
 
+## Build and test profile
+
+Each app repo says how it is built, tested, and linted in one file at its root, `tugboat-checks.json`. The developer commits it, so every machine and CI use the same one. It is not in `.tugboat/`, because Git ignores that folder.
+
+```
+tug checks new     # writes it from what is in the repo
+tug checks show    # checks it and prints what each check runs
+```
+
+`tug checks new` finds what it can and asks, through an option, for what it cannot choose. It never replaces the file: change it by hand, and `tug checks show` checks it again.
+
+| Platform | It names | Found by `tug checks new` from |
+|---|---|---|
+| iOS | `project`: the `.xcodeproj` or `.xcworkspace` | the one project or workspace in the repo (`--project`) |
+| | `scheme`: a shared scheme | the one shared scheme, or the one named like the project (`--scheme`) |
+| | `test_target`: the unit test target the scheme runs | the scheme's test targets: the one named after the scheme with `Tests`, else the first that is not a UI test target (`--test-target`) |
+| | `destination`: where the tests run, as `xcodebuild` writes it | the newest available iPhone simulator (`--destination`) |
+| Android | `gradle_wrapper`: the path of `gradlew` | `gradlew` at the root, or the one in a folder below (`--gradle-wrapper`) |
+| | `jdk`: the JDK version that runs Gradle | the Java this machine runs, else the toolchain the build files name (`--jdk`) |
+| | `module`: the app module, as a Gradle path such as `:app` | the module that applies the Android application plugin (`--module`) |
+| | `variant`: such as `debug` or `prodDebug` | `debug` (`--variant`) |
+
+```json
+{
+  "schema": "tug.checks/1",
+  "platform": "ios",
+  "ios": {
+    "project": "App/App.xcodeproj",
+    "scheme": "App",
+    "test_target": "AppTests",
+    "destination": "platform=iOS Simulator,name=iPhone 17"
+  },
+  "commands": {"build": null, "test": null, "lint": ["swiftlint", "lint"]}
+}
+```
+
+`commands` holds the repo's own command for a step, where it has one, as a list of words. A step left at `null` runs Tugboat's command, made from the fields:
+
+| Step | iOS | Android |
+|---|---|---|
+| build | `xcodebuild build -project … -scheme … -destination …` | `./gradlew :app:assembleDebug` |
+| test | `xcodebuild test … -only-testing:<test_target>` | `./gradlew :app:testDebugUnitTest` |
+| lint | none: no lint step unless the repo names one | `./gradlew :app:lintDebug` |
+
+With `tug checks new --build`, `--test`, or `--lint`, you give the repo's own command as you would type it. When the repo has `.swiftlint.yml` at its root, the iOS lint step is `swiftlint lint`. A command that looks like it holds a secret is refused, because the file is committed. `tug doctor` checks the toolchain the profile names. See "Setup check".
+
 ## Setup check
 
 ```sh
@@ -1122,7 +1169,9 @@ What it checks:
 | Claude Code | It is older than 2.1.295. Not installed counts as untested. |
 | GitHub Copilot CLI | The app repo's folder is not in Copilot's list of trusted folders. Copilot then runs no hook there and shows one warning line. |
 | GitHub Copilot in VS Code | Never: the version is read, and workspace trust is always untested, because it cannot be read from disk |
+| The build and test profile | The repo has no `tugboat-checks.json`, it cannot be read, or it is for the other platform. Not committed yet is advisory. |
 | The platform toolchain | iOS: `xcodebuild -version` does not work. Android: the repo has no `gradlew`, no Java answers, or no Android SDK is named in `local.properties` or `ANDROID_HOME`. |
+| What the build and test profile names | iOS: the project is missing, the scheme is missing or not shared, the scheme does not run the test target, or no available simulator matches the destination. Android: the wrapper is missing, the Java that `./gradlew` uses is not the JDK it names, or the module has no build file. |
 | The clone of the team repo | It is missing, it is on another branch, or the last sync did not reach the team repo |
 | The copy in `.tugboat/team/` | It is older than what the machine has fetched, or another tool version wrote it |
 | The agent tool files | One is missing or changed |
@@ -1140,7 +1189,7 @@ What it checks:
 - **When the team has not listed its MCP servers yet**, nothing is compared, and that is untested too.
 - **Agent definitions** are read from `.claude/agents/` and `.github/agents/` in the repo.
 
-Not checked yet: the scheme, the test target, or the JDK version a project needs. They wait for the build and test profile.
+Not checked: the Android variant, because only Gradle knows the variants. The check runner finds out when it runs. A device as an iOS destination is untested, because a device is not seen from disk.
 
 ### Inside a session
 

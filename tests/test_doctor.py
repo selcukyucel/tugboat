@@ -19,6 +19,34 @@ PROGRAMS = {
     "xcodebuild": (True, "Xcode 26.3"),
     "java": (True, 'openjdk version "17.0.9" 2023-10-17'),
     "uv": (True, "uv 0.9.13"),
+    "java_home": (False, "Unable to find any JVMs matching version"),
+}
+SIMULATORS = json.dumps({"devices": {
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-0": [{"name": "iPhone 17", "udid": "A1", "isAvailable": True}],
+    "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [{"name": "iPhone 17 Pro", "udid": "B2", "isAvailable": True}, {"name": "iPhone 18", "udid": "C3", "isAvailable": True}],
+}})
+SCHEME = """<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version = "1.7">
+   <TestAction buildConfiguration = "Debug">
+      <Testables>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintName = "ShopTests" ReferencedContainer = "container:Shop.xcodeproj"></BuildableReference>
+         </TestableReference>
+         <TestableReference skipped = "YES">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintName = "ShopSlowTests" ReferencedContainer = "container:Shop.xcodeproj"></BuildableReference>
+         </TestableReference>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintName = "ShopUITests" ReferencedContainer = "container:Shop.xcodeproj"></BuildableReference>
+         </TestableReference>
+      </Testables>
+   </TestAction>
+</Scheme>
+"""
+IOS_PROFILE = {
+    "schema": "tug.checks/1",
+    "platform": "ios",
+    "ios": {"project": "Shop.xcodeproj", "scheme": "Shop", "test_target": "ShopTests", "destination": "platform=iOS Simulator,name=iPhone 17"},
+    "commands": {"build": None, "test": None, "lint": None},
 }
 SECRET = "figd_NEVER-SHOW-THIS"
 
@@ -31,6 +59,7 @@ class DoctorCase(RuleCase):
         self.userhome = self.tmp / "userhome"
         self.userhome.mkdir()
         self.programs = dict(PROGRAMS)
+        self.simctl = (True, SIMULATORS)
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
         tug = self.bin / "tug"
@@ -42,6 +71,7 @@ class DoctorCase(RuleCase):
             mock.patch.object(doctor, "user_home", lambda: self.userhome),
             mock.patch.object(doctor, "find_program", lambda name: f"/fake/{name}" if name in self.programs else None),
             mock.patch.object(doctor, "program_output", lambda argv, timeout=0: self.programs[os.path.basename(argv[0])]),
+            mock.patch.object(doctor, "program_stdout", lambda argv, timeout=0: self.simctl),
             mock.patch.object(update, "find_uv", lambda: "/fake/uv" if "uv" in self.programs else None),
             mock.patch.object(update, "installed_by_uv", lambda uv: True),
         ):
@@ -57,8 +87,21 @@ class DoctorCase(RuleCase):
         text = raw if raw is not None else "// This file is managed automatically.\n" + json.dumps({"trustedFolders": [os.fspath(folder) for folder in folders]})
         (folder / "config.json").write_text(text, encoding="utf-8")
 
+    def build_profile(self, root=None, profile=None, scheme=SCHEME, commit=True):
+        """A shared scheme in the iOS repo, and a build and test profile for it."""
+        root = root or self.ios
+        if scheme is not None:
+            folder = root / "Shop.xcodeproj/xcshareddata/xcschemes"
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "Shop.xcscheme").write_text(scheme, encoding="utf-8")
+        (root / "tugboat-checks.json").write_text(json.dumps(profile or IOS_PROFILE, indent=2), encoding="utf-8")
+        if commit:
+            self.git(root, "add", "-A")
+            self.git(root, "commit", "--quiet", "-m", "build and test profile")
+
     def finish_setup(self):
-        """The two project steps a fresh project still has open: the criteria source and the AI use policy."""
+        """The two project steps a fresh project still has open, and the iOS repo's build and test profile."""
+        self.build_profile()
         self.assertEqual(self.tug(self.ios, "profile", "set-criteria", "--kind", "section", "--name", "Acceptance criteria", "--yes")[0], 0)
         self.merge()
         self.adopt(("policies/ai-use.md", team_repo.starter_layout()["policies/ai-use.md"].replace("status: example", "status: adopted")))

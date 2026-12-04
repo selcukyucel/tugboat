@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from tugboat import aitools, apprepo, appsync, aiuse, detect, hostfiles, observed, paths, permissions, profile, releases, settingsmerge, sync, teamcopy, update
+from tugboat import aitools, apprepo, appsync, aiuse, checksprofile, detect, hostfiles, observed, paths, permissions, profile, releases, settingsmerge, sync, teamcopy, update
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
@@ -41,6 +41,7 @@ STALE_DAYS = 30
 ORDER = ((FAILED, "Failed"), (UNTESTED, "Untested"), (ADVISORY, "Advisory"), (PASSED, "Passed"))
 MIN_CLAUDE_CODE = (2, 1, 295)  # the first version that knows "onFailure" in a hook entry
 PROGRAM_TIMEOUT = 15.0
+JAVA_HOME_FINDER = "/usr/libexec/java_home"  # on a Mac, it names the folder of an installed JDK of a version
 MAX_CONFIG_BYTES = 8 * 1024 * 1024
 MAX_NAMED = 8  # files or servers named in one line. The rest are counted.
 AGENT_FOLDERS = ((".claude/agents", ".md"), (".github/agents", ".agent.md"))
@@ -99,6 +100,20 @@ def program_output(argv: list[str], timeout: float = PROGRAM_TIMEOUT) -> tuple[b
         return False, f"could not start: {error.strerror or error}"
     lines = [line.strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
     return done.returncode == 0, (lines[0] if lines else "no output")[:200].rstrip(".")
+
+
+def program_stdout(argv: list[str], timeout: float = PROGRAM_TIMEOUT) -> tuple[bool, str]:
+    """Run one program that prints a list. Return (it worked, all it printed on standard output). Never raises."""
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        return False, f"gave no answer within {timeout:g} seconds"
+    except OSError as error:
+        return False, f"could not start: {error.strerror or error}"
+    if done.returncode != 0:
+        lines = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+        return False, (lines[0] if lines else f"exit code {done.returncode}")[:200].rstrip(".")
+    return True, done.stdout
 
 
 # ---- small helpers
@@ -237,27 +252,126 @@ def check_vscode(repo: Path | None) -> list[Check]:
     return checks
 
 
-def check_toolchain(repo: Path, platform: str | None) -> list[Check]:
+def check_build_profile(repo: Path, platform: str | None) -> tuple[list[Check], dict[str, Any] | None]:
+    """The repo's build and test profile, and whether it can be used. The profile is None when it cannot."""
+    name = checksprofile.FILE
+    try:
+        build = checksprofile.load(repo)
+    except DataError as error:
+        return [Check(FAILED, f"The build and test profile `{name}` cannot be used: {error}.", f"Correct it, and `tug checks show` checks it again.")], None
+    if build is None:
+        text = f"This repo has no build and test profile `{name}`, so the agent cannot run the repo's build, test, and lint checks."
+        return [Check(FAILED, text, "Run `tug checks new`, look at what it wrote, and commit it.")], None
+    if platform is not None and build["platform"] != platform:
+        text = f"The build and test profile `{name}` is for {detect.PLATFORM_NAMES[build['platform']]}, and the project profile says this repo is {detect.PLATFORM_NAMES[platform]}."
+        return [Check(FAILED, text, f"Delete `{name}` and run `tug checks new` again.")], None
+    checks = [Check(PASSED, f"The build and test profile `{name}` is valid. `tug checks show` prints what each check runs.")]
+    try:
+        tracked = bool(git("ls-files", "--", name, cwd=repo))
+    except GitError:
+        tracked = True  # not known, and the file is there, so nothing is said
+    if not tracked:
+        checks.append(Check(ADVISORY, f"`{name}` is not committed yet, so other machines and CI do not have it.", f"Commit `{name}`."))
+    return checks, build
+
+
+def check_toolchain(repo: Path, platform: str | None, build: dict[str, Any] | None = None) -> list[Check]:
+    if build is not None:
+        platform = build["platform"]
     if platform == "ios":
         program = find_program("xcodebuild")
         fix = "Install Xcode, open it once, and select it: `sudo xcode-select -s /Applications/Xcode.app`."
         if program is None:
-            return [Check(FAILED, "iOS toolchain: `xcodebuild` was not found, so the app cannot be built or tested from a terminal.", fix)]
-        worked, line = program_output([program, "-version"])
-        return [Check(PASSED, f"iOS toolchain: {line} is selected.") if worked else Check(FAILED, f"iOS toolchain: `xcodebuild -version` did not work: {line}.", fix)]
+            checks = [Check(FAILED, "iOS toolchain: `xcodebuild` was not found, so the app cannot be built or tested from a terminal.", fix)]
+        else:
+            worked, line = program_output([program, "-version"])
+            checks = [Check(PASSED, f"iOS toolchain: {line} is selected.") if worked else Check(FAILED, f"iOS toolchain: `xcodebuild -version` did not work: {line}.", fix)]
+        if build is not None:
+            checks += _check_xcode_project(repo, build["ios"], xcode=program is not None)
+        return checks
     if platform == "android":
-        return [_check_gradle_wrapper(repo), _check_java(), _check_android_sdk(repo)]
+        if build is None:
+            return [_check_gradle_wrapper(repo), _check_java(), _check_android_sdk(repo)]
+        android = build["android"]
+        wrapper = android["gradle_wrapper"]
+        root = (repo / wrapper).parent
+        return [_check_gradle_wrapper(repo, wrapper), _check_java(android["jdk"]), _check_module(repo, root, android["module"]), _check_android_sdk(root)]
     return [Check(UNTESTED, "The platform toolchain was not checked: this repo is not in the project profile, so its platform is not known.")]
 
 
-def _check_gradle_wrapper(repo: Path) -> Check:
-    if (repo / "gradlew").is_file():
-        return Check(PASSED, "Android toolchain: the Gradle wrapper `gradlew` is in the repo.")
+def _check_xcode_project(repo: Path, ios: dict[str, str], *, xcode: bool) -> list[Check]:
+    project, scheme, target = ios["project"], ios["scheme"], ios["test_target"]
+    kind = "workspace" if project.endswith(".xcworkspace") else "project"
+    if not (repo / project).is_dir():
+        return [Check(FAILED, f"iOS: the build and test profile names the Xcode {kind} `{project}`, and it is not in the repo.", f"Correct `project` in `{checksprofile.FILE}`.")]
+    checks = []
+    found = checksprofile.find_scheme(repo, project, scheme)
+    shared = checksprofile.shared_schemes(repo, project)
+    others = f" Its shared schemes: {_named(shared)}." if shared else " It has no shared scheme."
+    if found is None:
+        checks.append(Check(FAILED, f"iOS: the scheme {scheme} is not in `{project}`, so nothing can be built with it.{others}", f"Name a shared scheme in `{checksprofile.FILE}`, or share this one in Xcode (Product > Scheme > Manage Schemes, tick Shared) and commit it."))
+    elif not found.shared:
+        checks.append(Check(FAILED, f"iOS: the scheme {scheme} is only in this developer's own Xcode data (`xcuserdata`), which is not committed, so other machines and CI do not have it.", "In Xcode, Product > Scheme > Manage Schemes, tick Shared for it, and commit the scheme file."))
+    else:
+        checks.append(Check(PASSED, f"iOS: the scheme {scheme} is shared in `{project}`."))
+    if found is not None:
+        listed = checksprofile.testables(found)
+        if listed is None:
+            checks.append(Check(UNTESTED, f"iOS: the scheme file of {scheme} could not be read, so whether it runs the test target {target} is not known."))
+        elif target in listed.names:
+            checks.append(Check(PASSED, f"iOS: the scheme {scheme} runs the test target {target}."))
+        elif listed.unread:
+            checks.append(Check(UNTESTED, f"iOS: the test target {target} is not in the scheme {scheme}, and the test plan {_named(list(listed.unread))} could not be read, so whether it runs is not known."))
+        else:
+            runs = f"It runs: {_named(list(listed.names))}." if listed.names else "It runs no test target."
+            checks.append(Check(FAILED, f"iOS: the scheme {scheme} does not run the test target {target}. {runs}", f"Name one of its test targets in `{checksprofile.FILE}`, or add {target} to the scheme's Test action in Xcode."))
+    checks.append(_check_destination(ios["destination"], xcode=xcode))
+    return checks
+
+
+def _check_destination(destination: str, *, xcode: bool) -> Check:
+    parts = checksprofile.destination_parts(destination) or {}
+    platform = parts.get("platform", "")
+    if platform == "macOS":
+        return Check(PASSED, f"iOS: the destination is this Mac ({destination}).")
+    if platform not in checksprofile.SIMULATOR_RUNTIMES:
+        return Check(UNTESTED, f"iOS: the destination {destination} is a device, and a device is not checked from disk.")
+    if not xcode:
+        return Check(UNTESTED, f"iOS: the simulator for {destination} was not checked, because Xcode is missing.")
+    worked, output = program_stdout(["xcrun", "simctl", "list", "devices", "available", "-j"])
+    found = checksprofile.simulators(output) if worked else None
+    if found is None:
+        reason = output if not worked else "its answer could not be read"
+        return Check(UNTESTED, f"iOS: the list of simulators could not be read ({reason}), so whether {destination} is there is not known.")
+    match = checksprofile.matching_simulator(found, parts)
+    if match is not None:
+        version = ".".join(str(number) for number in match.version)
+        return Check(PASSED, f"iOS: the simulator {match.name} ({match.runtime} {version}) is there for {destination}.")
+    runtime = checksprofile.SIMULATOR_RUNTIMES[platform]
+    names = list(dict.fromkeys(item.name for item in found if item.runtime == runtime))
+    have = f" This Mac has: {_named(names)}." if names else f" This Mac has no {platform}."
+    return Check(FAILED, f"iOS: no available simulator matches the destination {destination}, so the tests have nowhere to run.{have}", "Add the simulator in Xcode (Window > Devices and Simulators, or Settings > Components for a runtime), or name one this Mac has.")
+
+
+def _check_module(repo: Path, root: Path, module: str) -> Check:
+    folder = checksprofile.module_folder(root, module)
+    if any((folder / name).is_file() for name in ("build.gradle.kts", "build.gradle")):
+        return Check(PASSED, f"Android: the module {module} has its build file.")
+    return Check(FAILED, f"Android: the module {module} has no `build.gradle.kts` or `build.gradle` in `{folder.relative_to(repo).as_posix()}/`, so Gradle cannot build it.", f"Correct `module` in `{checksprofile.FILE}`.")
+
+
+def _check_gradle_wrapper(repo: Path, wrapper: str = "gradlew") -> Check:
+    if (repo / wrapper).is_file():
+        return Check(PASSED, f"Android toolchain: the Gradle wrapper `{wrapper}` is in the repo.")
+    if wrapper != "gradlew":
+        return Check(FAILED, f"Android toolchain: the build and test profile names the Gradle wrapper `{wrapper}`, and it is not in the repo.", f"Correct `gradle_wrapper` in `{checksprofile.FILE}`, or add the wrapper: `gradle wrapper`, then commit it.")
     return Check(FAILED, "Android toolchain: the repo has no Gradle wrapper `gradlew`, so the app cannot be built the same way on every machine.", "Add the wrapper: `gradle wrapper`, then commit it.")
 
 
-def _check_java() -> Check:
+def _check_java(jdk: int | None = None) -> Check:
     fix = "Install a JDK, or set JAVA_HOME to the one Android Studio ships with."
+    if jdk is not None:
+        fix = _jdk_fix(jdk)
     home = os.environ.get("JAVA_HOME")
     program = os.path.join(home, "bin", "java") if home else find_program("java")
     if home and not os.path.isfile(program or ""):
@@ -268,7 +382,22 @@ def _check_java() -> Check:
     source = "from JAVA_HOME" if home else "from the PATH"
     if not worked:
         return Check(FAILED, f"Android toolchain: `java -version` did not work ({source}): {line}.", fix)
-    return Check(PASSED, f"Android toolchain: Java answers ({line}, {source}).")
+    if jdk is None:
+        return Check(PASSED, f"Android toolchain: Java answers ({line}, {source}).")
+    major = checksprofile.java_major(line)
+    if major is None:
+        return Check(UNTESTED, f"Android toolchain: Java answers ({line}, {source}), and its version could not be read, so whether it is JDK {jdk} is not known.")
+    if major != jdk:
+        return Check(FAILED, f"Android toolchain: the build and test profile names JDK {jdk}, and the Java that `./gradlew` uses is {major} ({line}, {source}).", fix)
+    return Check(PASSED, f"Android toolchain: JDK {jdk} answers, as the build and test profile names ({line}, {source}).")
+
+
+def _jdk_fix(jdk: int) -> str:
+    if os.path.isfile(JAVA_HOME_FINDER):
+        worked, line = program_output([JAVA_HOME_FINDER, "-v", str(jdk)])
+        if worked and line.startswith("/"):
+            return f"This Mac has JDK {jdk} at {line}: `export JAVA_HOME=\"$(/usr/libexec/java_home -v {jdk})\"` in your shell profile."
+    return f"Install JDK {jdk} and set JAVA_HOME to it. Android Studio ships one: `/Applications/Android Studio.app/Contents/jbr/Contents/Home`."
 
 
 def _check_android_sdk(repo: Path) -> Check:
@@ -626,7 +755,9 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
 
     entry = hostfiles.repo_entry(repo, address)
     platform = entry["platform"] if entry else None
-    checks += check_toolchain(repo, platform)
+    build_checks, build = check_build_profile(repo, platform)
+    checks += build_checks
+    checks += check_toolchain(repo, platform, build)
     checks += check_clone(address)
     checks += check_signing(address)
     checks += check_copy(repo, address, state)

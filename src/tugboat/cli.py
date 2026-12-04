@@ -567,6 +567,116 @@ def _doctor(args: argparse.Namespace) -> int:
     return EXIT_ERROR if report.failed else EXIT_OK
 
 
+def _configure_checks(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    new = actions.add_parser("new", help="write the build and test profile `tugboat-checks.json`, from what is in the repo", description="Write the build and test profile `tugboat-checks.json` at the root of this app repo, from what Tugboat finds in it. An option names what it cannot find or should not guess. Never replaces the file. You look at it and commit it.")
+    new.add_argument("--platform", choices=("ios", "android"), help="only when the project profile does not name this repo's platform")
+    ios = new.add_argument_group("iOS")
+    ios.add_argument("--project", metavar="PATH", help="the .xcodeproj or .xcworkspace, from the repo root")
+    ios.add_argument("--scheme", metavar="NAME", help="a shared scheme")
+    ios.add_argument("--test-target", metavar="NAME", help="the unit test target the scheme runs")
+    ios.add_argument("--destination", metavar="TEXT", help='where the tests run, such as "platform=iOS Simulator,name=iPhone 17"')
+    android = new.add_argument_group("Android")
+    android.add_argument("--gradle-wrapper", metavar="PATH", help="the `gradlew` script, from the repo root")
+    android.add_argument("--jdk", metavar="N", type=int, help="the JDK version that runs Gradle, such as 21")
+    android.add_argument("--module", metavar="PATH", help="the Gradle module of the app, such as :app")
+    android.add_argument("--variant", metavar="NAME", help="the variant to build and test, such as debug (the default)")
+    own = new.add_argument_group("the repo's own commands", "Where the repo has its own command for a step, give it here, as you would type it. A step not given runs Tugboat's command, made from the fields.")
+    for step in ("build", "test", "lint"):
+        own.add_argument(f"--{step}", metavar="COMMAND", help=f"the repo's own {step} command")
+    actions.add_parser("show", help="check the build and test profile and print what each check runs", description="Check `tugboat-checks.json` and print what it names and the command each check runs. Reads only. `tug doctor` checks the toolchain it names.")
+
+
+def _checks(args: argparse.Namespace) -> int:
+    import shlex
+
+    from tugboat import apprepo, checksprofile, detect, doctor, hostfiles, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+
+    repo = apprepo.find_app_repo(".")
+    if args.action == "show":
+        try:
+            build = checksprofile.load(repo)
+        except DataError as error:
+            raise TugError(f"the build and test profile cannot be used: {error}.") from error
+        if build is None:
+            raise TugError(f"this repo has no {checksprofile.FILE}. `tug checks new` writes it.")
+        print(checksprofile.render(build))
+        return EXIT_OK
+
+    if checksprofile.path(repo).exists():
+        raise TugError(f"{checksprofile.FILE} is already in this repo. Tugboat does not replace it: change it by hand, and `tug checks show` checks it.")
+    platform = args.platform
+    if platform is None:
+        state = teamcopy.read_state(repo)
+        if state is not None:
+            platform = hostfiles.repo_platform(repo, parse_team_repo_address(state["team_repo"]))
+    if platform is None:
+        try:
+            platform = detect.detect(repo).platform
+        except TugError as error:
+            raise TugError(f"this repo's platform is not known: {error} Give --platform.") from error
+
+    def command(text: str | None, option: str) -> list[str] | None:
+        if text is None:
+            return None
+        try:
+            words = shlex.split(text)
+        except ValueError as error:
+            raise TugError(f"--{option} could not be read as a command: {error}.") from error
+        if not words:
+            raise TugError(f"--{option} is empty.")
+        return words
+
+    commands = {step: command(getattr(args, step), step) for step in checksprofile.STEPS}
+    if platform == "ios":
+        project = args.project or checksprofile.find_xcode_project(repo)
+        if not (repo / project).is_dir():
+            raise TugError(f"{project} is not in this repo.")
+        scheme = args.scheme or checksprofile.choose_scheme(repo, project)
+        if args.destination:
+            destination = args.destination
+        else:
+            worked, output = doctor.program_stdout(["xcrun", "simctl", "list", "devices", "available", "-j"])
+            destination = checksprofile.choose_destination(output if worked else None)
+        fields: dict[str, object] = {"project": project, "scheme": scheme, "test_target": args.test_target or checksprofile.choose_test_target(repo, project, scheme), "destination": destination}
+        if commands["lint"] is None and (repo / ".swiftlint.yml").is_file():
+            commands["lint"] = ["swiftlint", "lint"]
+    else:
+        wrapper = args.gradle_wrapper or checksprofile.find_gradle_wrapper(repo)
+        root = (repo / wrapper).parent
+        jdk = args.jdk
+        if jdk is None:
+            jdk = _java_on_this_machine() or checksprofile.jdk_in_build_files(root)
+        if jdk is None:
+            raise TugError("the JDK that runs Gradle is not known: no Java answers here, and the build files name no toolchain. Give --jdk, such as --jdk 21.")
+        fields = {"gradle_wrapper": wrapper, "jdk": jdk, "module": args.module or checksprofile.find_module(root), "variant": args.variant or "debug"}
+    profile = {"schema": checksprofile.SCHEMA, "platform": platform, platform: fields, "commands": commands}
+    try:
+        file = checksprofile.write(repo, profile)
+    except DataError as error:
+        raise TugError(f"the build and test profile was not written: {error}.") from error
+    print(f"Wrote {file.name}.")
+    print("")
+    print(checksprofile.render(checksprofile.validate(profile)))
+    print("")
+    print("Look at it, change what is wrong, and commit it. `tug doctor` checks the toolchain it names.")
+    return EXIT_OK
+
+
+def _java_on_this_machine() -> int | None:
+    """The version of the Java that `./gradlew` would use here. None when no Java answers."""
+    from tugboat import checksprofile, doctor
+
+    home = os.environ.get("JAVA_HOME")
+    program = os.path.join(home, "bin", "java") if home else doctor.find_program("java")
+    if not program or (home and not os.path.isfile(program)):
+        return None
+    worked, line = doctor.program_output([program, "-version"])
+    return checksprofile.java_major(line) if worked else None
+
+
 def _configure_signing(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     team = "the team repo's address. Not needed inside an app repo that is set up."
@@ -955,6 +1065,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("protected", "Say whether a file or folder in this app repo is a protected path, and why", _protected, _configure_protected),
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
+    Command("checks", "Write or show this app repo's build and test profile: `tug checks new`, `show`", _checks, _configure_checks),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
