@@ -1047,6 +1047,72 @@ def _offer_publish(address, what: str) -> int:  # noqa: ANN001 - the address typ
     return EXIT_OK
 
 
+def _configure_analysis(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
+    prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Record the reviewer agent's report, as JSON on standard input or in a file: complete, files_reviewed, findings, reason. Only a complete review of every changed file, of the same candidate, in time, can be passed.")
+    record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
+    record.add_argument("--blocked", metavar="REASON", help="record that the review could not run, and why, instead of a report")
+    record.add_argument("--key", metavar="KEY")
+    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--session", metavar="ID", help="given together with --surface")
+
+
+def _analysis(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from tugboat import analysis, apprepo, checkrun, hostfiles, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+    from tugboat.strict_json import parse_json
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    address = parse_team_repo_address(state["team_repo"])
+    if args.action == "prepare":
+        found = checkrun.held_task(repo, address, args.key)
+        if found is None:
+            raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
+        task_state, now = found
+        if not analysis.reviewer_installed(repo):
+            said = analysis.record(repo, address, analysis.blocked(f"the reviewer agent is not installed ({analysis.REVIEWER} is missing); `tug sync` installs it"), key=args.key)
+            print(f"Blocked: no reviewer agent in this repo. {said}")
+            return EXIT_ERROR
+        entry = hostfiles.repo_entry(repo, address)
+        prepared = analysis.prepare(repo, address, task_state, now, default_branch=entry.get("default_branch") if entry else None)
+        if prepared.reuse is not None:
+            print(f"The analysis of this candidate is current: {prepared.reuse.status}{f'. {prepared.reuse.summary}' if prepared.reuse.summary else ''}. It is not run again.")
+            return EXIT_OK
+        print(f"Candidate: commit {prepared.commit[:12]}, compared with {prepared.base[:12]}.")
+        print(f"Changed files ({len(prepared.files)}):")
+        for path in prepared.files:
+            print(f"  {path}")
+        print(f"The diff: {prepared.diff.relative_to(repo).as_posix()}")
+        print(f"Hand both to the reviewer agent, in a context of its own. Then record its report with `tug analysis record` within {analysis.LIMIT_MINUTES} minutes.")
+        return EXIT_OK
+    if (args.session is None) != (args.surface is None):
+        raise TugError("give --session and --surface together, or neither.")
+    pending = analysis.read_pending(repo)
+    if args.blocked:
+        verdict = analysis.blocked(args.blocked.strip()[:400])
+    else:
+        try:
+            text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+            verdict = analysis.judge(repo, parse_json(text), pending)
+        except (OSError, UnicodeDecodeError) as error:
+            raise TugError(f"the review could not be read: {error}") from error
+        except DataError as error:
+            raise TugError(f"the review was not recorded: {error}") from error
+    try:
+        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface))
+    except DataError as error:
+        raise TugError(f"the review was not recorded: {error}") from error
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -1093,6 +1159,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
+    Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),

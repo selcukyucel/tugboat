@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.43.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.44.0
 tug version
 ```
 
@@ -142,6 +142,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
+| `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
@@ -1184,6 +1185,23 @@ Each step runs from the repo root, its output goes to a log in `~/.tugboat/logs/
 - **Android runs with the JDK the profile names.** When this shell's Java is another version, Tugboat looks for the named one with `/usr/libexec/java_home` and runs Gradle with `JAVA_HOME` set to it, and says so. When this Mac has none, every step is blocked. A Java set in `gradle.properties` as `org.gradle.java.home` is the one Gradle uses, so that one must be the named version.
 - **A device test** (a task such as `connectedDebugAndroidTest`, in the repo's own test command) is blocked before it runs when `adb` lists no device or emulator. Tugboat's own Android test command runs the unit tests, `test<Variant>UnitTest`, which need no device.
 - **Gradle's signs of blocked are read only when the step did not succeed**, and not when a test failed: a test that fails with a network error failed, it was not blocked.
+
+### The code analysis
+
+After the checks have run, the agent runs the built-in skill `tug-analyse-code` without being asked. The reviewer agent reads the change in a context of its own and reports; Tugboat records the report.
+
+```sh
+tug analysis prepare                                       # the candidate, its changed files, and the diff
+tug analysis record --file .tugboat/analysis/review.json   # the reviewer's report, after Tugboat's own checks
+tug analysis record --blocked "why the review could not run"
+```
+
+- **`tug analysis prepare`** works out the candidate of the task this machine holds: the commit, the base it is compared with (where it left the default branch, else where the task started), the changed files, and the diff, written into `.tugboat/analysis/` where the reviewer can read it. A candidate with uncommitted changes to tracked files is refused: the analysis is of a commit.
+- **An unchanged candidate reuses its report.** When the last analysis is still current (the same files, and no rule of the repo changed), prepare says so and nothing runs again. A changed candidate is analysed again.
+- **The reviewer runs in a context of its own**, as the subagent or custom agent `reviewer` that sync installs from the team repo. It has read and search tools only, so it changes no file. An agent tool that cannot run it apart is recorded as blocked; the agent must not review in its own context instead.
+- **What can never be passed:** no reviewer agent in the repo (blocked); a review that says it is incomplete; a changed file the review did not cover; a new commit or a changed file while the review ran; a review that took longer than 20 minutes. Each is recorded as untested or blocked, with the reason.
+- **Findings make the result failed**, with each finding's severity, file, line, and rule. The brief shows the count, and the next action is to show the findings to the developer, who chooses what happens next.
+- **The team can replace the skill.** A team skill named `tug-analyse-code` replaces the built-in one, and the reviewer itself is the team repo's `agents/reviewer.md`.
 
 ## Setup check
 
