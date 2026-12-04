@@ -112,7 +112,8 @@ def _base_record(kind: str, task: dict[str, Any], repo: str, platform: str, auth
     return {
         "schema": records.schema_name(kind),
         "id": records.new_id(moment),
-        "at": moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        # To the microsecond: two records a command writes in the same second must keep their order.
+        "at": moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
         "tool_version": str(installed_version()),
         "task": dict(task),
         "repo": repo,

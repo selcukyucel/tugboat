@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.39.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.40.0
 tug version
 ```
 
@@ -142,6 +142,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
+| `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS. Android comes next. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
@@ -1133,6 +1134,31 @@ tug checks show    # checks it and prints what each check runs
 | lint | none: no lint step unless the repo names one | `./gradlew :app:lintDebug` |
 
 With `tug checks new --build`, `--test`, or `--lint`, you give the repo's own command as you would type it. When the repo has `.swiftlint.yml` at its root, the iOS lint step is `swiftlint lint`. A command that looks like it holds a secret is refused, because the file is committed. `tug doctor` checks the toolchain the profile names. See "Setup check".
+
+### Running the checks
+
+```sh
+tug checks run               # build, test, and lint, as the profile says
+tug checks run --step test   # one step
+```
+
+Each step runs from the repo root, its output goes to a log in `~/.tugboat/logs/` (never into the repo), and it gets one result:
+
+| Result | When |
+|---|---|
+| passed | It ran and nothing failed. A test step passes only when tests ran and Tugboat counted them. |
+| failed | A test failed, the code did not compile, or the lint found something. A failed test is named, with its first message. A compile error names its file and line. |
+| blocked | It could not run here: no `xcodebuild`, no simulator for the destination, a scheme the project does not have, a simulator that does not start, or the time limit. |
+| untested | It ran, and what it tested cannot be told: a test command that ran no test, or a result bundle that could not be read. |
+
+- **Blocked and untested are never shown as passed.**
+- **A failed build leaves the tests unrun**, as untested: the test command would build first and fail the same way, minutes later. A lint still runs.
+- **Tests are counted from Xcode's result bundle.** Tugboat adds `-resultBundlePath` to an `xcodebuild` test command, also to the repo's own, and deletes the bundle after reading it.
+- **Time limits:** build 30 minutes, test 60, lint 15. `--minutes` changes them. A step that reaches its limit is stopped with everything it started.
+- **The results are recorded for the task this machine holds** in the repo, as a checks report and a "checks-run" event, on the machine until they are published. `--key` names the task when there are several.
+- **A result describes a commit.** When a tracked file has an uncommitted change, the results are shown and not recorded. Untracked files do not stop the recording.
+- **A summary that holds what looks like a secret** is left out of the record; the log on the machine keeps it.
+- **This version runs iOS repos.** Android comes next.
 
 ## Setup check
 

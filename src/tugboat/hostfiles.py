@@ -117,6 +117,7 @@ The brief is a report. It starts no work. When the developer greets you or asks 
 A result that the brief calls stale does not describe the code as it is now. Never report it as the present state.
 
 To hand a task over, `tug task release KEY --reason "..." --next "..."` writes a handover note. To take one up, `tug task resume KEY` continues at the step its records reached; it never switches the checkout over local changes.
+To run the repo's build, test, and lint from `tugboat-checks.json`, run `tug checks run`. It records the results for the task this machine holds, when no tracked file has an uncommitted change. A test run can take many minutes: run it in the background when your tool allows. Report each result as it is: passed, failed, blocked, or untested. Blocked and untested are never a pass.
 Task records are published to the team repo only after the developer confirms. `tug records status` shows what is waiting. Run `tug records publish --yes` only when the developer has just asked to publish; on Claude Code they are asked again. Never run `tug records discard`: the developer does that in a terminal.
 
 ## Where things are

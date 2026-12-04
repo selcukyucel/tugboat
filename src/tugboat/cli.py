@@ -585,6 +585,12 @@ def _configure_checks(parser: argparse.ArgumentParser) -> None:
     for step in ("build", "test", "lint"):
         own.add_argument(f"--{step}", metavar="COMMAND", help=f"the repo's own {step} command")
     actions.add_parser("show", help="check the build and test profile and print what each check runs", description="Check `tugboat-checks.json` and print what it names and the command each check runs. Reads only. `tug doctor` checks the toolchain it names.")
+    run = actions.add_parser("run", help="run the build, test, and lint of the profile, and record the results for your task", description="Run the steps of `tugboat-checks.json` from the repo root, and give each a result: passed, failed, blocked, or untested. The output goes to a log on this machine. The results are recorded for the task this machine holds in the repo, when tracked files have no uncommitted change. A test run can take many minutes.")
+    run.add_argument("--step", action="append", choices=("build", "test", "lint"), help="run only this step; give it more than once for more")
+    run.add_argument("--key", metavar="KEY", help="the task to record the results for, when this machine holds more than one")
+    run.add_argument("--minutes", type=float, metavar="N", help="the time limit of each step. Build 30, test 60, lint 15 when not given.")
+    run.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="the agent tool that runs it, given together with --session")
+    run.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
 
 
 def _checks(args: argparse.Namespace) -> int:
@@ -595,6 +601,24 @@ def _checks(args: argparse.Namespace) -> int:
     from tugboat.errors import DataError
 
     repo = apprepo.find_app_repo(".")
+    if args.action == "run":
+        from tugboat import checkrun
+
+        if (args.session is None) != (args.surface is None):
+            raise TugError("give --session and --surface together, or neither.")
+        try:
+            build = checksprofile.load(repo)
+        except DataError as error:
+            raise TugError(f"the build and test profile cannot be used: {error}.") from error
+        if build is None:
+            raise TugError(f"this repo has no {checksprofile.FILE}. `tug checks new` writes it.")
+        state = teamcopy.read_state(repo)
+        if state is None:
+            raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+        remote = detect.remote_address(repo)
+        outcomes = checkrun.run(repo, build, remote.slug if remote else repo.name, only=tuple(args.step or ()), minutes=args.minutes)
+        print(checkrun.record(repo, parse_team_repo_address(state["team_repo"]), outcomes, key=args.key, session=args.session, surface=args.surface))
+        return EXIT_OK
     if args.action == "show":
         try:
             build = checksprofile.load(repo)
