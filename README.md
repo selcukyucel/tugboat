@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.47.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.48.0
 tug version
 ```
 
@@ -142,6 +142,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
+| `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |
 | `tug acceptance criteria`, `record` | Takes the story's acceptance criteria out of its text, and records each criterion's status and evidence, with a readable page | Works. Run by the skill `tug-acceptance-report`. Seen on Claude Code. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
@@ -1234,6 +1235,24 @@ tug acceptance record --file .tugboat/acceptance/review.json   # each criterion'
 - **A story with no criteria gives a blocked report**, at once: never an empty pass. So does a project that has not chosen where criteria are kept.
 - **The report is bound to the commit** the criteria were read for: a judgement after a new commit is refused. It is recorded as a report and an "acceptance-reported" event, and written as a readable page in `.tugboat/reports/acceptance-<commit>.html`, with the same as Markdown. Text from the tracker shows there as text.
 - **The report grants no product acceptance.** The page says so. Accepting the story is the developer's and QA's call.
+
+### The human checkpoint
+
+After the acceptance report, the agent runs the built-in skill `tug-checkpoint`. The developer decides what happens next.
+
+```sh
+tug checkpoint show                                            # the reports, one recommendation, the other choices
+tug checkpoint choose fix-findings --finding 1 --said "Fix the division by zero."
+tug checkpoint choose leave-unchanged --said "Leave it as it is for now."
+```
+
+- **`tug checkpoint show`** puts the checks, the code analysis, and the acceptance report of the current commit side by side, numbers the findings, lists the open criteria, and gives one recommendation with its reason and the other choices: inspect the findings, fix one finding, leave the code unchanged, pause, switch task. It lists the records waiting to be published and the notes and decision records waiting to be proposed.
+- **The recommendation:** fix one finding when anything failed; inspect when something is blocked or untested; leave the code unchanged when all passed. While a report is missing or stale for the current commit there is no choice: the reports run first.
+- **The question stays open** in a checkpoint record, so that the brief of a later session, or of another machine, shows that the developer has not answered.
+- **Only the developer's explicit choice counts.** `tug checkpoint choose` takes their own words with `--said`; nothing at all, a greeting, thanks, or a bare yes or ok is refused, and the question stays open. A timeout writes nothing.
+- **One repair covers one correction:** one finding (`--finding N`) or one named problem (`--detail`). Then the checks, the analysis, and the acceptance report run again for the new commit before the next checkpoint.
+- **Leaving the code unchanged keeps the findings visible** in the reports and the brief.
+- **Publishing and proposals are separate questions.** The skill asks about each, and runs `tug records publish`, `tug capture propose`, or `tug decision propose` only on a yes.
 
 ## Setup check
 

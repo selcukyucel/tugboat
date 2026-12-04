@@ -123,6 +123,7 @@ To hand a task over, `tug task release KEY --reason "..." --next "..."` writes a
 To run the repo's build, test, and lint from `tugboat-checks.json`, run `tug checks run`. It records the results for the task this machine holds, when no tracked file has an uncommitted change. A test run can take many minutes: run it in the background when your tool allows. Report each result as it is: passed, failed, blocked, or untested. Blocked and untested are never a pass.
 After `tug checks run` has finished, run the skill `tug-analyse-code` without waiting to be asked. It has the reviewer agent analyse the change in a context of its own. Do not review the change yourself in its place.
 After the code analysis, run the skill `tug-acceptance-report` without waiting to be asked. A criterion is met only on evidence that shows the behaviour; a passing build or a clean analysis is no such evidence. The report grants no product acceptance.
+After the acceptance report, run the skill `tug-checkpoint`: show the developer the reports, one recommendation, and the other choices, and wait. Only the developer's explicit choice counts; silence or a greeting chooses nothing. Do no repair, publish nothing, and propose nothing until they say so.
 Task records are published to the team repo only after the developer confirms. `tug records status` shows what is waiting. Run `tug records publish --yes` only when the developer has just asked to publish; on Claude Code they are asked again. Never run `tug records discard`: the developer does that in a terminal.
 
 ## Where things are

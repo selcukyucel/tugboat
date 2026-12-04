@@ -1,0 +1,235 @@
+"""The human checkpoint: after the reports, the developer chooses what happens next.
+
+`tug checkpoint show` puts the three reports of the current commit side by
+side (the checks, the code analysis, the acceptance report), with one
+recommendation and the other choices, the records waiting to be published,
+and the notes and decision records the agent drafted. It saves the
+question in a checkpoint record, so that a later session, or another
+machine, still knows that the developer owes an answer.
+
+`tug checkpoint choose` records the developer's choice. Only an explicit
+choice counts: silence, a greeting, or a timeout selects nothing, and the
+question stays open. The five choices:
+
+- inspect-findings: go through the findings and the blockers in detail.
+- fix-findings: one correction, of one finding or one named problem. Then
+  the checks, the analysis, and the acceptance report run again, before
+  the next checkpoint.
+- leave-unchanged: the code stays as it is; the findings stay visible.
+- pause: stop here; the task stays held.
+- switch-task: go to another task.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from tugboat import records
+from tugboat.errors import TugError
+
+STEPS = (("checks", "checks"), ("analysis", "code analysis"), ("acceptance", "acceptance report"))
+WORDS = {
+    "inspect-findings": "inspect the findings",
+    "fix-findings": "fix one finding",
+    "leave-unchanged": "leave the code unchanged",
+    "pause": "pause",
+    "switch-task": "switch task",
+}
+# What does not choose anything: an empty answer, or a greeting or a thank-you on its own.
+_NO_CHOICE = re.compile(r"^\W*(?:hi|hello|hey|hej|merhaba|selam|good (?:morning|afternoon|evening)|thanks?|thank you|ok|okay|sure|yes|yep|no|hmm+|continue|go on|\?+)?\W*$", re.IGNORECASE)
+
+
+class View(NamedTuple):
+    task: dict[str, str]
+    reports: dict[str, Any]  # name -> Result or None, for the current commit
+    missing: tuple[str, ...]  # reports that are not there, or stale, for the current commit
+    recommended: str | None  # one of the choices, or None when a report must run first
+    reason: str
+    alternatives: tuple[str, ...]
+    findings: tuple[dict[str, Any], ...]  # the analysis findings, numbered from 1 in this order
+    unmet: tuple[str, ...]  # acceptance criteria that are not met, blocked, or unverified
+    unpublished: int
+    drafts: tuple[str, ...]  # notes and decision records waiting to be proposed
+    commit: str
+
+
+def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
+    if result is None or result.report is None:
+        return None
+    return next((item.record for item in state.history if item.record.get("id") == result.report), None)
+
+
+def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
+    """The checkpoint of the task this machine holds, for the commit that is checked out."""
+    from tugboat import capture, decisions, detect, paths, recordstore, taskstate
+    from tugboat.gitrun import git
+
+    commit = git("rev-parse", "HEAD", cwd=repo)
+    current = taskstate.compute(
+        state.history, state.task, now.repo, commit=commit, team_repo_revision=now.team_repo_revision,
+        rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform), same_content=taskstate.same_content_in(repo),
+    )  # fmt: skip
+    results = {result.name: result for result in (current.results if current else ())}
+    reports: dict[str, Any] = {}
+    missing = []
+    checks = [result for result in results.values() if result.kind == records.CHECKS or result.name in {"build", "test", "lint"}]
+    reports["checks"] = checks or None
+    if not checks or any(not result.current for result in checks):
+        missing.append("checks")
+    for name in ("analysis", "acceptance"):
+        result = results.get(name)
+        reports[name] = result
+        if result is None or not result.current:
+            missing.append(name)
+    analysis_report = _report(current, reports["analysis"]) if reports["analysis"] is not None else None
+    findings = tuple(analysis_report["findings"]) if analysis_report and reports["analysis"].current else ()
+    acceptance_report = _report(current, reports["acceptance"]) if reports["acceptance"] is not None else None
+    unmet = tuple(f"{item['status']}: {item['text']}" for item in (acceptance_report or {}).get("criteria", []) if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}) if acceptance_report and reports["acceptance"].current else ()
+
+    statuses = [result.status for result in checks if result.current] + [reports[name].status for name in ("analysis", "acceptance") if reports[name] is not None and reports[name].current]
+    if missing:
+        recommended, reason = None, f"the {', the '.join(dict(STEPS)[name] for name in missing)} {'is' if len(missing) == 1 else 'are'} not there or not current for this commit: run {'it' if len(missing) == 1 else 'them'} first"
+    elif records.FAILED in statuses:
+        recommended, reason = "fix-findings", "something failed: a check, a finding of the analysis, or a criterion that is not met"
+    elif records.BLOCKED in statuses or records.UNTESTED in statuses:
+        recommended, reason = "inspect-findings", "a result is blocked or untested, so nothing shows that the change works yet"
+    else:
+        recommended, reason = "leave-unchanged", "every check passed, the analysis has no finding, and every criterion is met"
+    alternatives = tuple(choice for choice in WORDS if choice != recommended)
+
+    github = detect.remote_address(repo)
+    drafts = tuple(
+        [f"note: {draft.title or draft.name}" for draft in capture.scan(repo, github.slug if github else None) if draft.status in {capture.NEW, capture.ACCEPTED, capture.CHANGED}]
+        + [f"decision record: {draft.name}" for draft in decisions.scan(repo, github.slug if github else None) if draft.status == decisions.NEW]
+    )
+    unpublished = len(recordstore.unpublished(address))
+    return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit)
+
+
+def question(view: View) -> str:
+    """The question the developer owes an answer to, as the checkpoint record keeps it."""
+    if view.recommended is None:
+        return f"Run the missing reports first: {view.reason}."
+    others = ", ".join(WORDS[choice] for choice in view.alternatives)
+    return f"Recommended: {WORDS[view.recommended]}, because {view.reason}. Or: {others}."[:500]
+
+
+def render(view: View) -> list[str]:
+    from tugboat.brief import one_line
+
+    lines = [f"Checkpoint of {view.task['key']} at commit {view.commit[:12]}:"]
+    checks = view.reports["checks"]
+    if checks:
+        lines.append("  Checks: " + ", ".join(f"{result.name} {'stale' if not result.current else result.status}" for result in checks))
+    else:
+        lines.append("  Checks: not run for this task")
+    for name, label in STEPS[1:]:
+        result = view.reports[name]
+        if result is None:
+            lines.append(f"  {label.capitalize()}: not done")
+        else:
+            lines.append(f"  {label.capitalize()}: {'stale' if not result.current else result.status}{f'. {one_line(result.summary, 200)}' if result.summary else ''}")
+    for number, finding in enumerate(view.findings, start=1):
+        line = f":{finding['line']}" if finding["line"] else ""
+        where = f" ({finding['path']}{line})" if finding["path"] else ""
+        lines.append(f"  Finding {number}, {finding['severity']}: {one_line(finding['title'], 160)}{where}")
+    for item in view.unmet:
+        lines.append(f"  Criterion {one_line(item, 200)}")
+    if view.recommended is None:
+        lines.append(f"Before a choice: {view.reason}.")
+    else:
+        lines.append(f"Recommended: {WORDS[view.recommended]}, because {view.reason}.")
+        lines.append("Or: " + "; ".join(WORDS[choice] for choice in view.alternatives) + ".")
+    if view.unpublished:
+        lines.append(f"Records waiting to be published: {view.unpublished}. `tug records publish` publishes them after the developer says yes.")
+    for draft in view.drafts:
+        lines.append(f"Drafted, not yet proposed: {one_line(draft, 160)}. `tug capture propose` or `tug decision propose` opens the pull request.")
+    lines.append("Nothing is chosen until the developer says which. Silence or a greeting chooses nothing.")
+    return lines
+
+
+def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa: ANN001
+    """Keep the open question in a checkpoint record, so that the brief shows it in later sessions too."""
+    from tugboat import recordcheck, taskstate, teamcopy
+    from tugboat.taskstart import _base_record
+
+    if view.recommended is None or state.step is None:
+        return
+    saved = taskstate.checkpoint_state(state)
+    saved["pending_choice"] = question(view)
+    event = {
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc)),
+        "branch": _branch(repo),
+        "commit": view.commit,
+        "session": None,
+        "surface": None,
+        "team_repo_revision": teamcopy.read_state(repo)["revision"],
+        "step": records.CHECKPOINT,
+        "results": [],
+        "next_action": "Wait for the developer's choice.",
+        "agent": {"produced": False, "files": []},
+        "state": saved,
+    }
+    recordcheck.write(address, event, keep=True)
+
+
+def _branch(repo: Path) -> str | None:
+    from tugboat.gitrun import GitError, git
+
+    try:
+        return git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=repo) or None
+    except GitError:
+        return None
+
+
+def is_a_choice(said: str) -> bool:
+    """False for words that choose nothing: nothing at all, a greeting, a thank-you, a bare yes or ok."""
+    return not _NO_CHOICE.match(said or "")
+
+
+def choose(repo: Path, address, state, now, view: View, choice: str, *, said: str, finding: int | None = None, detail: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
+    """Record the developer's choice. Raises TugError when what was said chooses nothing, or the choice is not complete."""
+    from tugboat import recordcheck, teamcopy
+    from tugboat.taskstart import _base_record
+
+    if choice not in WORDS:
+        raise TugError(f"'{choice}' is not a choice. The choices: {', '.join(WORDS)}.")
+    if not is_a_choice(said):
+        raise TugError("what the developer said chooses nothing: silence, a greeting, or a bare yes is no choice. Ask again, and wait.")
+    if view.recommended is None:
+        raise TugError(f"the reports are not all current for this commit ({view.reason}). Run them, then the checkpoint again.")
+    note = detail
+    if choice == "fix-findings":
+        if finding is None and not detail:
+            raise TugError("a repair covers one correction: name the finding with --finding N, or the one problem with --detail.")
+        if finding is not None:
+            if not 1 <= finding <= len(view.findings):
+                raise TugError(f"there is no finding {finding}. The checkpoint lists {len(view.findings)}.")
+            picked = view.findings[finding - 1]
+            note = f"finding {finding}: {picked['title']}"
+        next_action = f"Fix {note}, and nothing else. Commit it, then run the checks, the code analysis, and the acceptance report again."
+    else:
+        next_action = {
+            "inspect-findings": "Go through the findings and the blockers with the developer, in detail.",
+            "leave-unchanged": "The code stays as it is. The findings and the open criteria stay visible.",
+            "pause": "Paused by the developer. Take the task up again when they say so.",
+            "switch-task": "The developer switched to another task. `tug task release` hands this one over, when they want that.",
+        }[choice]
+    event = {
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc)),
+        "branch": _branch(repo),
+        "commit": view.commit,
+        "session": session,
+        "surface": surface,
+        "team_repo_revision": teamcopy.read_state(repo)["revision"],
+        "step": records.CHOICE_MADE,
+        "results": [],
+        "next_action": next_action[:500],
+        "agent": {"produced": False, "files": []},
+        "choice": {"selected": choice, "detail": (note or None) and note[:500]},
+    }
+    recordcheck.write(address, event)
+    return f"Recorded the developer's choice for {state.task['key']}: {WORDS[choice]}{f' ({note})' if note else ''}. Next: {next_action}"

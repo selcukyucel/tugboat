@@ -1185,6 +1185,45 @@ def _acceptance(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_checkpoint(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    show = actions.add_parser("show", help="the reports side by side, one recommendation, and the other choices", description="Show the checks, the code analysis, and the acceptance report of the current commit, with one recommendation and the other choices, the records waiting to be published, and the drafts waiting to be proposed. Saves the open question, so that later sessions know it. Run by the skill `tug-checkpoint`.")
+    show.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    choose = actions.add_parser("choose", help="record the developer's choice", description="Record the choice the developer made, in their own words. Silence, a greeting, or a bare yes chooses nothing and is refused. A repair covers one correction: one finding, or one named problem.")
+    choose.add_argument("choice", choices=("inspect-findings", "fix-findings", "leave-unchanged", "pause", "switch-task"))
+    choose.add_argument("--said", required=True, metavar="TEXT", help="what the developer said, in their words")
+    choose.add_argument("--finding", type=int, metavar="N", help="for fix-findings: the number of the one finding to fix, as `tug checkpoint show` lists it")
+    choose.add_argument("--detail", metavar="TEXT", help="for fix-findings without a finding: the one problem to fix; else a note")
+    choose.add_argument("--key", metavar="KEY")
+    choose.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    choose.add_argument("--session", metavar="ID", help="given together with --surface")
+
+
+def _checkpoint(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, checkpoint, checkrun, teamcopy
+    from tugboat.address import parse_team_repo_address
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    address = parse_team_repo_address(state["team_repo"])
+    found = checkrun.held_task(repo, address, args.key)
+    if found is None:
+        raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
+    task_state, now = found
+    view = checkpoint.build(repo, address, task_state, now)
+    if args.action == "show":
+        for line in checkpoint.render(view):
+            print(line)
+        checkpoint.save_question(address, task_state, now, view, repo)
+        return EXIT_OK
+    if (args.session is None) != (args.surface is None):
+        raise TugError("give --session and --surface together, or neither.")
+    print(checkpoint.choose(repo, address, task_state, now, view, args.choice, said=args.said, finding=args.finding, detail=args.detail, session=args.session, surface=args.surface))
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -1231,6 +1270,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
+    Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
     Command("acceptance", "Take out the story's acceptance criteria and record the acceptance report: `tug acceptance criteria`, `record`", _acceptance, _configure_acceptance),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
