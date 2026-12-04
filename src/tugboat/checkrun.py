@@ -8,8 +8,10 @@ each a result:
   ran: a test command that ran no test is untested.
 - failed: it ran and something failed: a test, a compile error, a lint.
 - blocked: it could not run here: no Xcode, no simulator for the
-  destination, a scheme the project does not have, a time limit reached.
-  A blocked step is never shown as passed.
+  destination, a scheme the project does not have; no JDK of the version
+  the profile names, no Android SDK, no device for a device test, a
+  Gradle task the project does not have; a time limit reached. A blocked
+  step is never shown as passed.
 - untested: it ran, and whether it tested anything cannot be told.
 
 The output of each step goes to a log file in Tugboat's folder on the
@@ -19,7 +21,8 @@ on the machine until they are published. A result is bound to a commit, so
 when tracked files have changes that are not committed, the results are
 shown and not recorded.
 
-This version runs iOS profiles. Android is the next task.
+Tests are counted from what the platform's own tools write: Xcode's result
+bundle on iOS, Gradle's JUnit XML reports on Android.
 """
 
 from __future__ import annotations
@@ -31,12 +34,12 @@ import shutil
 import signal
 import subprocess
 import time
+import xml.etree.ElementTree as ElementTree
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from tugboat import checksprofile, paths, records
-from tugboat.errors import TugError
 
 PASSED, FAILED, BLOCKED, UNTESTED = records.PASSED, records.FAILED, records.BLOCKED, records.UNTESTED
 DEFAULT_MINUTES = {"build": 30, "test": 60, "lint": 15}
@@ -53,6 +56,26 @@ _BLOCKED_SIGNS = (
 )
 _ERROR_LINE = re.compile(r"^(?P<path>/[^:\n]+):(?P<line>\d+):(?:\d+:)? error: (?P<text>.+)$", re.M)
 _XCODEBUILD_ERROR = re.compile(r"^xcodebuild: error: (.+)$", re.M)
+
+# What Gradle says when the step could not run here. Read only when the step did not succeed: a passing build is not blocked.
+_GRADLE_BLOCKED_SIGNS = (
+    (re.compile(r"SDK location not found"), "the Android SDK was not found: set ANDROID_HOME, or sdk.dir in local.properties"),
+    (re.compile(r"No connected devices!|No online devices found|DeviceException: No connected devices"), "no Android device or emulator is connected"),
+    (re.compile(r"licen[cs]es? (?:for the following [^\n]* )?(?:have|has) not been accepted|not accepted the license agreements"), "Android SDK licences are not accepted on this machine (`sdkmanager --licenses`)"),
+    (re.compile(r"Task '([^']+)' not found in (?:root )?project|Cannot locate tasks? that match '([^']+)'|[Pp]roject '([^']+)' not found in (?:root )?project"), "Gradle has no {0}: check `module` and `variant` in tugboat-checks.json"),
+    (re.compile(r"Unsupported class file major version|Android Gradle plugin requires Java \d+ to run|requires at least JVM runtime version|Unsupported Java\.|incompatible with the Java version"), "the Java that runs Gradle does not fit this build"),
+    (re.compile(r"UnknownHostException|Could not (?:GET|HEAD) '|No cached version of .+ available for offline mode|Network is unreachable|Connect(?:ion)? timed out|Read timed out|Could not install Gradle distribution"), "Gradle could not download what the build needs"),
+    (re.compile(r"Gradle build daemon disappeared unexpectedly|JVM heap space is exhausted"), "Gradle stopped unexpectedly, often for lack of memory"),
+)
+_GRADLE_ERRORS = (
+    re.compile(r"^e: (?:file://)?(?P<path>/[^:\n]+?):(?P<line>\d+):\d+ (?P<text>.+)$", re.M),  # Kotlin 2
+    re.compile(r"^e: (?P<path>/[^:\n]+?): \((?P<line>\d+), \d+\): (?P<text>.+)$", re.M),  # Kotlin before 2
+    re.compile(r"^ERROR:\s*(?P<path>/[^:\n]+?):(?P<line>\d+): AAPT: error: (?P<text>.+)$", re.M),
+    re.compile(r"^(?P<path>/[^:\n]+?):(?P<line>\d+): Error: (?P<text>.+)$", re.M),  # lint
+    _ERROR_LINE,  # Java
+)
+_GRADLE_WHAT_WENT_WRONG = re.compile(r"^\* What went wrong:\n(.+(?:\n> .+)?)", re.M)
+DEVICE_TASK = re.compile(r"(?:^|:)connected[A-Z]\w*$|(?:^|:)device[A-Z]\w*Test$")
 
 
 class Outcome(NamedTuple):
@@ -103,14 +126,14 @@ def _with_bundle(argv: tuple[str, ...], step: str, bundle: Path) -> tuple[str, .
     return argv
 
 
-def _run(argv: tuple[str, ...], repo: Path, log: Path, minutes: float) -> tuple[int | None, float]:
+def _run(argv: tuple[str, ...], repo: Path, log: Path, minutes: float, env: dict[str, str] | None = None) -> tuple[int | None, float]:
     """Run one command, its output into the log. Returns the exit code (None when the time limit stopped it) and the seconds it took."""
     start = time.monotonic()
     with log.open("w", encoding="utf-8", errors="replace") as out:
         out.write(f"$ {checksprofile.shell_line(argv)}\n\n")
         out.flush()
         try:
-            process = subprocess.Popen(list(argv), cwd=repo, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+            process = subprocess.Popen(list(argv), cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         except OSError as error:
             out.write(f"\ncould not start: {error}\n")
             return 127, time.monotonic() - start
@@ -132,16 +155,22 @@ def _run(argv: tuple[str, ...], repo: Path, log: Path, minutes: float) -> tuple[
 # ------------------------------------------------------------- what it found
 
 
-def judge(step: str, code: int | None, output: str, repo: Path, *, tests: dict[str, Any] | None, own: bool, minutes: float) -> tuple[str, str | None]:
-    """The result of one step from its exit code, its output, and, for a test step, its result bundle."""
+def judge(step: str, code: int | None, output: str, repo: Path, *, tests: dict[str, Any] | None, own: bool, minutes: float, platform: str = "ios") -> tuple[str, str | None]:
+    """The result of one step from its exit code, its output, and, for a test step, what counted the tests: Xcode's result bundle or Gradle's reports."""
     if code is None:
         return BLOCKED, f"it did not finish within {minutes:g} minutes and was stopped"
     if code == 127 and "could not start" in output:
         return BLOCKED, f"the command could not be started: {_short(output.rsplit('could not start:', 1)[1], repo)}"
-    for pattern, words in _BLOCKED_SIGNS:
+    if platform == "ios":
+        signs = _BLOCKED_SIGNS
+    else:
+        # Gradle: only a step that did not succeed, and not one whose tests failed. Gradle prints a failed test's exception,
+        # and a test that fails with "Read timed out" failed: it was not blocked.
+        signs = _GRADLE_BLOCKED_SIGNS if code != 0 and not (tests is not None and tests.get("failedTests", 0)) else ()
+    for pattern, words in signs:
         found = pattern.search(output)
         if found:
-            return BLOCKED, words.format(*found.groups())
+            return BLOCKED, words.format(*[group for group in found.groups() if group is not None])
     if step == "test" and tests is not None:
         total, failed = tests["totalTestCount"], tests.get("failedTests", 0)
         if failed:
@@ -152,25 +181,211 @@ def judge(step: str, code: int | None, output: str, repo: Path, *, tests: dict[s
             return FAILED, f"{failed} of {total} tests failed: {listed}.{detail}"
         if code != 0:
             # The tests passed, and the step failed all the same: a build error, or the run itself broke.
-            return FAILED, _first_error(output, repo) or f"the test command ended with code {code} although no test failed"
+            return FAILED, _first_error(output, repo, platform) or f"the test command ended with code {code} although no test failed"
         if total == 0:
             return UNTESTED, "the test command ran no test"
         skipped = tests.get("skippedTests", 0)
         return PASSED, f"{tests.get('passedTests', total)} of {total} tests passed" + (f", {skipped} skipped" if skipped else "")
     if code != 0:
-        return FAILED, _first_error(output, repo) or f"the command ended with code {code}"
+        return FAILED, _first_error(output, repo, platform) or f"the command ended with code {code}"
     if step == "test" and not own:
+        if platform == "android":
+            return UNTESTED, "Gradle wrote no test report, so whether any test ran cannot be told"
         return UNTESTED, "the tests ran, and the result bundle that counts them could not be read"
     return PASSED, None if step != "test" else "the repo's own test command succeeded; Tugboat cannot count its tests"
 
 
-def _first_error(output: str, repo: Path) -> str | None:
-    found = _ERROR_LINE.search(output)
-    if found:
-        path = found.group("path").replace(str(repo) + "/", "")
-        return _short(f"{path}:{found.group('line')}: {found.group('text')}", repo)
+def _first_error(output: str, repo: Path, platform: str = "ios") -> str | None:
+    for pattern in _GRADLE_ERRORS if platform == "android" else (_ERROR_LINE,):
+        found = pattern.search(output)
+        if found:
+            path = found.group("path").replace(str(repo) + "/", "")
+            return _short(f"{path}:{found.group('line')}: {found.group('text')}", repo)
+    if platform == "android":
+        found = _GRADLE_WHAT_WENT_WRONG.search(output)
+        return _short(found.group(1).replace("\n> ", " "), repo) if found else None
     found = _XCODEBUILD_ERROR.search(output)
     return _short(found.group(1), repo) if found else None
+
+
+# ----------------------------------------------------------------- Android
+
+
+class Ready(NamedTuple):
+    """Whether the steps can run on this machine, and how."""
+
+    reason: str | None  # why no step can run here. None when they can
+    env: dict[str, str] | None = None  # the environment to run them in, when it differs from this one
+    note: str | None = None  # what was chosen for the run, for the person
+
+
+JAVA_HOME_FINDER = "/usr/libexec/java_home"
+REPORT_FOLDERS = (("test-results",), ("outputs", "androidTest-results"))  # under a module's `build` folder
+REPORT_SEARCH_DEPTH = 6
+MAX_REPORT_BYTES = 64 * 1024 * 1024
+
+
+def _java_major(java: str) -> int | None:
+    """The major version of one `java` program. None when it does not answer or says something unreadable."""
+    try:
+        done = subprocess.run([java, "-version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = [line for line in (done.stderr + "\n" + done.stdout).splitlines() if line.strip()]
+    return checksprofile.java_major(lines[0]) if done.returncode == 0 and lines else None
+
+
+def _gradle_property(root: Path, name: str) -> str | None:
+    try:
+        lines = (root / "gradle.properties").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    for line in lines:
+        key, separator, value = line.partition("=")
+        if separator and key.strip() == name and value.strip():
+            return value.strip()
+    return None
+
+
+def _choose_java(root: Path, jdk: int) -> Ready:
+    """Run Gradle with the JDK the profile names: the one it would use anyway, or the one of that version this Mac has."""
+    pinned = _gradle_property(root, "org.gradle.java.home")
+    if pinned:
+        # The project chose its Java itself: Gradle uses that one whatever JAVA_HOME says.
+        major = _java_major(os.path.join(pinned, "bin", "java"))
+        if major == jdk:
+            return Ready(None, None, f"JDK {jdk} from org.gradle.java.home in gradle.properties")
+        return Ready(f"gradle.properties sets org.gradle.java.home to a Java that is {'not there' if major is None else f'version {major}'}, and the profile names JDK {jdk}")
+    home = os.environ.get("JAVA_HOME")
+    current = os.path.join(home, "bin", "java") if home else shutil.which("java")
+    major = _java_major(current) if current else None
+    if major == jdk:
+        return Ready(None, None, f"JDK {jdk} from {'JAVA_HOME' if home else 'the PATH'}")
+    found = None
+    if os.path.isfile(JAVA_HOME_FINDER):
+        try:
+            done = subprocess.run([JAVA_HOME_FINDER, "-v", str(jdk)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+            found = done.stdout.strip() if done.returncode == 0 and done.stdout.strip().startswith("/") else None
+        except (OSError, subprocess.TimeoutExpired):
+            found = None
+    if found and _java_major(os.path.join(found, "bin", "java")) == jdk:
+        return Ready(None, {**os.environ, "JAVA_HOME": found}, f"JDK {jdk} at {found}, as the profile names; this shell's Java is {major or 'not there'}")
+    here = f"the Java here is {major}" if major is not None else "no Java answers here"
+    return Ready(f"the profile names JDK {jdk}, and this Mac has no JDK {jdk} ({here})")
+
+
+def _sdk_folder(root: Path) -> str | None:
+    """The Android SDK the build would use: `local.properties`, else ANDROID_HOME. None when neither names one that is there."""
+    try:
+        lines = (root / "local.properties").read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        lines = []
+    for line in lines:
+        name, separator, value = line.partition("=")
+        if separator and name.strip() == "sdk.dir" and value.strip():
+            folder = value.strip().replace("\\:", ":").replace("\\\\", "\\")
+            return folder if os.path.isdir(folder) else None
+    for variable in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        folder = os.environ.get(variable)
+        if folder:
+            return folder if os.path.isdir(folder) else None
+    return None
+
+
+def prepare_android(repo: Path, profile: dict[str, Any]) -> Ready:
+    """Why no Gradle step can run here, or the environment to run them in."""
+    android = profile["android"]
+    wrapper = repo / android["gradle_wrapper"]
+    if not wrapper.is_file():
+        return Ready(f"the Gradle wrapper `{android['gradle_wrapper']}` is not in the repo")
+    if not os.access(wrapper, os.X_OK):
+        return Ready(f"the Gradle wrapper `{android['gradle_wrapper']}` may not be run: `chmod +x {android['gradle_wrapper']}`, and commit it")
+    root = wrapper.parent
+    if _sdk_folder(root) is None:
+        return Ready("no Android SDK is named, in `local.properties` or in ANDROID_HOME, or the one named is not there")
+    return _choose_java(root, android["jdk"])
+
+
+def prepare(repo: Path, profile: dict[str, Any]) -> Ready:
+    """Whether the steps can run on this machine, and in which environment."""
+    if profile["platform"] == "android":
+        return prepare_android(repo, profile)
+    return Ready(preflight(profile))
+
+
+def needs_device(argv: tuple[str, ...]) -> bool:
+    """True for a Gradle command that runs tests on a device or emulator, such as `connectedDebugAndroidTest`."""
+    return any(DEVICE_TASK.search(word) for word in argv if not word.startswith("-"))
+
+
+def _device_missing(root: Path) -> str | None:
+    """Why a device test cannot run here: no device or emulator is ready. None when one is, or when that cannot be told."""
+    sdk = _sdk_folder(root)
+    adb = os.path.join(sdk, "platform-tools", "adb") if sdk else shutil.which("adb")
+    if not adb or not os.path.isfile(adb):
+        return None  # not known: Gradle says it, if it is so
+    try:
+        done = subprocess.run([adb, "devices"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    ready = [line for line in done.stdout.splitlines()[1:] if line.strip().endswith("\tdevice")]
+    return None if ready else "no Android device or emulator is connected, and the test command runs on one"
+
+
+def _report_folders(root: Path) -> list[Path]:
+    """Every folder under the Gradle root where Gradle writes test reports, existing or not yet."""
+    found = []
+    for current, folders, _files in os.walk(root):
+        here = Path(current)
+        depth = len(here.relative_to(root).parts)
+        if "build" in folders:
+            found += [here.joinpath("build", *parts) for parts in REPORT_FOLDERS]
+        folders[:] = [name for name in folders if name != "build" and not name.startswith(".") and name not in checksprofile.SKIPPED_FOLDERS and depth < REPORT_SEARCH_DEPTH]
+    return found
+
+
+def clear_reports(root: Path) -> None:
+    """Delete the test reports of earlier runs, so that what is read afterwards is this run's. Gradle runs a test task again when its reports are gone."""
+    for folder in _report_folders(root):
+        if folder.is_dir() and not folder.is_symlink():
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def junit_summary(root: Path) -> dict[str, Any] | None:
+    """The tests in the JUnit XML reports under the Gradle root, in the shape a result bundle gives. None when there is no report."""
+    files = [file for folder in _report_folders(root) if folder.is_dir() for file in sorted(folder.rglob("*.xml")) if file.is_file() and not file.is_symlink()]
+    if not files:
+        return None
+    total = failed = skipped = 0
+    failures: list[dict[str, str]] = []
+    read = 0
+    for file in files:
+        try:
+            if file.stat().st_size > MAX_REPORT_BYTES:
+                continue
+            for _event, element in ElementTree.iterparse(file, events=("end",)):
+                if element.tag == "testcase":
+                    total += 1
+                    problem = element.find("failure")
+                    if problem is None:
+                        problem = element.find("error")
+                    if problem is not None:
+                        failed += 1
+                        owner = (element.get("classname") or "").rsplit(".", 1)[-1]
+                        name = f"{owner}.{element.get('name')}" if owner else str(element.get("name"))
+                        text = problem.get("message") or (problem.text or "").strip().split("\n", 1)[0]
+                        failures.append({"testName": name, "failureText": text})
+                    elif element.find("skipped") is not None:
+                        skipped += 1
+                    element.clear()
+            read += 1
+        except (OSError, ElementTree.ParseError):
+            continue
+    if not read:
+        return None
+    return {"totalTestCount": total, "failedTests": failed, "passedTests": total - failed - skipped, "skippedTests": skipped, "testFailures": failures}
 
 
 # --------------------------------------------------------------------- run
@@ -178,8 +393,6 @@ def _first_error(output: str, repo: Path) -> str | None:
 
 def preflight(profile: dict[str, Any]) -> str | None:
     """Why no step can run on this machine. None when they can."""
-    if profile["platform"] != "ios":
-        raise TugError("this version runs the checks of an iOS repo only. The Android check runner comes with the next version.")
     if shutil.which("xcodebuild") is None:
         return "Xcode's `xcodebuild` is not on this machine"
     parts = checksprofile.destination_parts(profile["ios"]["destination"]) or {}
@@ -200,7 +413,12 @@ def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str,
     folder.mkdir(parents=True, exist_ok=True)
     _prune_logs(folder)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    reason = preflight(profile)
+    platform = profile["platform"]
+    ready = prepare(repo, profile)
+    reason = ready.reason
+    if reason is None and ready.note:
+        say(f"Using {ready.note}.")
+    root = (repo / profile["android"]["gradle_wrapper"]).parent if platform == "android" else repo
     outcomes = []
     skip_tests = False
     for step in checksprofile.steps(profile):
@@ -215,16 +433,26 @@ def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str,
             outcomes.append(Outcome(step.name, BLOCKED, reason, None, None))
             say(f"{step.name}: blocked, because {reason}.")
             continue
+        missing = _device_missing(root) if platform == "android" and needs_device(step.argv) else None
+        if missing is not None:
+            outcomes.append(Outcome(step.name, BLOCKED, missing, None, None))
+            say(f"{step.name}: blocked, because {missing}.")
+            continue
         log = folder / f"{stamp}-{step.name}.log"
         bundle = folder / f"{stamp}-{step.name}.xcresult"
-        argv = _with_bundle(step.argv, step.name, bundle)
+        argv = _with_bundle(step.argv, step.name, bundle) if platform == "ios" else step.argv
         limit = minutes if minutes is not None else DEFAULT_MINUTES[step.name]
+        if platform == "android" and step.name == "test":
+            clear_reports(root)
         say(f"{step.name}: running `{checksprofile.shell_line(step.argv)}`. The output goes to {log}.")
-        code, seconds = _run(argv, repo, log, limit)
+        code, seconds = _run(argv, repo, log, limit, ready.env)
         output = log.read_text(encoding="utf-8", errors="replace")
-        tests = _xcresult_summary(bundle) if step.name == "test" and bundle.exists() else None
-        shutil.rmtree(bundle, ignore_errors=True)
-        status, summary = judge(step.name, code, output, repo, tests=tests, own=step.own, minutes=limit)
+        if platform == "android":
+            tests = junit_summary(root) if step.name == "test" else None
+        else:
+            tests = _xcresult_summary(bundle) if step.name == "test" and bundle.exists() else None
+            shutil.rmtree(bundle, ignore_errors=True)
+        status, summary = judge(step.name, code, output, repo, tests=tests, own=step.own, minutes=limit, platform=platform)
         outcomes.append(Outcome(step.name, status, summary, round(seconds), log))
         say(f"{step.name}: {status}{f'. {summary}' if summary else ''} ({round(seconds)} s)")
         if status == BLOCKED and step.name == "build":

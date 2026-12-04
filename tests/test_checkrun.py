@@ -102,12 +102,6 @@ class RunTests(unittest.TestCase):
         outcomes, _ = self.run_steps("exit 0", "exit 0", "exit 0", only=("lint",))
         self.assertEqual([item.name for item in outcomes], ["lint"])
 
-    def test_an_android_profile_is_for_the_next_version(self):
-        from tugboat.errors import TugError
-
-        mock.patch.stopall()  # the real preflight
-        with self.assertRaisesRegex(TugError, "Android check runner comes with the next version"):
-            checkrun.preflight({"platform": "android"})
 
 
 class RecordTests(StartCase):

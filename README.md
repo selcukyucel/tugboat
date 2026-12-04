@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.41.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.42.0
 tug version
 ```
 
@@ -142,7 +142,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
-| `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS. Android comes next. |
+| `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
@@ -1158,17 +1158,20 @@ Each step runs from the repo root, its output goes to a log in `~/.tugboat/logs/
 |---|---|
 | passed | It ran and nothing failed. A test step passes only when tests ran and Tugboat counted them. |
 | failed | A test failed, the code did not compile, or the lint found something. A failed test is named, with its first message. A compile error names its file and line. |
-| blocked | It could not run here: no `xcodebuild`, no simulator for the destination, a scheme the project does not have, a simulator that does not start, or the time limit. |
-| untested | It ran, and what it tested cannot be told: a test command that ran no test, or a result bundle that could not be read. |
+| blocked | It could not run here. iOS: no `xcodebuild`, no simulator for the destination, a scheme the project does not have, a simulator that does not start. Android: no JDK of the version the profile names, no Android SDK, a Gradle wrapper that is missing or may not be run, no device for a device test, a module or variant Gradle does not have, SDK licences not accepted, or dependencies that could not be downloaded. Both: the time limit. |
+| untested | It ran, and what it tested cannot be told: a test command that ran no test, a result bundle that could not be read, or no test report from Gradle. |
 
 - **Blocked and untested are never shown as passed.**
 - **A failed build leaves the tests unrun**, as untested: the test command would build first and fail the same way, minutes later. A lint still runs.
-- **Tests are counted from Xcode's result bundle.** Tugboat adds `-resultBundlePath` to an `xcodebuild` test command, also to the repo's own, and deletes the bundle after reading it.
+- **iOS tests are counted from Xcode's result bundle.** Tugboat adds `-resultBundlePath` to an `xcodebuild` test command, also to the repo's own, and deletes the bundle after reading it.
+- **Android tests are counted from Gradle's JUnit XML reports**, in each module's `build/test-results/` and `build/outputs/androidTest-results/`. The reports of earlier runs are deleted before the test step, so Gradle runs the tests again and only this run's reports are read. A failed test is named as `Class.test`, with its first message.
 - **Time limits:** build 30 minutes, test 60, lint 15. `--minutes` changes them. A step that reaches its limit is stopped with everything it started.
 - **The results are recorded for the task this machine holds** in the repo, as a checks report and a "checks-run" event, on the machine until they are published. `--key` names the task when there are several.
 - **A result describes a commit.** When a tracked file has an uncommitted change, the results are shown and not recorded. Untracked files do not stop the recording.
 - **A summary that holds what looks like a secret** is left out of the record; the log on the machine keeps it.
-- **This version runs iOS repos.** Android comes next.
+- **Android runs with the JDK the profile names.** When this shell's Java is another version, Tugboat looks for the named one with `/usr/libexec/java_home` and runs Gradle with `JAVA_HOME` set to it, and says so. When this Mac has none, every step is blocked. A Java set in `gradle.properties` as `org.gradle.java.home` is the one Gradle uses, so that one must be the named version.
+- **A device test** (a task such as `connectedDebugAndroidTest`, in the repo's own test command) is blocked before it runs when `adb` lists no device or emulator. Tugboat's own Android test command runs the unit tests, `test<Variant>UnitTest`, which need no device.
+- **Gradle's signs of blocked are read only when the step did not succeed**, and not when a test failed: a test that fails with a network error failed, it was not blocked.
 
 ## Setup check
 
