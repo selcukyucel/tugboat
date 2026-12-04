@@ -131,6 +131,7 @@ Do the steps in this order. Do not skip one, and do not start the next before th
 6. **The acceptance report**: after the code analysis, run the skill `tug-acceptance-report` without waiting to be asked. A criterion is met only on evidence that shows the behaviour; a passing build or a clean analysis is no such evidence. The report grants no product acceptance.
 7. **The checkpoint**: after the acceptance report, run the skill `tug-checkpoint`: show the developer the reports, one recommendation, and the other choices, and wait. Only the developer's explicit choice counts; silence or a greeting chooses nothing. Do no repair, publish nothing, and propose nothing until they say so.
 8. **After the choice**: one repair is one correction, and then steps 4 to 7 run again. Everything else waits for the developer's word.
+9. **Hand over to QA**, when the developer says the work is ready for QA or asks for a handoff: the skill `tug-qa-pack`. It posts nothing unless the developer confirms the comment.
 
 Tugboat holds to the order too: the analysis is not set up before the checks have a result for the commit, the acceptance report not before the analysis, and the checkpoint offers no choice while a report is missing.
 

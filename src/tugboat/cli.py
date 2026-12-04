@@ -1238,6 +1238,50 @@ def _checkpoint(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_qa_pack(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    prepare = actions.add_parser("prepare", help="print what Tugboat knows for the pack: the changed files, the judged criteria, the results", description="Print the facts of the task's candidate for its QA pack: the commit, the changed files, each acceptance criterion as the acceptance report for this commit judged it, and the results of the checks and the analysis. Refuses without a current acceptance report. Run by the skill `tug-qa-pack`.")
+    prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    record = actions.add_parser("record", help="record the pack and write its page, from JSON", description="Record the QA pack from JSON: {\"changes\": [...], \"risks\": [...], \"exploratory_tests\": [...], \"build\": null, \"feature_flags\": [{\"name\": \"...\", \"state\": \"...\"}]}. The criteria come from the acceptance report, and a risk line for each result that is not passed is added by Tugboat. Writes a readable page in the repo's local folder. Posts nothing.")
+    record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
+    record.add_argument("--key", metavar="KEY")
+    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--session", metavar="ID", help="given together with --surface")
+
+
+def _qa_pack(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from tugboat import apprepo, hostfiles, qapack, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+    from tugboat.strict_json import parse_json
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    address = parse_team_repo_address(state["team_repo"])
+    entry = hostfiles.repo_entry(repo, address)
+    found = qapack.facts(repo, address, args.key, entry.get("default_branch") if entry else None)
+    if args.action == "prepare":
+        print(qapack.render_facts(found))
+        return EXIT_OK
+    if (args.session is None) != (args.surface is None):
+        raise TugError("give --session and --surface together, or neither.")
+    try:
+        text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+        given = parse_json(text)
+    except (OSError, UnicodeDecodeError) as error:
+        raise TugError(f"the pack could not be read: {error}") from error
+    except DataError as error:
+        raise TugError(f"the pack was not recorded: {error}") from error
+    said, page = qapack.record(repo, address, found, given, session=args.session, surface=args.surface)
+    print(said)
+    print(f"The page: {page.relative_to(repo).as_posix()} (and the same as HTML beside it). Its Markdown is what is posted, when the developer confirms.")
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -1286,6 +1330,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
     Command("acceptance", "Take out the story's acceptance criteria and record the acceptance report: `tug acceptance criteria`, `record`", _acceptance, _configure_acceptance),
+    Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),

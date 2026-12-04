@@ -20,8 +20,8 @@ class LoopInstructionTests(unittest.TestCase):
     def test_the_steps_of_the_loop_are_numbered_in_their_order(self):
         loop = self.section("The daily loop")
         steps = re.findall(r"^(\d)\. \*\*(.+?)\*\*", loop, re.M)
-        self.assertEqual([title for _, title in steps], ["Pick a story", "Start the task", "Write the change", "Run the checks", "The code analysis", "The acceptance report", "The checkpoint", "After the choice"])
-        self.assertEqual([int(number) for number, _ in steps], list(range(1, 9)))
+        self.assertEqual([title for _, title in steps], ["Pick a story", "Start the task", "Write the change", "Run the checks", "The code analysis", "The acceptance report", "The checkpoint", "After the choice", "Hand over to QA"])
+        self.assertEqual([int(number) for number, _ in steps], list(range(1, 10)))
         for name in ("tug-pick-story", "tug-story-ready", "`tug task start KEY`", "`tug checks run`", "tug-analyse-code", "tug-acceptance-report", "tug-checkpoint"):
             with self.subTest(name=name):
                 self.assertIn(name, loop)
