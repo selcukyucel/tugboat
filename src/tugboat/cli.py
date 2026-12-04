@@ -1083,6 +1083,13 @@ def _analysis(args: argparse.Namespace) -> int:
             return EXIT_ERROR
         entry = hostfiles.repo_entry(repo, address)
         prepared = analysis.prepare(repo, address, task_state, now, default_branch=entry.get("default_branch") if entry else None)
+        if prepared.reuse is None:
+            from tugboat import checkpoint
+
+            # The loop's order: the analysis follows the checks of the same commit.
+            if "checks" in checkpoint.build(repo, address, task_state, now).missing:
+                (analysis._folder(repo) / analysis.PENDING).unlink(missing_ok=True)
+                raise TugError("the checks have no result for this commit yet. Run `tug checks run` first; the analysis follows it.")
         if prepared.reuse is not None:
             print(f"The analysis of this candidate is current: {prepared.reuse.status}{f'. {prepared.reuse.summary}' if prepared.reuse.summary else ''}. It is not run again.")
             return EXIT_OK
@@ -1157,6 +1164,13 @@ def _acceptance(args: argparse.Namespace) -> int:
             text = Path(args.file).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:
             raise TugError(f"the story's text could not be read: {error}") from error
+        from tugboat import checkpoint
+
+        missing = checkpoint.build(repo, address, task_state, _now).missing
+        if "checks" in missing or "analysis" in missing:
+            # The loop's order: the acceptance report follows the checks and the analysis of the same commit.
+            step = "the checks" if "checks" in missing else "the code analysis"
+            raise TugError(f"{step} {'have' if step == 'the checks' else 'has'} no result for this commit yet. Run {'`tug checks run`' if step == 'the checks' else 'the skill `tug-analyse-code`'} first; the acceptance report follows.")
         criteria = acceptance.take_criteria(repo, task_state.task, source, text)
         if not criteria:
             said, page = acceptance.record(repo, address, acceptance.judge(repo, None, acceptance.read_pending(repo)), key=args.key)

@@ -21,6 +21,13 @@ class AnalysisCase(StartCase):
         (self.ios / "Shop/Fee.swift").write_text("let fees: [String: Int] = [:]\nlet fee = fees[\"cart\"]!\n", encoding="utf-8")
         self.git(self.ios, "add", "-A")
         self.git(self.ios, "commit", "--quiet", "-m", "Add the fee")
+        self.checks_ran()
+
+    def checks_ran(self):
+        """The loop's order: the checks have a result for the commit before the analysis."""
+        time.sleep(0.01)
+        checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 3, None)])
+        time.sleep(0.01)
 
     def analysis_cli(self, *argv, review=None):
         if review is not None:
@@ -106,6 +113,10 @@ class RecordTests(AnalysisCase):
         self.assertIn("is current", self.analysis_cli("prepare")[1])
         (self.ios / "Shop/Fee.swift").write_text("let fee = 1\n", encoding="utf-8")
         self.git(self.ios, "commit", "--quiet", "-am", "Fix the fee")
+        code, _, err = self.analysis_cli("prepare")
+        self.assertIn("the checks have no result for this commit yet. Run `tug checks run` first", err)  # the order of the loop
+        self.assertFalse((self.ios / ".tugboat/analysis/pending.json").exists())
+        self.checks_ran()
         out = self.analysis_cli("prepare")[1]
         self.assertIn("Changed files (1):", out)  # analysed again
 

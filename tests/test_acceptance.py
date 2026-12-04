@@ -4,7 +4,7 @@ import time
 import unittest
 from html.parser import HTMLParser
 
-from tugboat import acceptance, brief, recordstore
+from tugboat import acceptance, analysis, brief, checkrun, recordstore
 
 from test_taskstart import KEY, StartCase
 
@@ -54,6 +54,14 @@ class ReportCase(StartCase):
         self.merge()
         self.assertEqual(self.tug(self.ios, "sync")[0], 0)
         self.start_cli(KEY)
+        time.sleep(0.01)
+        self.earlier_steps()
+
+    def earlier_steps(self):
+        """The loop's order: the checks and the analysis have a result for the commit before the acceptance report."""
+        checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 3, None)])
+        time.sleep(0.01)
+        analysis.record(self.ios, self.address, analysis.Verdict("passed", None, []))
         time.sleep(0.01)
 
     def cli(self, *argv, text=None, judgement=None):
@@ -136,6 +144,18 @@ class ReportTests(ReportCase):
         self.assertIn("This report grants no product acceptance.", page)
         self.assertTrue((self.ios / f".tugboat/reports/acceptance-{head}.md").is_file())
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")
+
+    def test_the_acceptance_report_waits_for_the_checks_and_the_analysis_of_the_commit(self):
+        (self.ios / "Shop/App.swift").write_text("// next\n", encoding="utf-8")
+        self.git(self.ios, "commit", "--quiet", "-am", "Next")
+        code, _, err = self.cli("criteria", text=STORY)
+        self.assertEqual(code, 1)
+        self.assertIn("the checks have no result for this commit yet. Run `tug checks run` first; the acceptance report follows.", err)
+        time.sleep(0.01)
+        checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 3, None)])
+        code, _, err = self.cli("criteria", text=STORY)
+        self.assertIn("the code analysis has no result for this commit yet. Run the skill `tug-analyse-code` first", err)
+        self.assertIsNone(acceptance.read_pending(self.ios))
 
     def test_a_judgement_for_another_commit_is_refused(self):
         self.cli("criteria", text=STORY)
