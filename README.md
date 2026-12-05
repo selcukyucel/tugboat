@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.51.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.52.0
 tug version
 ```
 
@@ -146,6 +146,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |
 | `tug acceptance criteria`, `record` | Takes the story's acceptance criteria out of its text, and records each criterion's status and evidence, with a readable page | Works. Run by the skill `tug-acceptance-report`. Seen on Claude Code. |
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
+| `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
@@ -1307,6 +1308,21 @@ tug qa-pack record    # the pack, as JSON on standard input
 - **It is bound to the commit**, like the other reports: uncommitted changes to tracked files stop it.
 - **It is kept with the task's records**, as a report record on this machine, published with the others by `tug records publish`. A readable page is written beside it, `.tugboat/reports/qa-pack-<commit>.md` and `.html`.
 - **It reaches the story only as a comment the developer confirms**, through `tug-post-comment`; the comment is the Markdown page. Otherwise it stays a local file.
+
+### The pull request and its checks
+
+The developer opens the app repo pull request themselves. The built-in skill `tug-pr-status` links it to the task and records its state and check results, read through the agent tool's GitHub connection.
+
+```sh
+tug pr record   # the pull request and its checks, as JSON on standard input
+tug pr show     # what was last recorded
+```
+
+- **Tugboat opens, changes, and pushes nothing in an app repo**: no commit, no push, no pull request, no comment, no merge. The skill only reads.
+- **The pull request must be in this app repo.** The results are bound to its head commit, and the brief says whether this checkout is at that commit.
+- **GitHub's words become the four results Tugboat uses:** a success is passed; a failure or a time-out is failed; a check that was cancelled, needs an action, could not start, or ended in an error is blocked; one still queued or running, skipped, or neutral is untested. GitHub's own word stays beside it.
+- **The brief shows the newest record**: the pull request, its state, its head, and which checks failed, were blocked, or did not finish.
+- **It is a report record under `tug.report/2`.** A teammate's older `tug` skips it as written by a newer tool, and reads every other record as before.
 
 ## Setup check
 

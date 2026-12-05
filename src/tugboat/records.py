@@ -53,8 +53,11 @@ from tugboat.version import parse_version
 
 CLAIM, EVENT, REPORT, SUMMARY, HANDOVER = "claim", "task-event", "report", "session-summary", "handover"
 KINDS = (CLAIM, EVENT, REPORT, SUMMARY, HANDOVER)
-# The newest schema number this tool reads and writes, for each kind.
-VERSIONS: dict[str, int] = dict.fromkeys(KINDS, 1)
+# The newest schema number this tool reads, for each kind.
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 1), REPORT: 2}
+# The schema number this tool writes. A report of a kind that came later is written with a higher number,
+# so that an older tool skips it as "written by a newer tug" instead of calling it broken.
+WRITTEN: dict[str, int] = dict.fromkeys(KINDS, 1)
 
 # The steps of a task that leave an event. A release is a handover note, not an event.
 STARTED, PLAN_SAVED, CHECKS_RUN, ANALYSIS_DONE, ACCEPTANCE_REPORTED, CHECKPOINT, CHOICE_MADE, RESUMED = (
@@ -69,8 +72,11 @@ MET, NOT_MET, UNVERIFIED, NOT_APPLICABLE = "met", "not-met", "unverified", "not-
 CRITERION_STATUSES = frozenset({MET, NOT_MET, BLOCKED, UNVERIFIED, NOT_APPLICABLE})
 # What a developer can pick at a checkpoint.
 CHOICES = frozenset({"inspect-findings", "fix-findings", "leave-unchanged", "pause", "switch-task"})
-CHECKS, ANALYSIS, ACCEPTANCE, QA_PACK = "checks", "analysis", "acceptance", "qa-pack"
-REPORT_KINDS = frozenset({CHECKS, ANALYSIS, ACCEPTANCE, QA_PACK})
+CHECKS, ANALYSIS, ACCEPTANCE, QA_PACK, PULL_REQUEST = "checks", "analysis", "acceptance", "qa-pack", "pull-request"
+REPORT_KINDS = frozenset({CHECKS, ANALYSIS, ACCEPTANCE, QA_PACK, PULL_REQUEST})
+# The report schema number each kind of report has. The pull request came after tug.report/1.
+REPORT_VERSION: dict[str, int] = {**dict.fromkeys(REPORT_KINDS, 1), PULL_REQUEST: 2}
+PR_STATES = frozenset({"open", "closed", "merged"})
 SEVERITIES = frozenset({"high", "medium", "low"})
 
 _SCHEMA = re.compile(r"^tug\.([a-z][a-z-]{0,40})/([1-9][0-9]{0,5})$")
@@ -98,9 +104,9 @@ class NewerSchema(DataError):
         self.version = version
 
 
-def schema_name(kind: str) -> str:
+def schema_name(kind: str, version: int | None = None) -> str:
     """The schema this tool writes for one kind of record."""
-    return f"tug.{kind}/{VERSIONS[kind]}"
+    return f"tug.{kind}/{WRITTEN[kind] if version is None else version}"
 
 
 def schema_of(data: object) -> tuple[str, int]:
@@ -204,7 +210,7 @@ def _common(record: Mapping[str, Any], kind: str, label: str) -> dict[str, Any]:
         raise NewerSchema(kind, version)
     author = _login(record["author"], f"{label} author")
     return {
-        "schema": schema_name(kind),
+        "schema": schema_name(kind, version),
         "id": _record_id(record["id"], f"{label} id"),
         "at": canonical_timestamp(record["at"], f"{label} at"),
         "tool_version": str(parse_version(record["tool_version"], f"{label} tool_version")),
@@ -522,12 +528,61 @@ def _qa_pack(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     }
 
 
+_PR_LINK = re.compile(r"^https://github\.com/([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})/pull/([1-9][0-9]{0,8})$")
+
+
+def _pull_request(record: Mapping[str, Any], label: str) -> dict[str, Any]:
+    """An app repo pull request as the GitHub connection showed it, and its check results, for the pull request's head commit."""
+    item = require_object(record["pull_request"], f"{label} pull_request")
+    require_exact_fields(item, required=frozenset({"number", "url", "title", "state", "draft", "head_branch", "base_branch"}), label=f"{label} pull_request")
+    number = require_int(item["number"], f"{label} pull_request number", minimum=1, maximum=999_999_999)
+    url = _link(item["url"], f"{label} pull_request url")
+    found = _PR_LINK.fullmatch(url)
+    if found is None or int(found.group(3)) != number:
+        raise DataError(f"{label} pull_request url must be the GitHub link of pull request {number}")
+    if f"{found.group(1)}/{found.group(2)}".lower() != str(record["repo"]).lower():
+        raise DataError(f"{label} pull_request is in {found.group(1)}/{found.group(2)}, and the record is about {record['repo']}")
+    checks = []
+    for index, raw in enumerate(require_list(record["ci_checks"], f"{label} ci_checks", maximum=200)):
+        check_label = f"{label} ci_checks[{index}]"
+        check = require_object(raw, check_label)
+        require_exact_fields(check, required=frozenset({"name", "status", "conclusion", "url"}), label=check_label)
+        checks.append({
+            "name": _line(check["name"], f"{check_label} name", 200),
+            "status": require_choice(check["status"], f"{check_label} status", RESULT_STATUSES),
+            "conclusion": _line(check["conclusion"], f"{check_label} conclusion", 40),
+            "url": _optional(check["url"], _link, f"{check_label} url"),
+        })  # fmt: skip
+    return {
+        "pull_request": {
+            "number": number,
+            "url": url,
+            "title": _optional(item["title"], _line, f"{label} pull_request title", 300),
+            "state": require_choice(item["state"], f"{label} pull_request state", PR_STATES),
+            "draft": require_bool(item["draft"], f"{label} pull_request draft"),
+            "head_branch": _optional(item["head_branch"], _branch, f"{label} pull_request head_branch"),
+            "base_branch": _optional(item["base_branch"], _branch, f"{label} pull_request base_branch"),
+        },
+        "ci_checks": checks,
+        "checks_error": _checks_error(record["checks_error"], checks, label),
+    }
+
+
+def _checks_error(value: object, checks: list[dict[str, Any]], label: str) -> str | None:
+    """Why the checks could not be read. With one, no check is listed: unread checks are not known, never "none"."""
+    error = _optional(value, _line, f"{label} checks_error", 300)
+    if error is not None and checks:
+        raise DataError(f"{label} has checks and a checks_error. Checks that could not be read are not listed")
+    return error
+
+
 # Each kind of report, with the fields only it has and the function that checks them.
 _REPORTS: dict[str, tuple[frozenset[str], Callable[[Mapping[str, Any], str], dict[str, Any]]]] = {
     CHECKS: (frozenset({"checks"}), _checks_report),
     ANALYSIS: (frozenset({"status", "reason", "findings"}), _analysis_report),
     ACCEPTANCE: (frozenset({"source", "criteria", "blocked_reason"}), _acceptance_report),
     QA_PACK: (frozenset({"changes", "criteria", "risks", "exploratory_tests", "build", "feature_flags"}), _qa_pack),
+    PULL_REQUEST: (frozenset({"pull_request", "ci_checks", "checks_error"}), _pull_request),
 }
 
 
@@ -541,6 +596,9 @@ def validate_report(data: object) -> dict[str, Any]:
     kind = require_choice(record["report"], f"{label} report", REPORT_KINDS)
     fields, check = _REPORTS[kind]
     label = f"{kind} report"
+    _, version = schema_of(record)
+    if version <= VERSIONS[REPORT] and version != REPORT_VERSION[kind]:
+        raise DataError(f'{label} must have "schema": "{schema_name(REPORT, REPORT_VERSION[kind])}"')
     require_exact_fields(record, required=base | fields, label=label)
     return {
         **_common(record, REPORT, label),

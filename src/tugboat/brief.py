@@ -267,7 +267,9 @@ def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, at: d
     title = f"Tugboat task brief, worked out from the task records on this machine ({moment.day} {_MONTHS[moment.month - 1]} {moment.year}, {moment:%H:%M} UTC)."
     # In the order of what matters: a part that does not fit any more is left out, and the brief says so.
     must = ["\n".join([title, "", *_head(main, now)]), "\n".join(RULES)]
-    wanted = ["\n".join(_results(main.state)), "\n".join(_records(main.state, counts))]
+    from tugboat import pullrequest
+
+    wanted = ["\n".join(_results(main.state)), "\n".join(pullrequest.lines(pullrequest.latest(main.state), now.commit, when=when)), "\n".join(_records(main.state, counts))]
     if others:
         lines = [f"Other tasks in this repo ({len(others)}):"]
         for item in others[:MAX_OTHER_TASKS]:

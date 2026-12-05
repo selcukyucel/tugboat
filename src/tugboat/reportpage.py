@@ -33,6 +33,7 @@ TITLES = {
     records.ANALYSIS: "Code analysis",
     records.ACCEPTANCE: "Acceptance report",
     records.QA_PACK: "QA handoff pack",
+    records.PULL_REQUEST: "Pull request and its checks",
 }
 _CRITERION_WORDS = {records.NOT_MET: "not met", records.NOT_APPLICABLE: "not applicable"}
 
@@ -253,6 +254,17 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
             met = sum(item["status"] == records.MET for item in criteria)
             blocks += [Text(f"{met} of {_count(len(criteria), 'criterion', 'criteria')} met."), _criteria_table(criteria)]
         blocks.append(Text("This report grants no product acceptance. A criterion is met only on the evidence named beside it; a passing build or a clean analysis is no such evidence. Accepting the story is the developer's and QA's call."))
+        return blocks
+    if kind == records.PULL_REQUEST:
+        pr = report["pull_request"]
+        checks = report["ci_checks"]
+        blocks = [Facts((("Pull request", f"#{pr['number']}"), ("Pull request link", Link(pr["url"])), ("State", pr["state"] + (", draft" if pr["draft"] else "")), ("Head commit", report["commit"][:12])))]
+        if report["checks_error"]:
+            blocks.append(Text(f"Result: blocked. The checks could not be read: {report['checks_error']}"))
+        else:
+            blocks.append(Text(f"Result: {records.overall([item['status'] for item in checks])}." if checks else "No checks reported."))
+        if checks:
+            blocks.append(Table(("Check", "Result", "GitHub said"), tuple((item["name"], item["status"], item["conclusion"]) for item in checks)))
         return blocks
     blocks = [Heading(2, "What changed"), Bullets(tuple(report["changes"])), Heading(2, "Acceptance criteria")]
     blocks.append(_criteria_table(report["criteria"]) if report["criteria"] else Text("None named."))

@@ -1315,6 +1315,50 @@ def _qa_pack(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_pr(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    record = actions.add_parser("record", help="link the developer's pull request to the task and record its check results, from JSON", description="Record an app repo pull request that the developer opened, and the results of its checks, as the agent read them through the GitHub connection: JSON with number, url, title, state, merged, draft, head_sha, head_branch, base_branch, and checks (name, and GitHub's status, conclusion, or state, and url). The results are bound to the pull request's head commit. Tugboat opens, changes, and pushes nothing. Run by the skill `tug-pr-status`.")
+    record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
+    record.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--session", metavar="ID", help="given together with --surface")
+    show = actions.add_parser("show", help="show the task's linked pull request and its check results, as last recorded", description="Show the pull request last recorded for the task, and its check results for its head commit. Reads only, and needs no network.")
+    show.add_argument("--key", metavar="KEY")
+
+
+def _pr(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from tugboat import apprepo, brief, checkrun, pullrequest, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+    from tugboat.strict_json import parse_json
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    address = parse_team_repo_address(state["team_repo"])
+    if args.action == "show":
+        found = checkrun.held_task(repo, address, args.key)
+        if found is None:
+            raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
+        shown = pullrequest.lines(pullrequest.latest(found[0]), pullrequest.here(repo), when=brief.when)
+        print("\n".join(shown) if shown else "No pull request is linked to this task yet. The skill `tug-pr-status` links the one the developer opened.")
+        return EXIT_OK
+    if (args.session is None) != (args.surface is None):
+        raise TugError("give --session and --surface together, or neither.")
+    try:
+        text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+        given = parse_json(text)
+    except (OSError, UnicodeDecodeError) as error:
+        raise TugError(f"the pull request could not be read: {error}") from error
+    except DataError as error:
+        raise TugError(f"the pull request was not recorded: {error}") from error
+    print(pullrequest.record(repo, address, given, key=args.key, session=args.session, surface=args.surface))
+    return EXIT_OK
+
+
 def _status(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, brief, teamcopy
     from tugboat.address import parse_team_repo_address
@@ -1365,6 +1409,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
     Command("acceptance", "Take out the story's acceptance criteria and record the acceptance report: `tug acceptance criteria`, `record`", _acceptance, _configure_acceptance),
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
+    Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),

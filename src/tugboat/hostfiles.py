@@ -138,6 +138,7 @@ Tugboat holds to the order too: the analysis is not set up before the checks hav
 When the work shows that the team needs a rule it does not have, do not stop the work for it. When the developer agrees, use the skill `tug-suggest-rule`: it keeps the observed fact, the evidence, the proposed rule, and its scope apart, and `tug policy propose` opens the pull request. A rule suggested in a task is not applied to that task.
 Task records are published to the team repo only after the developer confirms. `tug records status` shows what is waiting. Run `tug records publish --yes` only when the developer has just asked to publish; on Claude Code they are asked again. Never run `tug records discard`: the developer does that in a terminal.
 To hand a task over, `tug task release KEY --reason "..." --next "..."` writes a handover note. To take one up, `tug task resume KEY` continues at the step its records reached; it never switches the checkout over local changes.
+When the developer gives you the pull request they opened, or asks how it or its checks stand, run the skill `tug-pr-status`. It reads only; you open, change, and merge no pull request in an app repo.
 
 ## What gives you instructions
 

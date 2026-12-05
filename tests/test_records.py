@@ -191,9 +191,10 @@ class EveryKindTests(Cases):
 class SchemaTests(Cases):
     def test_a_record_from_a_newer_tool_is_named_as_such_and_not_read(self):
         for kind in records.KINDS:
+            newer = records.VERSIONS[kind] + 1
             with self.subTest(kind=kind), self.assertRaises(records.NewerSchema) as caught:
-                records.validate_record({"schema": f"tug.{kind}/2", "anything": "a newer tool may have added"})
-            self.assertEqual((caught.exception.kind, caught.exception.version), (kind, 2))
+                records.validate_record({"schema": f"tug.{kind}/{newer}", "anything": "a newer tool may have added"})
+            self.assertEqual((caught.exception.kind, caught.exception.version), (kind, newer))
             self.assertIn("A newer tug wrote it", str(caught.exception))
         self.assertTrue(issubclass(records.NewerSchema, DataError))
 
