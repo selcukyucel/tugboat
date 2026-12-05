@@ -389,7 +389,7 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
         now.repo,
         commit=now.commit,
         team_repo_revision=now.team_repo_revision,
-        rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform),
+        rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, shown[0].state.task["key"]),
         same_content=taskstate.same_content_in(repo),
     )
     assert judged is not None  # the same records gave a state a moment ago

@@ -375,6 +375,39 @@ def _decision(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_policy(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    actions.add_parser("status", help="list the rule suggestions the agent drafted, with their four parts", description="List the rule suggestions in `.tugboat/capture/policies/`: the observed fact, the evidence, the proposed rule, and its scope, and the ID each would get.")
+    propose = actions.add_parser("propose", help="open a team repo pull request for one suggestion, after you say yes", description="Turn one suggestion into a rule file with the next free ID of its scope, and open one pull request in the team repo. Only a merged pull request changes a rule. The rule is not applied to the task it was suggested in.")
+    propose.add_argument("name", metavar="NAME", help="the suggestion's name, as `tug policy status` lists it")
+    propose.add_argument("--yes", action="store_true", help="open it without being asked, once the developer said yes")
+
+
+def _policy(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, checkrun, suggestions, teamcopy, teampr
+    from tugboat.address import parse_team_repo_address
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
+    if args.action == "status":
+        print(suggestions.render_status(repo, suggestions.scan(repo)))
+        return EXIT_OK
+    address = parse_team_repo_address(state["team_repo"])
+    if not args.yes:
+        print(f"This opens one pull request in {address.slug} that adds the rule suggested in {args.name}.")
+        if not sys.stdin.isatty():
+            raise TugError("a pull request needs a person to confirm it. Run this in a terminal, or pass --yes once the developer said yes. Nothing was proposed.")
+        if input("Open this pull request? [y/N] ").strip().lower() not in {"y", "yes"}:
+            raise TugError("stopped. Nothing was proposed.")
+    found = checkrun.held_task(repo, address, None)
+    proposal, rule_id = suggestions.propose(repo, address, args.name, found[0].task["key"] if found else None)
+    print(f"Rule {rule_id} is proposed.")
+    print(teampr.render(proposal))
+    return EXIT_OK
+
+
 def _configure_protected(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("paths", nargs="*", metavar="PATH", help="a file or a folder in this app repo. It need not exist yet. With no path, every protected pattern is listed.")
 
@@ -1321,6 +1354,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("notes", "Name the knowledge notes that cover a file or folder in this app repo", _notes, _configure_notes),
     Command("capture", "Keep, accept, drop, and propose the notes an agent drafted: `tug capture status`, `accept`, `drop`, `propose`", _capture, _configure_capture),
     Command("decision", "List and propose the decision records an agent drafted: `tug decision status`, `propose`", _decision, _configure_decision),
+    Command("policy", "List and propose the rule suggestions an agent drafted: `tug policy status`, `propose`", _policy, _configure_policy),
     Command("protected", "Say whether a file or folder in this app repo is a protected path, and why", _protected, _configure_protected),
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),

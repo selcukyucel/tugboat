@@ -13,6 +13,8 @@ of the approved revision and nothing else.
 
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 from typing import NamedTuple
 
@@ -33,6 +35,16 @@ class Rule(NamedTuple):
     status: str  # "example" or "adopted"
     statement: str  # what the rule says, without its reason and its check
     path: str  # the rule's file, relative to the app repo
+    origin: str | None = None  # the task a suggestion of this rule came from: it is not applied to that task
+
+
+ORIGIN = re.compile(r"^## Origin\s*\n+\s*Suggested in the task `([^`\n]{1,200})`", re.M)
+
+
+def origin_of(text: str) -> str | None:
+    """The task a rule was suggested in, from its `## Origin` section. None for a rule with none."""
+    found = ORIGIN.search(text)
+    return found.group(1).strip() if found else None
 
 
 class RuleSet(NamedTuple):
@@ -64,7 +76,7 @@ def _read(file: Path, scope: str) -> Rule:
     if file.name != f"{rule['id']}.md":
         raise DataError(f"must be named {rule['id']}.md, after its id")
     path = f"{COPY}/policies/{scope}/{file.name}"
-    return Rule(rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path)
+    return Rule(rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path, origin_of(rule["text"]))
 
 
 def load(repo: Path, platform: str | None) -> RuleSet:
@@ -113,7 +125,8 @@ def render(rules: RuleSet, revision: str | None) -> str:
     lines.append("")
     if rules.applied:
         for rule in rules.applied:
-            lines.append(f"- `{rule.id}` ({rule.mode}): {rule.title}. {rule.statement} File: `{rule.path}`")
+            suggested = f" Suggested in the task `{rule.origin}`: do not apply it to that task." if rule.origin else ""
+            lines.append(f"- `{rule.id}` ({rule.mode}): {rule.title}. {rule.statement}{suggested} File: `{rule.path}`")
     else:
         lines.append("No rule is adopted for this repo yet, so there is no rule to apply.")
     lines.append("")

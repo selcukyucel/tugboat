@@ -73,7 +73,7 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     commit = git("rev-parse", "HEAD", cwd=repo)
     state = taskstate.compute(
         held.history, held.task, now.repo, commit=commit, team_repo_revision=now.team_repo_revision,
-        rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform), same_content=taskstate.same_content_in(repo),
+        rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, held.task["key"]), same_content=taskstate.same_content_in(repo),
     ) or held  # fmt: skip
     accepted = next((result for result in state.results if result.name == ACCEPTANCE_RESULT and result.kind == records.ACCEPTANCE), None)
     if accepted is None:

@@ -135,12 +135,15 @@ def within_window(stored: Iterable[Stored], now: datetime | None = None) -> tupl
     return kept, expired
 
 
-def rules_changed_in(clone: Path, platform: str | None = None) -> RulesChanged:
+def rules_changed_in(clone: Path, platform: str | None = None, task: str | None = None) -> RulesChanged:
     """A check against one clone of the team repo: did a rule change between two revisions?
 
     With a platform, only the rules an app repo of that platform is judged
     by count: the company's and the platform's own. A changed Android rule
     leaves an iOS analysis as it is. Without one, every rule counts.
+
+    With a task, a rule that was suggested in that task is no change for
+    it: a suggestion cannot change the rules its own task is judged by.
     """
     folders = [f"{RULES_PATH}/{COMPANY_SCOPE}", f"{RULES_PATH}/{platform}"] if platform else [RULES_PATH]
 
@@ -150,11 +153,25 @@ def rules_changed_in(clone: Path, platform: str | None = None) -> RulesChanged:
         try:
             for revision in (old, new):
                 git("cat-file", "-e", f"{revision}^{{commit}}", cwd=clone)
-            return bool(git("diff", "--name-only", old, new, "--", *folders, cwd=clone))
+            paths = [path for path in git("diff", "--name-only", old, new, "--", *folders, cwd=clone).splitlines() if path]
+            if task is None:
+                return bool(paths)
+            return any(not _suggested_in(clone, new, path, task) for path in paths)
         except GitError:
             return None  # one of the revisions is not in this clone
 
     return changed
+
+
+def _suggested_in(clone: Path, revision: str, path: str, task: str) -> bool:
+    """True for a rule file that, at this revision, says it was suggested in this task."""
+    from tugboat import rules
+
+    try:
+        text = git("show", f"{revision}:{path}", cwd=clone)
+    except GitError:
+        return False  # deleted: a change for everyone
+    return rules.origin_of(text) == task
 
 
 def same_content_in(app_repo: Path) -> SameContent:

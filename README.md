@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.50.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.51.0
 tug version
 ```
 
@@ -138,6 +138,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug notes [path...]` | Names the knowledge notes that cover a file or folder in an app repo | Works |
 | `tug capture status`, `accept`, `drop`, `propose` | Keeps the notes an agent drafted, records the developer's decision on each, and proposes the accepted ones in one pull request | Works. Not yet run in an agent session. |
 | `tug decision status`, `propose` | Lists the decision records an agent drafted, and proposes them as a pull request | Works. Not yet run in an agent session. |
+| `tug policy status`, `propose` | Lists the rule suggestions an agent drafted, and proposes one as a team repo pull request after the developer's yes | Works. Run by the skill `tug-suggest-rule`. |
 | `tug protected [path...]` | Says whether a file or folder in an app repo is a protected path, and why | Works |
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
@@ -950,6 +951,20 @@ With signed commits required on `main`, GitHub's "Rebase and merge" no longer wo
 - **It proves the account and the key.** A verified record was signed with a key that the team repo lists for that GitHub account, and that GitHub knows as a signing key of the account.
 - **It does not prove that a person acted.** An agent that runs on the developer's machine can use a key that is unlocked there. Only a key that needs a touch or a fingerprint for each signature proves that the person was present. Such a key has the type `sk-ssh-ed25519@openssh.com` or `sk-ecdsa-sha2-nistp256@openssh.com`, and `tug doctor` says when a machine uses one. A project may require them.
 - **The setting is checked, not enforced, by Tugboat.** GitHub refuses an unsigned push to a branch that requires signed commits. `tug doctor` shows what `tug signing check` last saw, and that can be up to 30 days old.
+
+## Rule suggestions
+
+When the work shows that the team needs a rule it does not have, the agent can suggest one, once the developer agrees, with the built-in skill `tug-suggest-rule`. Only a merged pull request changes a rule.
+
+```sh
+tug policy status                     # the suggestions, with their four parts and the ID each would get
+tug policy propose zero-count --yes   # one team repo pull request, after the developer said yes
+```
+
+- **A suggestion keeps four things apart:** the observed fact (what happened in this task), the evidence (a file and a line, a check, a finding), the proposed rule, and its scope (company, iOS, or Android) with its mode. The agent writes it as a small JSON file into `.tugboat/capture/policies/`. Text that looks like a secret is refused.
+- **`tug policy propose`** writes the rule file with the next free ID of its scope, as `status: adopted`, and opens one pull request whose description has the four parts as sections. Without a terminal it needs `--yes`, which the agent passes only after the developer said yes.
+- **A suggestion cannot change the rules of its own task.** The rule file names the task in an `## Origin` section. Once merged, the rule is no change of the rules for that task's results, which stay current; for every other task it is a change, and their analyses go stale. The instruction file lists the rule with "do not apply it to that task", and the analysis skill tells the reviewer the task.
+- **The origin is in the rule's text, not its header**, so that a team repo whose pull request check runs an older Tugboat still accepts the rule.
 
 ## Proposing a change to the team repo
 
