@@ -140,7 +140,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug decision status`, `propose` | Lists the decision records an agent drafted, and proposes them as a pull request | Works. Not yet run in an agent session. |
 | `tug policy status`, `propose` | Lists the rule suggestions an agent drafted, and proposes one as a team repo pull request after the developer's yes | Works. Run by the skill `tug-suggest-rule`. |
 | `tug protected [path...]` | Says whether a file or folder in an app repo is a protected path, and why | Works |
-| `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. No command makes a task record yet, so it has only shown made-up records. |
+| `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. It reads the records that `tug task start` and the steps after it make. |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
 | `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |
@@ -151,7 +151,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
-| `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. No command makes a task record yet. |
+| `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, or repo | Works. Run by the skill `tug-pick-story`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
@@ -210,7 +210,7 @@ Adopting a rule and making it required are each a pull request in the team repo 
 - a rule file that cannot be read is not applied. The sync report and the instruction file both name it.
 - when two rules conflict, or the work cannot follow a rule, the agent is told to show that to the developer. It does not choose, and it cannot grant an exception.
 
-Today a required rule blocks through the agent's instructions only. The hooks that enforce a block are not built yet.
+A required rule blocks through the agent's instructions only. The check before each action does not read these rule files: it enforces its own fixed list, which is secrets, protected paths, Git on shared branches, and tracker writes (see [The check before each action](#the-check-before-each-action)).
 
 ## AI use policy
 
@@ -251,7 +251,7 @@ An MCP server entry says how the server is recognised on a machine:
 
 The name a developer gives a server in their own settings is not used. Anyone can call any server "github".
 
-The setup check that compares the servers configured on a machine with this list is not built yet. The register and the way a server is matched are ready for it.
+`tug doctor` compares the servers in the settings files of the project's agent tools with this list, and names each one that is not on it. A server that an account, a plugin, or an extension adds is in no settings file, so `tug doctor` does not see it, and says so.
 
 ## Estate map
 
@@ -450,7 +450,7 @@ The instructions the agent follows.
 - A review without that is reported as incomplete, never as clean.
 - Its `rules` list is empty on purpose: it applies every adopted rule of the repo it runs in.
 
-Whether an agent tool enforces the `tools` list is up to that tool. The automatic run of the reviewer after each change is not built yet. Today a developer or the main agent calls it.
+Whether an agent tool enforces the `tools` list is up to that tool. The reviewer runs after `tug checks run` has finished: the instruction file tells the agent to run the skill `tug-analyse-code` without waiting to be asked, and that skill hands the change to the reviewer in a context of its own. A developer or the main agent can also call it at any time.
 
 ## Protected paths
 
@@ -610,7 +610,7 @@ The other two optional CI checks, the guardrail pack and dependency verification
 
 ## Task records
 
-The shared task history will be a set of small JSON files, one per record, written once and never edited. This version defines and checks their formats, and has the store they are written to. No command makes a record yet, and nothing publishes one: that comes with the next tasks.
+The shared task history will be a set of small JSON files, one per record, written once and never edited. This version defines and checks their formats, and has the store they are written to. `tug task start` and the steps after it write records on the machine, and `tug records publish` publishes them.
 
 | Record | Schema | Holds |
 |---|---|---|
@@ -659,7 +659,7 @@ Records live in the team repo, on one branch named `records`, and nowhere else. 
 
 ### How the state of a task is worked out
 
-No file holds the state of a task. It is computed, each time it is needed, from the records of the story for one app repo. This version has the computation. The brief that shows it comes with a later task.
+No file holds the state of a task. It is computed, each time it is needed, from the records of the story for one app repo. This version has the computation. `tug status` shows it as the task brief, and the brief is also shown at the start of a session.
 
 - **A record older than six months is left out on every read**, by its own time and not by when it was committed. Six months are counted on the calendar. Nothing in a state, a result, or a history comes from such a record.
 - **The newest checkpoint is the base.** The step, the pending choice, and the story come from it, and events after it are applied on top.
@@ -686,7 +686,7 @@ Why not a small database: it would need a conversion before each check and befor
 
 ### The checks before a record is published
 
-Publishing puts a record in the team repo, where every teammate and every teammate's agent reads it. So each unpublished record is checked first. This version has the checks. The command that publishes comes with a later task.
+Publishing puts a record in the team repo, where every teammate and every teammate's agent reads it. So each unpublished record is checked first. `tug records publish` runs these checks, and publishes only the records that pass.
 
 - **A record that fails a check is held back.** It stays on the machine, and the reason is given. The other records are not held up by it.
 - **The schema.** The file must read as a record of a kind this version knows, with every field valid, at the path its own content gives.
@@ -713,7 +713,7 @@ A report can be written as Markdown, for a comment on the story, or as one HTML 
 - **A page for a stale report says so first**, with the reason.
 - **Passed, failed, blocked, and untested stay distinct.**
 
-A bare web address in a story's text still becomes a link where the reader's tool makes one, such as GitHub. It was in the tracker already. How GitHub and Jira show an escaped page is not yet tried: that comes with the task that posts a comment.
+A bare web address in a story's text still becomes a link where the reader's tool makes one, such as GitHub. It was in the tracker already. How GitHub and Jira show an escaped page is not yet tried. The skill `tug-qa-pack` posts the pack's Markdown page as a comment through `tug-post-comment`, so that is where it will first be seen.
 
 ### Picking a story
 
@@ -898,7 +898,7 @@ Reading 10,000 records takes about 0.7 seconds on a developer Mac. That is every
 
 ## Signed commits and verified identity
 
-A task record must prove which GitHub account wrote it. Tugboat makes no key and stores no private key. It uses Git's own commit signing, with an SSH key the developer already has. This version has the setup and its checks. Signing the records themselves comes with the task that publishes them.
+A task record must prove which GitHub account wrote it. Tugboat makes no key and stores no private key. It uses Git's own commit signing, with an SSH key the developer already has. This version has the setup and its checks, and `tug records publish` signs each commit of records with this key.
 
 Three things must be in place. `tug doctor` reports on each.
 
@@ -1131,7 +1131,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the four skills that ship with Tugboat: `tug-criteria-source`, `tug-capture-notes`, `tug-decision-record`, `tug-setup-check` |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-capture-notes`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 
