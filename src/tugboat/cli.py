@@ -519,7 +519,7 @@ def _profile(args: argparse.Namespace) -> int:
             print(f"The change waits for its merge: {profile.where(pending)}")
         return EXIT_OK
     if profile.below_minimum(working.approved):
-        raise TugError(f"this project needs tug {working.approved['minimum_tool_version']} or newer, and this is {installed_version()}. Update `tug` first. Nothing was saved.")
+        raise TugError(f"this project needs tug {profile.minimum(working.approved)} or newer, and this is {installed_version()}. Update `tug` first. Nothing was saved.")
 
     print(f"Acceptance criteria will be read from {words}.")
     print(f"The profile changes only through a pull request in the team repo {address.slug}.")
@@ -1011,7 +1011,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--worktree", metavar="FOLDER", help="make a new worktree in this folder, on the new branch of --branch, and set Tugboat up in it")
     start.add_argument("--from", dest="base", metavar="REF", help="what the new branch starts from. The default branch as last fetched, when not given.")
     start.add_argument("--login", metavar="ACCOUNT", help="the GitHub account that starts it, when this machine has no signing key the team repo lists")
-    start.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
+    start.add_argument("--surface", choices=sorted(formats.TUGBOAT_SURFACES), help="the agent tool that runs it, given together with --session")
     start.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
     release = actions.add_parser("release", help="release your claim on a task with a handover note", description="Write a handover note that releases your claim on the task: why, and what whoever takes it up should do next. Says what of your work another machine cannot get from GitHub yet.")
     release.add_argument("key", metavar="KEY")
@@ -1024,7 +1024,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     where.add_argument("--worktree", metavar="FOLDER", help="check the task's branch out in a new worktree beside this one, and set Tugboat up in it")
     for sub in (release, resume):
         sub.add_argument("--login", metavar="ACCOUNT", help="your GitHub account, when this machine has no signing key the team repo lists")
-        sub.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
+        sub.add_argument("--surface", choices=sorted(formats.TUGBOAT_SURFACES), help="the agent tool that runs it, given together with --session")
         sub.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
 
 

@@ -19,6 +19,11 @@ rises only when an older tool could misread the record. A tool that meets a
 number higher than it knows raises NewerSchema, so that the caller can skip
 the record and say so. It never guesses.
 
+The records of team repo contract version 2 (tug.claim/2, tug.task-event/2,
+tug.report/3, tug.session-summary/2, tug.handover/2) name the tool that wrote
+them, and may hold the platform `general`, the surface `codex`, and the
+tracker `none`. A version 1 record holds none of these.
+
 What a record cannot hold: the raw chat of a session, and source code beyond
 file paths. No field exists for either, and text that reads like a chat
 transcript is refused. The check for secrets is a separate step before a
@@ -54,7 +59,9 @@ from tugboat.version import parse_version
 CLAIM, EVENT, REPORT, SUMMARY, HANDOVER = "claim", "task-event", "report", "session-summary", "handover"
 KINDS = (CLAIM, EVENT, REPORT, SUMMARY, HANDOVER)
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 1), REPORT: 2}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
+# The first schema number of each kind that belongs to team repo contract version 2.
+CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
 # so that an older tool skips it as "written by a newer tug" instead of calling it broken.
 WRITTEN: dict[str, int] = dict.fromkeys(KINDS, 1)
@@ -90,6 +97,7 @@ _LINK = re.compile(r"^https://[^\s/@]+(?:/[^\s]*)?$")
 
 # The fields every record has, whatever its kind.
 _COMMON = frozenset({"schema", "id", "at", "tool_version", "task", "repo", "platform", "author", "machine"})
+_COMMON_2 = _COMMON | {"tool"}
 # Where the work stood, and which session wrote the record.
 _POSITION = frozenset({"branch", "commit"})
 _SESSION = frozenset({"session", "surface"})
@@ -178,15 +186,38 @@ def _lines(value: object, label: str, *, maximum: int, length: int, minimum: int
     return [_line(item, f"{label}[{index}]", length) for index, item in enumerate(require_list(value, label, maximum=maximum, minimum=minimum))]
 
 
-def _task(value: object, label: str) -> dict[str, Any]:
-    """The story a record belongs to. Both trackers give the same shape."""
+def _contract(record: Mapping[str, Any]) -> int:
+    """The team repo contract version a record belongs to, from its schema."""
+    kind, version = schema_of(record)
+    if version > VERSIONS[kind]:
+        raise NewerSchema(kind, version)
+    return 2 if version >= CONTRACT_2[kind] else 1
+
+
+def common_fields(record: Mapping[str, Any]) -> frozenset[str]:
+    """The fields every record of this record's contract version has."""
+    return _COMMON_2 if _contract(record) >= 2 else _COMMON
+
+
+def _task(value: object, label: str, contract: int = 1) -> dict[str, Any]:
+    """The story a record belongs to. Every tracker gives the same shape.
+
+    With the tracker `none` (contract version 2), the work has no story. The
+    key is the app repo and an ID that the writing tool minted when the work
+    started: `owner/name/20261115T101530Z-3f9a1c2b7d4e`.
+    """
     task = require_object(value, label)
     require_exact_fields(task, required=frozenset({"tracker", "key"}), label=label)
-    tracker = require_choice(task["tracker"], f"{label} tracker", formats.TRACKERS)
+    tracker = require_choice(task["tracker"], f"{label} tracker", formats.TRACKERS if contract >= 2 else formats.TRACKERS_V1)
     key = _line(task["key"], f"{label} key", 200)
     if tracker == "jira":
         if not _JIRA_KEY.fullmatch(key):
             raise DataError(f"{label} key must be a Jira issue key such as SHOP-123")
+    elif tracker == "none":
+        repo, separator, minted = key.rpartition("/")
+        if not separator or not _ID.fullmatch(minted):
+            raise DataError(f"{label} key must be a repo and a minted ID, such as acme/shop-api/20261115T101530Z-3f9a1c2b7d4e")
+        validate_repo_ref(repo, f"{label} key")
     else:
         repo, separator, number = key.partition("#")
         if not separator or not _ISSUE_NUMBER.fullmatch(number):
@@ -208,18 +239,26 @@ def _common(record: Mapping[str, Any], kind: str, label: str) -> dict[str, Any]:
         raise DataError(f'{label} must have "schema": "{schema_name(kind)}" (found {record["schema"]!r})')
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
+    contract = _contract(record)
     author = _login(record["author"], f"{label} author")
-    return {
+    checked = {
         "schema": schema_name(kind, version),
         "id": _record_id(record["id"], f"{label} id"),
         "at": canonical_timestamp(record["at"], f"{label} at"),
-        "tool_version": str(parse_version(record["tool_version"], f"{label} tool_version")),
-        "task": _task(record["task"], f"{label} task"),
-        "repo": validate_repo_ref(record["repo"], f"{label} repo"),
-        "platform": require_choice(record["platform"], f"{label} platform", formats.PLATFORMS),
-        "author": author,
-        "machine": _line(record["machine"], f"{label} machine", 100),
     }
+    if contract >= 2:
+        checked["tool"] = require_choice(record["tool"], f"{label} tool", formats.TOOLS)
+    checked.update(
+        {
+            "tool_version": str(parse_version(record["tool_version"], f"{label} tool_version")),
+            "task": _task(record["task"], f"{label} task", contract),
+            "repo": validate_repo_ref(record["repo"], f"{label} repo"),
+            "platform": require_choice(record["platform"], f"{label} platform", formats.contract_platforms(contract)),
+            "author": author,
+            "machine": _line(record["machine"], f"{label} machine", 100),
+        }
+    )
+    return checked
 
 
 def _position(record: Mapping[str, Any], label: str) -> dict[str, Any]:
@@ -230,7 +269,8 @@ def _position(record: Mapping[str, Any], label: str) -> dict[str, Any]:
 def _session(record: Mapping[str, Any], label: str, *, required: bool = False) -> dict[str, Any]:
     """The agent session that wrote the record. Both are empty for a record a person made in a terminal."""
     session = _optional(record["session"], _line, f"{label} session", 200)
-    surface = _optional(record["surface"], require_choice, f"{label} surface", formats.SURFACES)
+    surfaces = formats.SURFACES if _contract(record) >= 2 else formats.TUGBOAT_SURFACES
+    surface = _optional(record["surface"], require_choice, f"{label} surface", surfaces)
     if required and (session is None or surface is None):
         raise DataError(f"{label} must name its session and its surface")
     if (session is None) != (surface is None):
@@ -280,7 +320,7 @@ def validate_claim(data: object) -> dict[str, Any]:
     """A claim: this developer, on this machine, took this story at this time. It is advisory and locks nothing."""
     label = "claim"
     record = require_object(data, label)
-    require_exact_fields(record, required=_COMMON, label=label)
+    require_exact_fields(record, required=common_fields(record), label=label)
     return _common(record, CLAIM, label)
 
 
@@ -401,7 +441,7 @@ def validate_event(data: object) -> dict[str, Any]:
     record = require_object(data, label)
     require_exact_fields(
         record,
-        required=_COMMON | _POSITION | _SESSION | frozenset({"team_repo_revision", "step", "results", "next_action", "agent"}),
+        required=common_fields(record) | _POSITION | _SESSION | frozenset({"team_repo_revision", "step", "results", "next_action", "agent"}),
         optional=frozenset(_STEP_FIELDS.values()),
         label=label,
     )
@@ -590,14 +630,15 @@ def validate_report(data: object) -> dict[str, Any]:
     """A report, bound to the commit it was made for: check results, analysis findings, the acceptance report, or the QA pack."""
     label = "report"
     record = require_object(data, label)
-    base = _COMMON | _POSITION | _SESSION | frozenset({"team_repo_revision", "report"})
+    base = common_fields(record) | _POSITION | _SESSION | frozenset({"team_repo_revision", "report"})
     if "report" not in record:
         raise DataError(f"{label} is missing fields: report")
     kind = require_choice(record["report"], f"{label} report", REPORT_KINDS)
     fields, check = _REPORTS[kind]
     label = f"{kind} report"
     _, version = schema_of(record)
-    if version <= VERSIONS[REPORT] and version != REPORT_VERSION[kind]:
+    # Before contract version 2, each kind of report has its own number. From tug.report/3 on, every kind has the same.
+    if version < CONTRACT_2[REPORT] and version != REPORT_VERSION[kind]:
         raise DataError(f'{label} must have "schema": "{schema_name(REPORT, REPORT_VERSION[kind])}"')
     require_exact_fields(record, required=base | fields, label=label)
     return {
@@ -614,7 +655,7 @@ def validate_summary(data: object) -> dict[str, Any]:
     """A session summary: what one agent session did. A few paragraphs, never the chat itself."""
     label = "session summary"
     record = require_object(data, label)
-    require_exact_fields(record, required=_COMMON | _POSITION | _SESSION | frozenset({"summary", "files_touched", "decisions", "open_questions"}), label=label)
+    require_exact_fields(record, required=common_fields(record) | _POSITION | _SESSION | frozenset({"summary", "files_touched", "decisions", "open_questions"}), label=label)
     files = [validate_relative_path(item, f"{label} files_touched[{index}]") for index, item in enumerate(require_list(record["files_touched"], f"{label} files_touched", maximum=300))]
     return {
         **_common(record, SUMMARY, label),
@@ -631,7 +672,7 @@ def validate_handover(data: object) -> dict[str, Any]:
     """A handover note: why the task was released, and what whoever resumes it should do next."""
     label = "handover note"
     record = require_object(data, label)
-    require_exact_fields(record, required=_COMMON | _POSITION | _SESSION | frozenset({"reason", "next_steps"}), label=label)
+    require_exact_fields(record, required=common_fields(record) | _POSITION | _SESSION | frozenset({"reason", "next_steps"}), label=label)
     return {
         **_common(record, HANDOVER, label),
         **_position(record, label),

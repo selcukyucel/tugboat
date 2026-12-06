@@ -410,6 +410,66 @@ class SummaryAndHandoverTests(Cases):
         )
 
 
+def contract_2(record, tool="tugboat"):
+    """The same record as team repo contract version 2 writes it."""
+    kind = records.schema_of(record)[0]
+    return {**changed(record, schema=f"tug.{kind}/{records.CONTRACT_2[kind]}"), "tool": tool}
+
+
+NO_STORY = {"tracker": "none", "key": "acme/shop-api/20261201T090000Z-0a1b2c3d4e5f"}
+
+
+class ContractTwoTests(Cases):
+    def test_every_kind_of_contract_2_validates_and_comes_back_unchanged(self):
+        for name, record in EVERY.items():
+            with self.subTest(name=name):
+                record = contract_2(record)
+                self.assertEqual(records.validate_record(copy.deepcopy(record)), record)
+
+    def test_contract_1_records_are_still_read(self):
+        for name, record in EVERY.items():
+            with self.subTest(name=name):
+                self.assertNotIn("tool", records.validate_record(record))
+
+    def test_a_contract_2_record_names_the_tool_that_wrote_it(self):
+        self.assertEqual(records.validate_record(contract_2(CLAIM, "piper"))["tool"], "piper")
+        self.refuse(
+            records.validate_record,
+            {
+                "no tool": (changed(contract_2(CLAIM), tool=...), "missing fields: tool"),
+                "an unknown tool": (contract_2(CLAIM, "cursor"), "tool must be one of"),
+                "a tool in a contract 1 record": ({**CLAIM, "tool": "tugboat"}, "unknown fields: tool"),
+            },
+        )
+
+    def test_a_general_repo_codex_and_work_with_no_story_need_contract_2(self):
+        general = {"repo": "acme/shop-api", "platform": "general"}
+        accepted = records.validate_record(contract_2(changed(EVENT, task=NO_STORY, surface="codex", **general), "piper"))
+        self.assertEqual((accepted["platform"], accepted["surface"], accepted["task"]), ("general", "codex", NO_STORY))
+        self.refuse(
+            records.validate_record,
+            {
+                "general in contract 1": (changed(CLAIM, **general), "platform must be one of"),
+                "codex in contract 1": (changed(EVENT, surface="codex"), "surface must be one of"),
+                "no story in contract 1": (changed(CLAIM, task=NO_STORY), "tracker must be one of"),
+            },
+        )
+
+    def test_work_with_no_story_is_keyed_by_its_repo_and_a_minted_id(self):
+        self.refuse(
+            records.validate_record,
+            {
+                "no minted ID": (contract_2(changed(CLAIM, task={"tracker": "none", "key": "acme/shop-api"})), "a repo and a minted ID"),
+                "a local work ID": (contract_2(changed(CLAIM, task={"tracker": "none", "key": "acme/shop-api/WORK-001"})), "a repo and a minted ID"),
+                "no repo": (contract_2(changed(CLAIM, task={"tracker": "none", "key": "20261201T090000Z-0a1b2c3d4e5f"})), "a repo and a minted ID"),
+            },
+        )
+
+    def test_every_kind_of_report_shares_one_number_from_contract_2(self):
+        self.assertEqual(records.validate_record(contract_2(ANALYSIS_REPORT))["schema"], "tug.report/3")
+        self.refuse(records.validate_record, {"a checks report as tug.report/2": (changed(CHECKS_REPORT, schema="tug.report/2"), 'must have "schema": "tug.report/1"')})
+
+
 class TextTests(unittest.TestCase):
     def test_every_piece_of_text_in_a_record_can_be_scanned(self):
         texts = list(records.text_values(ANALYSIS_REPORT))

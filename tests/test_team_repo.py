@@ -148,6 +148,36 @@ class CheckTests(TeamRepoCase):
         (self.repo / "policies/backend/BE-001.md").write_text("a backend rule\n", encoding="utf-8")
         self.assert_one_error("policies/backend: is not a rule scope. Rules are kept for company, ios, android only.")
 
+    def test_general_rules_need_contract_version_2(self):
+        general = {"id": "GEN-001", "title": "Log no request bodies", "scope": "general", "mode": "advisory", "status": "adopted"}
+        self.write_md("policies/general/GEN-001.md", general)
+        self.assert_one_error("policies/general: is not a rule scope. Rules are kept for company, ios, android only. The scope general needs contract version 2.")
+        self.write("tugboat.json", '{"schema": "tug.team-repo/2"}\n')
+        for name, kind in (("permissions/protected-paths.json", "protected-paths"), ("estate/estate.json", "estate")):
+            path = self.repo / name
+            path.write_text(path.read_text(encoding="utf-8").replace(f"tug.{kind}/1", f"tug.{kind}/2"), encoding="utf-8")
+        self.assertEqual(self.problems(), [])
+
+    def test_every_json_file_has_the_version_of_its_contract(self):
+        self.write("tugboat.json", '{"schema": "tug.team-repo/2"}\n')
+        self.assertEqual(
+            self.problems(),
+            [
+                'estate/estate.json: has "schema": "tug.estate/1", and tugboat.json says contract version 2, which needs "tug.estate/2"',
+                'permissions/protected-paths.json: has "schema": "tug.protected-paths/1", and tugboat.json says contract version 2, which needs "tug.protected-paths/2"',
+            ],
+        )
+
+    def test_a_link_in_a_builder_bundle_is_refused_and_its_files_are_not_read(self):
+        self.write("tugboat.json", '{"schema": "tug.team-repo/2"}\n')
+        for name, kind in (("permissions/protected-paths.json", "protected-paths"), ("estate/estate.json", "estate")):
+            path = self.repo / name
+            path.write_text(path.read_text(encoding="utf-8").replace(f"tug.{kind}/1", f"tug.{kind}/2"), encoding="utf-8")
+        self.write("builder/support-desk/manifest.json", "not checked by Tugboat")
+        self.assertEqual(self.problems(), [])
+        os.symlink("/etc/hosts", self.repo / "builder/support-desk/AGENT.md")
+        self.assert_one_error("builder/support-desk/AGENT.md: is a symbolic link")
+
     def test_two_rules_with_one_id(self):
         self.write_md("policies/ios/copy.md", dict(RULE))
         errors = self.problems()

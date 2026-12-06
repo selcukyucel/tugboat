@@ -100,7 +100,7 @@ class CheckTests(StoreCase):
         self.assertFalse(any(held.newer for held in checked.held))
 
     def test_a_record_from_a_newer_tool_is_held_and_said_to_be_newer(self):
-        newer = self.write_raw({**at(EVENT, "2026-11-15T10:15:31Z", "b"), "schema": "tug.task-event/2", "shape": "unknown to this tool"})
+        newer = self.write_raw({**at(EVENT, "2026-11-15T10:15:31Z", "b"), "schema": "tug.task-event/9", "shape": "unknown to this tool"})
         (held,) = recordcheck.check(self.repo).held
         self.assertEqual((held.path, held.newer), (newer, True))
         self.assertIn("A newer tug wrote it", held.reasons[0])
@@ -197,7 +197,7 @@ class DiscardTests(StoreCase):
         self.git(self.store, "update-ref", "refs/remotes/origin/records", "HEAD")
         (self.store / "notes.txt").write_text("my notes", encoding="utf-8")
         newer = self.store / recordstore.record_path(at(EVENT, "2026-11-15T10:15:32Z", "c"))
-        newer.write_text(json.dumps({**at(EVENT, "2026-11-15T10:15:32Z", "c"), "schema": "tug.task-event/2"}), encoding="utf-8")
+        newer.write_text(json.dumps({**at(EVENT, "2026-11-15T10:15:32Z", "c"), "schema": "tug.task-event/9"}), encoding="utf-8")
         for path, message in (
             (published.path, "is not an unpublished record"),
             ("notes.txt", "is not an unpublished record"),

@@ -462,7 +462,7 @@ def _offer_profile_pr(found: Plan, options: Options) -> None:
         print(f"The newest profile no longer lists {github}, so there is nothing to propose.")
         return
     if profile.below_minimum(working.approved):
-        print(f"This project needs tug {working.approved['minimum_tool_version']} or newer, so this machine opens no pull request. {by_hand}")
+        print(f"This project needs tug {profile.minimum(working.approved)} or newer, so this machine opens no pull request. {by_hand}")
         return
     proposed = profile.without_repo(working.profile, github)
     needs_proposal, pending, note = profile.plan(address, working, proposed)

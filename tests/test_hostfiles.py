@@ -254,6 +254,24 @@ class AppSyncTests(HostCase):
         self.assertIn("were not all brought up to date", appsync.render(result))
 
 
+class ContractVersionTests(HostCase):
+    def test_a_contract_version_2_team_repo_is_applied(self):
+        self.push("tugboat.json", '{"schema": "tug.team-repo/2"}\n')
+        result = appsync.run(self.app, self.address)
+        self.assertIsNone(result.problem)
+        self.assertTrue(result.copy.refreshed)
+
+    def test_a_team_repo_on_a_contract_this_tool_does_not_read_is_not_applied_at_all(self):
+        self.push("tugboat.json", '{"schema": "tug.team-repo/3"}\n')
+        result = appsync.run(self.app, self.address)
+        self.assertEqual((result.copy, result.host), (None, None))
+        self.assertIn("tugboat.json cannot be used", result.problem)
+        self.assertIn("A newer tug wrote it", result.problem)
+        self.assertIn("Nothing from the team repo was applied", appsync.render(result))
+        self.assertFalse((self.app / ".tugboat" / "team").exists())
+        self.assertFalse((self.app / ".claude").exists())
+
+
 class SessionStartHookTests(HostCase):
     def payload(self, **fields):
         return json.dumps({"hook_event_name": "SessionStart", "cwd": os.fspath(self.app), **fields})

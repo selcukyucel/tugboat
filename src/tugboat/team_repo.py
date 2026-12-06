@@ -18,6 +18,8 @@ MAX_MARKDOWN_BYTES = 512 * 1024
 MARKER = "tugboat.json"
 SECRET_SCAN_WORKFLOW = ".github/workflows/secret-scan.yml"
 PROFILE = "profile.json"
+# Builder bundles, from contract version 2. Piper owns the files inside.
+BUILDER = "builder"
 # Folder READMEs explain a format. They are never read as a rule or a note.
 SKIPPED_NAMES = frozenset({"README.md"})
 
@@ -120,21 +122,31 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
     check = _Checker(base.resolve())
     root_path = check.root
 
-    if check.json_file(MARKER, formats.validate_marker) is None:
+    marker = check.json_file(MARKER, formats.validate_marker)
+    if marker is None:
         if not check.problems or check.problems[-1].message == "is missing":
             check.problems[-1:] = [Problem(MARKER, "is missing. This folder is not a Tugboat team repo.", "error")]
         return Report(check.files_checked, check.problems)
+    contract = formats.contract_of(marker)
+
+    def matches(name: str, document: dict[str, Any] | None, kind: str) -> dict[str, Any] | None:
+        """A JSON file must have the version that the contract version gives it."""
+        expected = f"tug.{kind}/{contract}"
+        if document is not None and document["schema"] != expected:
+            check.error(name, f'has "schema": "{document["schema"]}", and {MARKER} says contract version {contract}, which needs "{expected}"')
+            return None
+        return document
 
     profile = None
     if not (root_path / PROFILE).exists():
         check.warning(PROFILE, "is not there yet. `tug init` creates it.")
     else:
-        profile = check.json_file(PROFILE, formats.validate_profile)
+        profile = matches(PROFILE, check.json_file(PROFILE, formats.validate_profile), "profile")
     if profile and "secret-scan" in profile["ci_features"] and not (root_path / SECRET_SCAN_WORKFLOW).is_file():
         check.warning(SECRET_SCAN_WORKFLOW, "is not there, and the project profile selects the CI secret scan. The check in each app repo would fail.")
-    check.json_file("permissions/protected-paths.json", formats.validate_protected_paths)
+    matches("permissions/protected-paths.json", check.json_file("permissions/protected-paths.json", formats.validate_protected_paths), "protected-paths")
     check.json_file("permissions/ai-tools.json", formats.validate_ai_tools)
-    estate = check.json_file("estate/estate.json", formats.validate_estate)
+    estate = matches("estate/estate.json", check.json_file("estate/estate.json", formats.validate_estate), "estate")
     if estate and profile:
         # A repo name that is typed wrong here makes every owner lookup in that repo come back empty.
         registered = {repo["github"].lower(): repo["platform"] for repo in profile["app_repos"]}
@@ -151,14 +163,16 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
         check.markdown(ai_use, formats.validate_ai_use)
     else:
         check.warning("policies/ai-use.md", "is not there. The team has no AI use policy.")
+    scopes = formats.contract_scopes(contract)
     for folder in sorted(item for item in policies.iterdir() if item.is_dir()) if policies.is_dir() else ():
-        if folder.name not in formats.RULE_SCOPES:
-            check.error(folder, f"is not a rule scope. Rules are kept for {', '.join(formats.RULE_SCOPES)} only. Other code, such as a backend, keeps its own rules elsewhere.")
+        if folder.name not in scopes:
+            later = " The scope general needs contract version 2." if folder.name in formats.RULE_SCOPES else ""
+            check.error(folder, f"is not a rule scope. Rules are kept for {', '.join(scopes)} only.{later}")
     rule_ids: dict[str, str] = {}
     rule_statuses: dict[str, str] = {}
-    for scope in formats.RULE_SCOPES:
+    for scope in scopes:
         for path in _markdown_files(root_path / "policies" / scope):
-            rule = check.markdown(path, formats.validate_rule)
+            rule = check.markdown(path, lambda fields, body: formats.validate_rule(fields, body, contract=contract))
             if rule is None:
                 continue
             if rule["scope"] != scope:
@@ -229,6 +243,14 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
             for platform in formats.platforms_of_rules(named):
                 if profile and not any(repo["platform"] == platform for repo in profile["app_repos"]):
                     check.warning(path, f"names only {platform} rules, and the project profile has no {platform} repo. No agent will get the skill.")
+
+    builder = root_path / BUILDER
+    if contract >= 2 and builder.is_dir():
+        # Piper defines the files of a Builder bundle and checks them. Tugboat only refuses a link, as everywhere.
+        for current, folders, files in os.walk(builder, followlinks=False):
+            for name in sorted([*folders, *files]):
+                if (Path(current) / name).is_symlink():
+                    check.error(Path(current) / name, "is a symbolic link. Links are not allowed in a team repo.")
 
     signers = root_path / signing.SIGNERS_FILE
     if signers.exists() or signers.is_symlink():

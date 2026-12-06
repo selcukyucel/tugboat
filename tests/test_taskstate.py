@@ -416,7 +416,7 @@ class LoadTests(InitCase):
 
     def test_a_record_from_a_newer_tool_is_skipped_and_named(self):
         recordstore.write(self.address, event(10, results=[result("build")]).record)
-        newer = changed(event(20, results=[result("build", "failed")]).record, schema="tug.task-event/2", shape="unknown to this tool")
+        newer = changed(event(20, results=[result("build", "failed")]).record, schema="tug.task-event/9", shape="unknown to this tool")
         folder = recordstore.folder(self.address) / recordstore.task_path(TASK)
         (folder / f"{newer['id']}.json").write_text(json.dumps(newer), encoding="utf-8")
         (folder / "broken.json").write_text("{", encoding="utf-8")

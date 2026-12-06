@@ -10,7 +10,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 ## 1. Versions
 
 - **The contract version is the marker.** `tugboat.json` holds `"schema": "tug.team-repo/N"`. A reader states which contract versions it reads.
-- **Tugboat 0.52.0 checks the marker's version only in `tug team check`.** Sync checks only that `tugboat.json` exists. What stops an older Tugboat at sync is a `profile.json` it cannot validate: sync then fails, and says to update `tug`.
+- **Tugboat 0.52.0 and older check the marker's version only in `tug team check`.** Their sync checks only that `tugboat.json` exists. What stops them at sync is a `profile.json` they cannot validate: sync then fails, and says to update `tug`. From 0.53.0, sync reads the marker first and applies nothing from a version it does not read.
 - **Each JSON file and each kind of record has its own schema**, such as `tug.profile/1` or `tug.task-event/1`.
 - **A number rises only when an older reader could misread the data.** Every reader refuses a field it does not know (section 3), so adding a field is such a change, and raises the number.
 - **The contract version rises** when a folder or file is added, removed, or changes meaning, or when the schema number of any team file rises. This rule is set by this contract. No version 2 exists yet, so no tool applies it.

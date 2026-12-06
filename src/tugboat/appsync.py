@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import aiuse, ciworkflows, hostfiles, profile, releases, repolist, sync, teamcopy
+from tugboat import aiuse, ciworkflows, hostfiles, paths, profile, releases, repolist, sync, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.version import Version, installed_version, parse_version
@@ -40,7 +40,8 @@ def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tupl
         working = profile.load(address)
     except TugError as error:
         return (str(error),), None, None
-    minimum = parse_version(working.approved["minimum_tool_version"]) if profile.below_minimum(working.approved) else None
+    lowest = profile.minimum(working.approved)
+    minimum = parse_version(lowest) if lowest is not None and profile.below_minimum(working.approved) else None
     if working.profile is None:
         return ("this project has no profile yet. `tug init`, run in this repo in a terminal, creates it",), working.note, minimum
     steps: list[str] = []
@@ -65,6 +66,11 @@ def run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: boo
         report = sync.sync_team_repo(address)
     if not report.usable:
         return AppSync(repo, report, None, None, None)
+    try:
+        # The contract version is read before anything from the team repo is applied.
+        profile.contract(paths.team_repo_clone(address))
+    except TugError as error:
+        return AppSync(repo, report, None, None, str(error))
     unfinished, profile_note, minimum = unfinished_setup(address, repo)
     # The tool's repo is asked at most once a day, and only when the network just worked.
     newer = releases.newer_release(ask=report.ok)

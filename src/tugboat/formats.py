@@ -5,6 +5,13 @@ form, and raises DataError with a message that names the field.
 
 JSON files carry a "schema" field such as "tug.profile/1". The number rises
 only when an older tool could misread the file.
+
+The team repo contract has two versions, named by `tugboat.json`. This tool
+reads both. Version 2 lets another tool, Piper, share the team repo: it adds
+the platform `general` and its rules, the surface `codex`, and the tracker
+`none`, and gives the profile a minimum version for each tool. Each JSON file
+says its own version, and a version 1 file never holds a value that only
+version 2 has. See docs/team-repo-contract.md and its version 2 design.
 """
 
 from __future__ import annotations
@@ -29,22 +36,33 @@ from tugboat.validate import (
 )
 from tugboat.version import parse_version
 
-MARKER_SCHEMA = "tug.team-repo/1"
+# The team repo contract versions this tool reads.
+CONTRACTS = (1, 2)
+MARKER_SCHEMA = "tug.team-repo/1"  # what a new team repo starts with
 PROFILE_SCHEMA = "tug.profile/1"
 PROTECTED_PATHS_SCHEMA = "tug.protected-paths/1"
 AI_TOOLS_SCHEMA = "tug.ai-tools/1"
 ESTATE_SCHEMA = "tug.estate/1"
 
-PLATFORMS = frozenset({"ios", "android"})
-TRACKERS = frozenset({"jira", "github-projects"})
+# Platforms of the app repos that Tugboat serves. Version 1 knows only these.
+APP_PLATFORMS = frozenset({"ios", "android"})
+# Every platform a version 2 file may name. `general` is a repo that is not a mobile app.
+PLATFORMS = APP_PLATFORMS | {"general"}
+TRACKERS_V1 = frozenset({"jira", "github-projects"})
+TRACKERS = TRACKERS_V1 | {"none"}
 CRITERIA_KINDS = frozenset({"field", "section", "task-list"})
 CI_FEATURES = frozenset({"secret-scan", "guardrail-pack", "dependency-verification"})
-SURFACES = frozenset({"claude-code", "copilot-cli", "copilot-vscode"})
+# The agent tools Tugboat supports. Version 1 knows only these.
+TUGBOAT_SURFACES = frozenset({"claude-code", "copilot-cli", "copilot-vscode"})
+SURFACES = TUGBOAT_SURFACES | {"codex"}
 APPROVAL_MODES = frozenset({"teammate", "owner"})
 FRAMEWORKS = frozenset({"nist-ai-rmf"})
+# The tools that may share a team repo from version 2 on.
+TOOLS = frozenset({"tugboat", "piper"})
 
 # Rule scope -> the prefix of its rule IDs. The scope is also the folder name.
-RULE_SCOPES = {"company": "COM", "ios": "IOS", "android": "AND"}
+RULE_SCOPES = {"company": "COM", "ios": "IOS", "android": "AND", "general": "GEN"}
+RULE_SCOPES_V1 = {scope: prefix for scope, prefix in RULE_SCOPES.items() if scope != "general"}
 RULE_MODES = frozenset({"advisory", "required"})
 RULE_STATUSES = frozenset({"example", "adopted"})
 DECISION_STATUSES = frozenset({"proposed", "accepted", "superseded"})
@@ -53,8 +71,8 @@ DECISION_HEADINGS = ("Context", "Options", "Choice", "Reason")
 AI_USE_HEADINGS = ("Data that must never enter a prompt", "Accounts", "Accountability")
 AI_USE_MAX = 8000  # one page
 
-_RULE_ID = re.compile(r"^(COM|IOS|AND)-[0-9]{3}$")
-_RULE_ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9-])(?:COM|IOS|AND)-[0-9]{3}(?![A-Za-z0-9])")
+_RULE_ID = re.compile(r"^(COM|IOS|AND|GEN)-[0-9]{3}$")
+_RULE_ID_IN_TEXT = re.compile(r"(?<![A-Za-z0-9-])(?:COM|IOS|AND|GEN)-[0-9]{3}(?![A-Za-z0-9])")
 _SCOPE_OF_PREFIX = {prefix: scope for scope, prefix in RULE_SCOPES.items()}
 _DECISION_ID = re.compile(r"^DEC-[0-9]{4}$")
 _TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.:*()-]{0,99}$")
@@ -68,6 +86,26 @@ def _schema(data: Mapping[str, Any], expected: str, label: str) -> None:
     found = data.get("schema")
     if found != expected:
         raise DataError(f'{label} must have "schema": "{expected}" (found {found!r})')
+
+
+def _version(data: Mapping[str, Any], name: str, versions: tuple[int, ...], label: str) -> int:
+    """The version of a file that says `"schema": "tug.<name>/<n>"`, when this tool reads that version."""
+    found = data.get("schema")
+    for version in versions:
+        if found == f"tug.{name}/{version}":
+            return version
+    known = " or ".join(f'"tug.{name}/{version}"' for version in versions)
+    newer = isinstance(found, str) and found.startswith(f"tug.{name}/")
+    hint = " A newer tug wrote it: update `tug` to read it." if newer else ""
+    raise DataError(f'{label} must have "schema": {known} (found {found!r}).{hint}')
+
+
+def contract_platforms(contract: int) -> frozenset[str]:
+    return PLATFORMS if contract >= 2 else APP_PLATFORMS
+
+
+def contract_scopes(contract: int) -> dict[str, str]:
+    return RULE_SCOPES if contract >= 2 else RULE_SCOPES_V1
 
 
 def _choices(value: object, label: str, allowed: frozenset[str], *, minimum: int = 0) -> list[str]:
@@ -113,7 +151,7 @@ def platforms_of_rules(rule_ids: list[str]) -> frozenset[str]:
 def validate_rule_id(value: object, label: str) -> str:
     text = require_text(value, label, 20)
     if not _RULE_ID.fullmatch(text):
-        raise DataError(f"{label} must look like COM-001, IOS-001, or AND-001")
+        raise DataError(f"{label} must look like COM-001, IOS-001, AND-001, or GEN-001")
     return text
 
 
@@ -121,25 +159,38 @@ def validate_rule_id(value: object, label: str) -> str:
 
 
 def validate_marker(data: object) -> dict[str, Any]:
-    """tugboat.json: says that this folder is a Tugboat team repo."""
+    """tugboat.json: says that this folder is a Tugboat team repo, and which version of the contract it follows."""
     marker = require_object(data, "tugboat.json")
     require_exact_fields(marker, required=frozenset({"schema"}), label="tugboat.json")
-    _schema(marker, MARKER_SCHEMA, "tugboat.json")
+    _version(marker, "team-repo", CONTRACTS, "tugboat.json")
     return dict(marker)
+
+
+def contract_of(marker: Mapping[str, Any]) -> int:
+    """The contract version of a checked marker."""
+    return int(str(marker["schema"]).rpartition("/")[2])
+
+
+def _minimum_versions(value: object, label: str) -> dict[str, str]:
+    versions = require_object(value, label)
+    require_exact_fields(versions, required=frozenset(), optional=TOOLS, label=label)
+    return {tool: str(parse_version(versions[tool], f"{label} {tool}")) for tool in sorted(versions)}
 
 
 def validate_profile(data: object) -> dict[str, Any]:
     """profile.json: the choices one project made at init."""
     label = "profile"
     profile = require_object(data, label)
+    version = _version(profile, "profile", (1, 2), label)
+    minimum = "minimum_tool_version" if version == 1 else "minimum_versions"
     require_exact_fields(
         profile,
-        required=frozenset(
-            {"schema", "project", "app_repos", "tracker", "ci_features", "surfaces", "approval_mode", "minimum_tool_version", "frameworks"}
-        ),
+        required=frozenset({"schema", "project", "app_repos", "tracker", "ci_features", "surfaces", "approval_mode", minimum, "frameworks"}),
         label=label,
     )
-    _schema(profile, PROFILE_SCHEMA, label)
+    platforms = contract_platforms(version)
+    trackers = TRACKERS if version >= 2 else TRACKERS_V1
+    surfaces = SURFACES if version >= 2 else TUGBOAT_SURFACES
 
     repos = []
     for index, raw in enumerate(require_list(profile["app_repos"], "profile app_repos", maximum=50)):
@@ -153,7 +204,7 @@ def validate_profile(data: object) -> dict[str, Any]:
             {
                 "github": validate_repo_ref(repo["github"], f"{item_label} github"),
                 "default_branch": branch,
-                "platform": require_choice(repo["platform"], f"{item_label} platform", PLATFORMS),
+                "platform": require_choice(repo["platform"], f"{item_label} platform", platforms),
             }
         )
     require_unique([repo["github"].lower() for repo in repos], "profile app_repos")
@@ -169,17 +220,31 @@ def validate_profile(data: object) -> dict[str, Any]:
             "name": require_text(source["name"], "profile tracker criteria_source name", 200),
         }
 
-    return {
-        "schema": PROFILE_SCHEMA,
+    kind = require_choice(tracker["kind"], "profile tracker kind", trackers)
+    if kind == "none" and source is not None:
+        raise DataError("profile tracker criteria_source must be null when the tracker is none")
+    checked = {
+        "schema": f"tug.profile/{version}",
         "project": validate_slug(profile["project"], "profile project", 60),
         "app_repos": repos,
-        "tracker": {"kind": require_choice(tracker["kind"], "profile tracker kind", TRACKERS), "criteria_source": source},
+        "tracker": {"kind": kind, "criteria_source": source},
         "ci_features": _choices(profile["ci_features"], "profile ci_features", CI_FEATURES),
-        "surfaces": _choices(profile["surfaces"], "profile surfaces", SURFACES, minimum=1),
+        "surfaces": _choices(profile["surfaces"], "profile surfaces", surfaces, minimum=1),
         "approval_mode": require_choice(profile["approval_mode"], "profile approval_mode", APPROVAL_MODES),
-        "minimum_tool_version": str(parse_version(profile["minimum_tool_version"], "profile minimum_tool_version")),
-        "frameworks": _choices(profile["frameworks"], "profile frameworks", FRAMEWORKS),
     }
+    if version == 1:
+        checked["minimum_tool_version"] = str(parse_version(profile["minimum_tool_version"], "profile minimum_tool_version"))
+    else:
+        checked["minimum_versions"] = _minimum_versions(profile["minimum_versions"], "profile minimum_versions")
+    checked["frameworks"] = _choices(profile["frameworks"], "profile frameworks", FRAMEWORKS)
+    return checked
+
+
+def minimum_tugboat(profile: Mapping[str, Any]) -> str | None:
+    """The oldest Tugboat a checked profile accepts. None when it names no minimum for Tugboat."""
+    if "minimum_tool_version" in profile:
+        return str(profile["minimum_tool_version"])
+    return profile["minimum_versions"].get("tugboat")
 
 
 def validate_protected_paths(data: object) -> dict[str, Any]:
@@ -187,7 +252,7 @@ def validate_protected_paths(data: object) -> dict[str, Any]:
     label = "protected paths"
     document = require_object(data, label)
     require_exact_fields(document, required=frozenset({"schema", "paths"}), label=label)
-    _schema(document, PROTECTED_PATHS_SCHEMA, label)
+    version = _version(document, "protected-paths", (1, 2), label)
     paths = []
     for index, raw in enumerate(require_list(document["paths"], f"{label} paths", maximum=500)):
         item_label = f"{label} paths[{index}]"
@@ -196,12 +261,12 @@ def validate_protected_paths(data: object) -> dict[str, Any]:
         paths.append(
             {
                 "pattern": validate_glob(entry["pattern"], f"{item_label} pattern"),
-                "platform": require_choice(entry["platform"], f"{item_label} platform", PLATFORMS | {"any"}),
+                "platform": require_choice(entry["platform"], f"{item_label} platform", contract_platforms(version) | {"any"}),
                 "reason": require_text(entry["reason"], f"{item_label} reason", 300),
             }
         )
     require_unique([f"{path['platform']} {path['pattern']}" for path in paths], f"{label} paths")
-    return {"schema": PROTECTED_PATHS_SCHEMA, "paths": paths}
+    return {"schema": f"tug.protected-paths/{version}", "paths": paths}
 
 
 def validate_ai_tools(data: object) -> dict[str, Any]:
@@ -249,7 +314,7 @@ def validate_estate(data: object) -> dict[str, Any]:
     label = "estate map"
     document = require_object(data, label)
     require_exact_fields(document, required=frozenset({"schema", "apps"}), label=label)
-    _schema(document, ESTATE_SCHEMA, label)
+    version = _version(document, "estate", (1, 2), label)
     apps = []
     for index, raw in enumerate(require_list(document["apps"], f"{label} apps", maximum=50)):
         app_label = f"{label} apps[{index}]"
@@ -282,7 +347,7 @@ def validate_estate(data: object) -> dict[str, Any]:
             {
                 "id": validate_slug(app["id"], f"{app_label} id", 60),
                 "name": require_text(app["name"], f"{app_label} name", 100),
-                "platform": require_choice(app["platform"], f"{app_label} platform", PLATFORMS),
+                "platform": require_choice(app["platform"], f"{app_label} platform", contract_platforms(version)),
                 "repo": validate_repo_ref(app["repo"], f"{app_label} repo"),
                 "owner": require_text(app["owner"], f"{app_label} owner", 100),
                 "environments": require_unique(environments, f"{app_label} environments"),
@@ -290,18 +355,18 @@ def validate_estate(data: object) -> dict[str, Any]:
             }
         )
     require_unique([app["id"] for app in apps], f"{label} apps")
-    return {"schema": ESTATE_SCHEMA, "apps": apps}
+    return {"schema": f"tug.estate/{version}", "apps": apps}
 
 
 # ------------------------------------------------------------ Markdown files
 
 
-def validate_rule(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
-    """policies/<scope>/<ID>.md: one engineering rule."""
+def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) -> dict[str, Any]:
+    """policies/<scope>/<ID>.md: one engineering rule. The scope `general` needs contract version 2."""
     label = "rule"
     require_exact_fields(fields, required=frozenset({"id", "title", "scope", "mode", "status"}), label=label)
     rule_id = validate_rule_id(fields["id"], "rule id")
-    scope = require_choice(fields["scope"], "rule scope", frozenset(RULE_SCOPES))
+    scope = require_choice(fields["scope"], "rule scope", frozenset(contract_scopes(contract)))
     if not rule_id.startswith(RULE_SCOPES[scope] + "-"):
         raise DataError(f"rule id {rule_id} does not match scope '{scope}', whose IDs start with {RULE_SCOPES[scope]}-")
     return {

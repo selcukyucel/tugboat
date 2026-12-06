@@ -501,8 +501,17 @@ class CriteriaSourceTests(InitCase):
 
 class ProfileTests(unittest.TestCase):
     def test_the_tables_hold_exactly_the_values_the_format_accepts(self):
-        for table, allowed in ((profile.TRACKERS, formats.TRACKERS), (profile.CI_FEATURES, formats.CI_FEATURES), (profile.SURFACES, formats.SURFACES), (profile.APPROVAL_MODES, formats.APPROVAL_MODES)):
+        # Tugboat offers its own values. The words for values only another tool chooses complete each table.
+        for table, allowed in (
+            (profile.TRACKERS, formats.TRACKERS_V1),
+            (profile.TRACKERS + profile.OTHER_TRACKERS, formats.TRACKERS),
+            (profile.CI_FEATURES, formats.CI_FEATURES),
+            (profile.SURFACES, formats.TUGBOAT_SURFACES),
+            (profile.SURFACES + profile.OTHER_SURFACES, formats.SURFACES),
+            (profile.APPROVAL_MODES, formats.APPROVAL_MODES),
+        ):
             self.assertEqual({value for value, _ in table}, set(allowed))
+        self.assertEqual(set(profile.PLATFORM_NAMES), formats.PLATFORMS)
 
     def test_a_new_tracker_forgets_the_criteria_source_of_the_old_one(self):
         checked = formats.validate_profile(PROFILE)
@@ -517,6 +526,18 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual([repo["github"] for repo in moved["app_repos"]], ["Acme/Shop-iOS", "acme/shop-android"])
         self.assertEqual(profile.changes(checked, moved), ["App repo changed: Acme/Shop-iOS (iOS, default branch trunk)  (was: acme/shop-ios (iOS, default branch main))"])
         self.assertEqual(profile.changes(checked, checked), [])
+
+    def test_a_version_2_profile_is_shown_and_changed_without_losing_what_another_tool_chose(self):
+        from test_formats import PROFILE_2
+
+        general = {"github": "acme/shop-api", "default_branch": "main", "platform": "general"}
+        checked = formats.validate_profile({**PROFILE_2, "app_repos": [general], "tracker": {"kind": "none", "criteria_source": None}, "surfaces": ["claude-code", "codex"]})
+        lines = profile.describe(checked)
+        for expected in ("Tracker: no tracker", "Surfaces: Claude Code, Codex", "Minimum versions: piper 0.2.0, tugboat 0.53.0", "App repos: acme/shop-api (general, default branch main)"):
+            self.assertIn(expected, lines)
+        self.assertEqual(profile.with_choices(checked, surfaces=["copilot-cli"])["surfaces"], ["copilot-cli", "codex"])
+        self.assertEqual(profile.minimum(checked), "0.53.0")
+        self.assertIsNone(profile.minimum(None))
 
     def test_the_project_name_comes_from_the_team_repo_name(self):
         for name, expected in (("Shop-Team-Repo", "shop"), ("shop_team", "shop"), ("team", "team"), ("42", "project"), ("acme.rules", "acme-rules")):

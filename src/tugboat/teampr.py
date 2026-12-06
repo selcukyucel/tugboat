@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import paths, signing, sync, team_repo, teamcopy
+from tugboat import formats, paths, signing, sync, team_repo, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.gitrun import GitError, git, run_process
@@ -80,7 +80,7 @@ def _require_accepted_tool(clone: Path) -> None:
         return  # A profile that cannot be read must not block the pull request that repairs it.
     if profile.below_minimum(approved):
         raise TugError(
-            f"this project needs tug {approved['minimum_tool_version']} or newer, and this is {installed_version()}. "
+            f"this project needs tug {formats.minimum_tugboat(approved)} or newer, and this is {installed_version()}. "
             "Update it with `tug update`. Nothing was proposed."
         )
 

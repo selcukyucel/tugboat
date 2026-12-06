@@ -59,11 +59,15 @@ class Cases(unittest.TestCase):
 
 class JsonFormatTests(Cases):
     def test_marker(self):
-        self.assertEqual(formats.validate_marker({"schema": "tug.team-repo/1"}), {"schema": "tug.team-repo/1"})
+        for version in (1, 2):
+            marker = {"schema": f"tug.team-repo/{version}"}
+            self.assertEqual(formats.validate_marker(marker), marker)
+            self.assertEqual(formats.contract_of(marker), version)
         self.refuse(
             formats.validate_marker,
             {
-                "newer schema": ({"schema": "tug.team-repo/2"}, 'must have "schema": "tug.team-repo/1"'),
+                "newer schema": ({"schema": "tug.team-repo/3"}, 'must have "schema": "tug.team-repo/1" or "tug.team-repo/2".*A newer tug wrote it'),
+                "another file": ({"schema": "tug.profile/1"}, 'must have "schema"'),
                 "extra field": ({"schema": "tug.team-repo/1", "x": 1}, "unknown fields: x"),
                 "a list": ([], "must be a JSON object"),
             },
@@ -149,6 +153,59 @@ class JsonFormatTests(Cases):
                 "no owner": (changed(ESTATE, apps=[changed(app, owner=...)]), "missing fields: owner"),
             },
         )
+
+
+PROFILE_2 = {
+    **changed(PROFILE, schema="tug.profile/2", minimum_tool_version=...),
+    "minimum_versions": {"piper": "0.2.0", "tugboat": "0.53.0"},
+}
+PROFILE_2["frameworks"] = PROFILE_2.pop("frameworks")  # the field order of a written profile
+
+
+class ContractTwoFormatTests(Cases):
+    def test_a_version_2_profile_holds_what_piper_needs(self):
+        repo = {"github": "acme/shop-api", "default_branch": "main", "platform": "general"}
+        profile = changed(PROFILE_2, app_repos=[*PROFILE["app_repos"], repo], tracker={"kind": "none", "criteria_source": None}, surfaces=["claude-code", "codex"])
+        self.assertEqual(formats.validate_profile(copy.deepcopy(profile)), profile)
+        self.assertEqual(list(formats.validate_profile(profile)), list(profile))
+
+    def test_each_tool_has_its_own_minimum(self):
+        self.assertEqual(formats.minimum_tugboat(formats.validate_profile(PROFILE)), "0.2.0")
+        self.assertEqual(formats.minimum_tugboat(formats.validate_profile(PROFILE_2)), "0.53.0")
+        self.assertIsNone(formats.minimum_tugboat(formats.validate_profile(changed(PROFILE_2, minimum_versions={"piper": "0.2.0"}))))
+        self.assertIsNone(formats.minimum_tugboat(formats.validate_profile(changed(PROFILE_2, minimum_versions={}))))
+
+    def test_version_2_values_are_refused_in_a_version_1_profile_and_the_other_way_round(self):
+        repo = PROFILE["app_repos"][0]
+        self.refuse(
+            formats.validate_profile,
+            {
+                "general in 1": (changed(PROFILE, app_repos=[changed(repo, platform="general")]), "platform must be one of"),
+                "codex in 1": (changed(PROFILE, surfaces=["codex"]), "surfaces item must be one of"),
+                "no tracker in 1": (changed(PROFILE, tracker={"kind": "none", "criteria_source": None}), "tracker kind must be one of"),
+                "minimum_versions in 1": ({**PROFILE, "minimum_versions": {}}, "unknown fields: minimum_versions"),
+                "minimum_tool_version in 2": ({**PROFILE_2, "minimum_tool_version": "0.2.0"}, "unknown fields: minimum_tool_version"),
+                "unknown tool": (changed(PROFILE_2, minimum_versions={"cursor": "1.0.0"}), "unknown fields: cursor"),
+                "a version that is no release": (changed(PROFILE_2, minimum_versions={"piper": "0.1.0.dev0"}), "piper must look like 1.2.3"),
+                "a criteria source with no tracker": (changed(PROFILE_2, tracker={"kind": "none", "criteria_source": {"kind": "field", "name": "AC"}}), "must be null when the tracker is none"),
+                "a newer profile": (changed(PROFILE_2, schema="tug.profile/3"), "A newer tug wrote it"),
+            },
+        )
+
+    def test_protected_paths_and_the_estate_map_take_general_from_version_2(self):
+        paths = {"schema": "tug.protected-paths/2", "paths": [{"pattern": "deploy/**", "platform": "general", "reason": "Deploys."}]}
+        self.assertEqual(formats.validate_protected_paths(copy.deepcopy(paths)), paths)
+        estate = changed(ESTATE, schema="tug.estate/2", apps=[changed(ESTATE["apps"][0], platform="general")])
+        self.assertEqual(formats.validate_estate(copy.deepcopy(estate)), estate)
+        self.refuse(formats.validate_protected_paths, {"general in 1": (changed(paths, schema="tug.protected-paths/1"), "platform must be one of")})
+        self.refuse(formats.validate_estate, {"general in 1": (changed(estate, schema="tug.estate/1"), "platform must be one of")})
+
+    def test_general_rules_need_contract_version_2(self):
+        rule = {"id": "GEN-001", "title": "Log no request bodies", "scope": "general", "mode": "required", "status": "adopted"}
+        self.assertEqual(formats.validate_rule(dict(rule), "Never log a request body.", contract=2)["scope"], "general")
+        self.refuse(lambda fields, body: formats.validate_rule(fields, body, contract=1), {"general in 1": ((dict(rule), "x"), "scope must be one of")})
+        self.assertEqual(formats.rule_ids_named("Applies GEN-001 and IOS-002."), ["GEN-001", "IOS-002"])
+        self.assertEqual(formats.platforms_of_rules(["GEN-001", "COM-001"]), frozenset({"general"}))
 
 
 class MarkdownFormatTests(Cases):

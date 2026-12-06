@@ -78,7 +78,7 @@ def validate(data: object, name: str) -> Suggestion:
         fact=_text(item["fact"], "fact", 2000),
         evidence=_text(item["evidence"], "evidence", 2000),
         check=None if check is None else _text(check, "check", 2000),
-        scope=require_choice(item["scope"], "scope", frozenset(formats.RULE_SCOPES)),
+        scope=require_choice(item["scope"], "scope", frozenset(formats.RULE_SCOPES_V1)),
         mode=require_choice(item["mode"], "mode", formats.RULE_MODES),
     )
 
@@ -100,7 +100,7 @@ def scan(repo: Path) -> list[Draft]:
 
 def next_id(repo: Path, scope: str) -> str:
     """The first free rule ID of a scope, after every rule in the repo's copy of the team repo."""
-    prefix = formats.RULE_SCOPES[scope]
+    prefix = formats.RULE_SCOPES_V1[scope]
     rules = teamcopy.copy_path(repo) / "policies" / scope
     used = [int(match.group(1)) for file in (rules.glob(f"{prefix}-*.md") if rules.is_dir() else ()) if (match := _ID_NUMBER.match(file.name))]
     return f"{prefix}-{max(used, default=0) + 1:03}"

@@ -40,6 +40,8 @@ class PathTests(unittest.TestCase):
     def test_every_record_of_a_story_shares_one_folder_whatever_the_tracker(self):
         self.assertEqual(recordstore.task_path(CLAIM["task"]), "github-projects/acme/shop-ios/311")
         self.assertEqual(recordstore.task_path(JIRA), "jira/SHOP-123")
+        no_story = {"tracker": "none", "key": "acme/shop-api/20261201T090000Z-0a1b2c3d4e5f"}
+        self.assertEqual(recordstore.task_path(no_story), "none/acme/shop-api/20261201T090000Z-0a1b2c3d4e5f")
         self.assertEqual(recordstore.record_path(CLAIM), "github-projects/acme/shop-ios/311/20261115T101530Z-3f9a1c2b7d4e.json")
         android = changed(EVENT, repo="acme/shop-android", platform="android", task=JIRA)
         ios = changed(CLAIM, task=JIRA)
@@ -75,7 +77,7 @@ class WriteTests(StoreCase):
         self.assertEqual(len(self.files()), 1)
 
     def test_a_record_that_fails_its_schema_is_not_stored(self):
-        for name, record in (("a missing field", changed(CLAIM, machine=...)), ("an extra field", changed(CLAIM, transcript="x")), ("a newer schema", changed(CLAIM, schema="tug.claim/2"))):
+        for name, record in (("a missing field", changed(CLAIM, machine=...)), ("an extra field", changed(CLAIM, transcript="x")), ("a newer schema", changed(CLAIM, schema="tug.claim/9"))):
             with self.subTest(name=name), self.assertRaises(DataError):
                 recordstore.write(self.repo, record)
         self.assertEqual(self.files() if self.store.exists() else [], [])
@@ -153,7 +155,7 @@ class ReadTests(StoreCase):
             (folder / name).write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
 
         put("20261115T101531Z-aaaaaaaaaaaa.json", '{"schema": "tug.claim/1", "id": ')
-        put("20261115T101532Z-bbbbbbbbbbbb.json", changed(EVENT, id="20261115T101532Z-bbbbbbbbbbbb", schema="tug.task-event/2", shape="unknown to this tool"))
+        put("20261115T101532Z-bbbbbbbbbbbb.json", changed(EVENT, id="20261115T101532Z-bbbbbbbbbbbb", schema="tug.task-event/9", shape="unknown to this tool"))
         put("20261115T101533Z-cccccccccccc.json", changed(CLAIM, id="20261115T101533Z-cccccccccccc", machine=...))
         put("20261115T101534Z-dddddddddddd.json", changed(CLAIM, id="20261115T101534Z-eeeeeeeeeeee"))  # renamed after it was written
         put("notes.txt", "mine")

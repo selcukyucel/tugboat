@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 from tugboat import formats, paths, team_repo, teamcopy, teampr
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
-from tugboat.gitrun import git
+from tugboat.gitrun import GitError, git
 from tugboat.strict_json import parse_json, pretty_json, read_json_file
 from tugboat.validate import require_choice, require_exact_fields, require_object, require_text
 from tugboat.version import installed_version, parse_version
@@ -40,7 +40,10 @@ CRITERIA_KINDS = (
     ("section", "A headed section in the story's text"),
     ("task-list", "A task list (check boxes) in the story's text"),
 )
-PLATFORM_NAMES = {"ios": "iOS", "android": "Android"}
+PLATFORM_NAMES = {"ios": "iOS", "android": "Android", "general": "general"}
+# Words for values that only another tool chooses, so that a profile it wrote can still be shown.
+OTHER_TRACKERS = (("none", "no tracker"),)
+OTHER_SURFACES = (("codex", "Codex"),)
 
 
 class Pending(NamedTuple):
@@ -75,8 +78,23 @@ def is_team_repo(clone: Path) -> bool:
     return team_repo.MARKER in git("ls-tree", "--name-only", revision, cwd=clone).splitlines()
 
 
+def contract(clone: Path) -> int:
+    """The team repo contract version on the fetched `main`.
+
+    It is read before anything else from the team repo is used. A version
+    this tool does not read stops the caller: nothing is applied in part.
+    """
+    revision = teamcopy.approved_revision(clone)
+    try:
+        return formats.contract_of(formats.validate_marker(parse_json(git("show", f"{revision}:{team_repo.MARKER}", cwd=clone))))
+    except (DataError, GitError) as error:
+        reason = str(error) if isinstance(error, DataError) else "it is not there"
+        raise TugError(f"the team repo's {team_repo.MARKER} cannot be used: {reason}. Nothing from the team repo was applied.") from error
+
+
 def approved(clone: Path) -> dict[str, Any] | None:
     """The profile on the fetched `main`. None when the project has none yet."""
+    contract(clone)
     revision = teamcopy.approved_revision(clone)
     if FILE not in git("ls-tree", "--name-only", revision, "--", FILE, cwd=clone).splitlines():
         return None
@@ -202,7 +220,9 @@ def with_choices(
     if ci_features is not None:
         changed["ci_features"] = ordered(ci_features, CI_FEATURES)
     if surfaces is not None:
-        changed["surfaces"] = ordered(surfaces, SURFACES)
+        # Tugboat offers only its own agent tools. One that another tool chose, such as Codex, stays.
+        kept = [value for value in profile["surfaces"] if value not in formats.TUGBOAT_SURFACES]
+        changed["surfaces"] = ordered([*surfaces, *kept], SURFACES + OTHER_SURFACES)
     if approval_mode is not None:
         changed["approval_mode"] = approval_mode
     return formats.validate_profile(changed)
@@ -242,13 +262,26 @@ def without_repo(profile: dict[str, Any], github: str) -> dict[str, Any]:
     return formats.validate_profile({**profile, "app_repos": repos})
 
 
+def minimum(profile: dict[str, Any] | None) -> str | None:
+    """The oldest Tugboat the project accepts, as written in its profile. None when it names none."""
+    return None if profile is None else formats.minimum_tugboat(profile)
+
+
 def below_minimum(profile: dict[str, Any] | None) -> bool:
     """True when the installed tool is older than the project accepts."""
-    return profile is not None and installed_version() < parse_version(profile["minimum_tool_version"])
+    lowest = minimum(profile)
+    return lowest is not None and installed_version() < parse_version(lowest)
 
 
 def to_bytes(profile: dict[str, Any]) -> bytes:
     return pretty_json(formats.validate_profile(profile)).encode("utf-8")
+
+
+def _minimum_words(profile: dict[str, Any]) -> str:
+    if "minimum_tool_version" in profile:
+        return f"Minimum tool version: {profile['minimum_tool_version']}"
+    versions = profile["minimum_versions"]
+    return f"Minimum versions: {', '.join(f'{tool} {version}' for tool, version in versions.items()) or 'none'}"
 
 
 def _repo_words(repo: dict[str, Any]) -> str:
@@ -263,12 +296,12 @@ def describe(profile: dict[str, Any]) -> list[str]:
     """The profile as the few lines a person reads."""
     return [
         f"Project: {profile['project']}",
-        f"Tracker: {names([profile['tracker']['kind']], TRACKERS)}",
+        f"Tracker: {names([profile['tracker']['kind']], TRACKERS + OTHER_TRACKERS)}",
         f"Acceptance criteria source: {source_words(profile['tracker']['criteria_source'])}",
         f"CI features: {names(profile['ci_features'], CI_FEATURES)}",
-        f"Surfaces: {names(profile['surfaces'], SURFACES)}",
+        f"Surfaces: {names(profile['surfaces'], SURFACES + OTHER_SURFACES)}",
         f"Approval: {'a teammate' if profile['approval_mode'] == 'teammate' else 'the owner'}",
-        f"Minimum tool version: {profile['minimum_tool_version']}",
+        _minimum_words(profile),
         f"App repos: {', '.join(_repo_words(repo) for repo in profile['app_repos']) or 'none'}",
     ]
 

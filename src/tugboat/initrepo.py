@@ -244,7 +244,7 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
     if needs_proposal and profile.below_minimum(working.approved):
         print()
         print(
-            f"Note: this project needs tug {working.approved['minimum_tool_version']} or newer, and this is {installed_version()}. "
+            f"Note: this project needs tug {profile.minimum(working.approved)} or newer, and this is {installed_version()}. "
             "The profile change was not proposed. Update `tug`, then run `tug init` again."
         )
         needs_proposal, proposed = False, current

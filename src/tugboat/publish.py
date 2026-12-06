@@ -76,7 +76,7 @@ def _approved_minimum(clone: Path) -> str | None:
         approved = profile.approved(clone)
     except TugError:
         return None
-    return approved["minimum_tool_version"] if profile.below_minimum(approved) else None
+    return profile.minimum(approved) if profile.below_minimum(approved) else None
 
 
 def plan(address: TeamRepoAddress) -> Plan:

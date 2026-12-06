@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.52.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.53.0
 tug version
 ```
 
@@ -128,7 +128,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 |---|---|---|
 | `tug version` | Prints the installed version | Works |
 | `tug team new <folder>` | Writes the starter layout of a team repo into an empty folder | Works |
-| `tug team check [folder]` | Checks every file Tugboat reads in a team repo | Works |
+| `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
 | `tug team propose` | Proposes a change to the team repo as a pull request | Works |
 | `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan is built. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
@@ -179,6 +179,17 @@ The starter layout explains itself: its `README.md` gives the layout, and each f
 Structured files are JSON. Rules, notes, decision records, and agent definitions are Markdown files with a small header.
 
 `tug team check` checks all of them and prints one line per problem. It exits with `1` when a file is not valid. The starter layout runs the same check on every pull request.
+
+### Contract versions
+
+The format of a team repo is a versioned contract: [docs/team-repo-contract.md](docs/team-repo-contract.md). `tugboat.json` names its version. A new team repo starts at version 1.
+
+[Version 2](docs/team-repo-contract-v2-draft.md) lets Piper share the team repo. It adds repos that are not mobile apps (`general`, with `GEN-` rules), Codex, work with no tracker story, the tool that wrote each record, a minimum version for each tool, and a `builder/` folder for Piper's Builder bundles.
+
+- **This version reads both.** A team repo on version 2 works as one on version 1 does. Tugboat still serves iOS and Android repos only, and ignores what only Piper uses.
+- **The version is read first.** Before sync applies anything from the team repo, it reads `tugboat.json`. A version this tool does not read stops the sync, and nothing is applied. The sync says to update `tug`.
+- **Every file must match it.** `tug team check` refuses a JSON file whose schema belongs to another contract version, and a `policies/general/` folder in a version 1 repo.
+- **Not built yet:** writing version 2 records, and `tug team upgrade`, which moves a team repo from version 1 to 2. Until then, Tugboat writes version 1 records and profiles, and a team repo stays on version 1.
 
 ## Rules
 

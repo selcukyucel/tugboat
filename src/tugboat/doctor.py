@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from tugboat import aitools, apprepo, appsync, aiuse, checksprofile, detect, hostfiles, observed, paths, permissions, profile, releases, settingsmerge, sync, teamcopy, update
+from tugboat import aitools, apprepo, appsync, aiuse, checksprofile, detect, formats, hostfiles, observed, paths, permissions, profile, releases, settingsmerge, sync, teamcopy, update
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
@@ -163,11 +163,12 @@ def check_tool_version(approved: dict[str, Any] | None) -> list[Check]:
     seen = f"The newest release this machine has seen is {newest}." if newest else "This machine has not looked up the releases yet; a sync does."
     if approved is None:
         return [Check(PASSED, f"tug {installed} is installed. {seen}")]
-    minimum = parse_version(approved["minimum_tool_version"])
+    minimum = profile.minimum(approved)
     if profile.below_minimum(approved):
         return [Check(FAILED, f"tug {installed} is installed, and the project needs {minimum} or newer. {seen}", "Run `tug update`.")]
     newer = f" A newer release exists: `tug update` installs it." if newest is not None and newest > installed else ""
-    return [Check(PASSED, f"tug {installed} is installed. The project needs {minimum} or newer. {seen}{newer}")]
+    needs = f"The project needs {minimum} or newer." if minimum is not None else "The project names no minimum version for tug."
+    return [Check(PASSED, f"tug {installed} is installed. {needs} {seen}{newer}")]
 
 
 def check_uv() -> list[Check]:
@@ -733,7 +734,8 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
             working = profile.load(address)
         except TugError as error:
             problem = str(error)
-    surfaces = list(working.profile["surfaces"]) if working is not None and working.profile else [name for name, _ in profile.SURFACES]
+    # Only the agent tools Tugboat supports are checked. A profile may also name one that only another tool uses, such as Codex.
+    surfaces = [name for name in working.profile["surfaces"] if name in formats.TUGBOAT_SURFACES] if working is not None and working.profile else [name for name, _ in profile.SURFACES]
 
     checks: list[Check] = []
     checks += check_tool_version(working.approved if working is not None else None)

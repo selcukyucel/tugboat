@@ -14,6 +14,7 @@ record is ever written into an app repo.
 
     jira/SHOP-123/20261115T101530Z-3f9a1c2b7d4e.json
     github-projects/acme/shop-ios/311/20261115T101530Z-3f9a1c2b7d4e.json
+    none/acme/shop-api/20261201T090000Z-0a1b2c3d4e5f/20261201T091500Z-3f9a1c2b7d4e.json
 
 Three rules:
 
@@ -179,8 +180,9 @@ def ensure(address: TeamRepoAddress) -> Path:
 def task_path(task: Mapping[str, Any]) -> str:
     """The folder of one story's records. Every record of the story is in it, whichever app repo it is about."""
     tracker, key = task["tracker"], task["key"]
-    if tracker == "jira":
-        return f"jira/{key}"
+    if tracker in ("jira", "none"):
+        # A task with no story: `none/<owner>/<name>/<minted ID>`.
+        return f"{tracker}/{key}"
     repo, _, number = key.partition("#")
     return f"{tracker}/{repo}/{number}"
 
