@@ -1,7 +1,7 @@
 # Team repo contract, version 2: draft
 
 Contract: `tug.team-repo/2`. Draft 2, 6 December 2026.
-Status: the owner made decisions V1 to V5 on 6 December 2026 (section 9). Tugboat 0.53.0 reads version 2 (section 8). Nothing writes it yet. Version 1 stays in force until the upgrade in section 8 is done.
+Status: the owner made decisions V1 to V5 on 6 December 2026 (section 9). Tugboat 0.53.0 reads version 2, and 0.54.0 writes it in a version 2 team repo (section 8). `tug team upgrade` is not built yet. Version 1 stays in force until the upgrade in section 8 is done.
 Base: [version 1](team-repo-contract.md), as Tugboat 0.52.0 enforces it. Everything that this draft does not change stays as version 1 says.
 
 Version 2 lets a second tool, Piper, use the same team repo as Tugboat. Version 1 holds only mobile app repos, three agent tools, and work that belongs to a tracker story. Version 2 removes those three limits, says which tool wrote each record, and reserves a folder for Builder bundles.
@@ -110,7 +110,7 @@ A proposed command, `tug team upgrade`, opens the pull request of step 4 and ref
 
 | Tool | Work |
 |---|---|
-| Tugboat | Done in 0.53.0: read both versions, check the marker at sync, the new values in `formats.py` and `records.py`, `minimum_versions` in sync, `tug doctor`, and publishing, ignore `codex` and `builder/`. Still to build: write version 2 records and profiles, refuse `tug init` in a project whose tracker is `none` (V5), `tug team upgrade`. |
+| Tugboat | Done in 0.53.0: read both versions, check the marker at sync, the new values in `formats.py` and `records.py`, `minimum_versions` in sync, `tug doctor`, and publishing, ignore `codex` and `builder/`. Done in 0.54.0: write version 2 records and first profiles in a version 2 team repo, refuse `tug init` in a project whose tracker is `none` (V5). Still to build: `tug team upgrade`. |
 | Piper | Read version 2 only (V4). Write version 2 records with `tool: "piper"`. Define the files of `builder/<harness_id>/`. |
 
 ## 9. Owner decisions, 6 December 2026

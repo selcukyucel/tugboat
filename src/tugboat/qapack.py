@@ -146,7 +146,7 @@ def build_report(found: Facts, given: object, *, branch: str | None, session: st
     state, now = found.state, found.now
     author = now.login or state.claims[0].author
     report = {
-        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, datetime.now(timezone.utc)),
+        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": branch,
         "commit": found.commit,
         "session": session,

@@ -161,7 +161,7 @@ def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa:
     saved = taskstate.checkpoint_state(state)
     saved["pending_choice"] = question(view)
     event = {
-        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc)),
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": _branch(repo),
         "commit": view.commit,
         "session": None,
@@ -219,7 +219,7 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
             "switch-task": "The developer switched to another task. `tug task release` hands this one over, when they want that.",
         }[choice]
     event = {
-        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc)),
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": _branch(repo),
         "commit": view.commit,
         "session": session,

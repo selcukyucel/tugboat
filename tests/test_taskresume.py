@@ -35,7 +35,7 @@ class HandoverCase(StartCase):
         later = taskstart.datetime.now(taskstart.timezone.utc)
         stamp = later.strftime("%Y-%m-%dT%H:%M:%SZ")
         report = recordstore.write(self.address, at(CHECKS_REPORT, stamp, "c") | {"task": TASK, "commit": self.commit_a, "branch": "feat/fee"})
-        event = taskstart._base_record("task-event", TASK, "acme/shop-ios", "ios", "pat-dev", "pats-macbook", later)
+        event = taskstart._base_record("task-event", TASK, "acme/shop-ios", "ios", "pat-dev", "pats-macbook", later, contract=1)
         recordstore.write(self.address, {**event, "branch": "feat/fee", "commit": self.commit_a, "session": None, "surface": None, "team_repo_revision": self.revision(), "step": "checks-run", "results": [{"name": "unit-tests", "status": "failed", "summary": "1 of 9 failed", "report": report.record["id"]}], "next_action": "Fix the rounding test.", "agent": {"produced": False, "files": []}})
         time.sleep(1.1)
 

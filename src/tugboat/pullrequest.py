@@ -96,8 +96,8 @@ def build_report(given: object, *, state, now, team_repo_revision: str, session:
         raise DataError('state must be "open" or "closed", and merged true or false, as GitHub gives them')
     author = now.login or state.claims[0].author
     report = {
-        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, datetime.now(timezone.utc)),
-        "schema": records.schema_name(records.REPORT, records.REPORT_VERSION[records.PULL_REQUEST]),
+        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, datetime.now(timezone.utc), contract=now.contract),
+        "schema": records.write_schema(records.REPORT, now.contract, records.PULL_REQUEST),
         "branch": pr["head_branch"],
         "commit": head,
         "session": session,

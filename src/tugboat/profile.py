@@ -187,18 +187,20 @@ def load(address: TeamRepoAddress) -> Working:
 # ------------------------------------------------------------------ editing
 
 
-def new_profile(*, project: str, tracker: str, ci_features: Sequence[str], surfaces: Sequence[str], approval_mode: str) -> dict[str, Any]:
+def new_profile(*, project: str, tracker: str, ci_features: Sequence[str], surfaces: Sequence[str], approval_mode: str, contract: int = 1) -> dict[str, Any]:
+    """A first profile, in the version that the team repo's contract version gives."""
+    # The oldest tool that is known to read this profile is the one that wrote it.
+    minimum: dict[str, Any] = {"minimum_tool_version": str(installed_version())} if contract < 2 else {"minimum_versions": {"tugboat": str(installed_version())}}
     return formats.validate_profile(
         {
-            "schema": formats.PROFILE_SCHEMA,
+            "schema": f"tug.profile/{2 if contract >= 2 else 1}",
             "project": project,
             "app_repos": [],
             "tracker": {"kind": tracker, "criteria_source": None},
             "ci_features": ordered(ci_features, CI_FEATURES),
             "surfaces": ordered(surfaces, SURFACES),
             "approval_mode": approval_mode,
-            # The oldest tool that is known to read this profile is the one that wrote it.
-            "minimum_tool_version": str(installed_version()),
+            **minimum,
             "frameworks": [],
         }
     )

@@ -40,6 +40,24 @@ class StartCase(PublishCase):
         return [item.record for item in recordstore.read_all(self.address).records]
 
 
+class ContractTwoStartTests(StartCase):
+    def test_a_version_2_team_repo_gets_version_2_records_that_name_tugboat(self):
+        from test_init import to_contract_2
+
+        to_contract_2(self)
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        code, out, err = self.start_cli(KEY)
+        self.assertEqual((code, err), (0, ""), out)
+        claim, event = sorted(self.mine(), key=lambda record: record["schema"])
+        self.assertEqual((claim["schema"], claim["tool"], event["schema"], event["tool"]), ("tug.claim/2", "tugboat", "tug.task-event/2", "tugboat"))
+        self.assertIn("Held by: pat-dev on pats-macbook (this machine)", brief.build(self.ios, self.address))
+
+    def test_a_version_1_team_repo_keeps_getting_version_1_records(self):
+        self.assertEqual(self.start_cli(KEY)[0], 0)
+        self.assertEqual(sorted(record["schema"] for record in self.mine()), ["tug.claim/1", "tug.task-event/1"])
+        self.assertTrue(all("tool" not in record for record in self.mine()))
+
+
 class StartTests(StartCase):
     def test_starting_writes_a_claim_and_the_first_event_and_changes_nothing_else(self):
         status_before = self.git(self.ios, "status", "--porcelain")

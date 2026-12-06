@@ -77,6 +77,21 @@ def copy_path(repo: Path) -> Path:
     return apprepo.local_folder(repo) / COPY_FOLDER
 
 
+def contract(repo: Path, address: TeamRepoAddress) -> int:
+    """The team repo contract version that this app repo's copy follows: the version its records are written in.
+
+    The copy holds `tugboat.json` of the same revision that records name as
+    their `team_repo_revision`. Without a usable copy, the fetched `main` of
+    the clone decides.
+    """
+    from tugboat import formats, profile
+
+    try:
+        return formats.contract_of(formats.validate_marker(read_json_file(copy_path(repo) / "tugboat.json")))
+    except (DataError, OSError):
+        return profile.contract(paths.team_repo_clone(address))
+
+
 def read_state(repo: Path) -> dict[str, Any] | None:
     """What the last refresh recorded for this app repo. None when missing or broken."""
     try:

@@ -90,6 +90,7 @@ class Now(NamedTuple):
     team_repo_revision: str | None
     machine: str
     login: str | None = None  # the account that the team repo's signers gives for this machine's key
+    contract: int = 1  # the team repo contract version that records are written in
 
 
 class Shown(NamedTuple):
@@ -315,6 +316,7 @@ def signing_account(address: TeamRepoAddress) -> str | None:
 def position(repo: Path, address: TeamRepoAddress) -> Now | None:
     """Where the app repo stands now. None when it has no GitHub address, so no record can be about it."""
     from tugboat import detect, hostfiles, teamcopy
+    from tugboat.errors import TugError
     from tugboat.gitrun import GitError, git
 
     remote = detect.remote_address(repo)
@@ -328,6 +330,10 @@ def position(repo: Path, address: TeamRepoAddress) -> Now | None:
             return None
 
     state = teamcopy.read_state(repo)
+    try:
+        contract = teamcopy.contract(repo, address)
+    except TugError:
+        contract = 1  # a version 1 record is read by every tool
     return Now(
         repo=remote.slug,
         platform=hostfiles.repo_platform(repo, address),
@@ -336,6 +342,7 @@ def position(repo: Path, address: TeamRepoAddress) -> Now | None:
         team_repo_revision=state["revision"] if state else None,
         machine=machine_name(),
         login=signing_account(address),
+        contract=contract,
     )
 
 

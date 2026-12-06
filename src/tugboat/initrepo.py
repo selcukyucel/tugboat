@@ -173,7 +173,8 @@ def _first_profile(address: TeamRepoAddress, options: Options) -> dict[str, Any]
         )
         print()
         approval = options.approval or prompts.one("Who approves a change to the team repo?", profile.APPROVAL_MODES)
-    return profile.new_profile(project=validate_slug(project, "the project name", 60), tracker=tracker, ci_features=ci, surfaces=surfaces, approval_mode=approval)
+    contract = profile.contract(paths.team_repo_clone(address))
+    return profile.new_profile(project=validate_slug(project, "the project name", 60), tracker=tracker, ci_features=ci, surfaces=surfaces, approval_mode=approval, contract=contract)
 
 
 def _changed_profile(current: dict[str, Any], options: Options) -> dict[str, Any]:
@@ -223,6 +224,11 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
     if working.note:
         print(working.note)
     current = working.profile
+    if current is not None and current["tracker"]["kind"] == "none":
+        raise TugError(
+            "this project's profile names no tracker. Tugboat's daily loop starts from a story in Jira or GitHub Projects, "
+            f"so it is not set up in a project without one. Another tool, such as Piper, serves it. {UNCHANGED}"
+        )
     if current is None:
         proposed = _first_profile(address, options)
     else:

@@ -108,12 +108,18 @@ def set_up_worktree(worktree: Path, address: TeamRepoAddress) -> str:
     return appsync.render(appsync.run(worktree, address))
 
 
-def _base_record(kind: str, task: dict[str, Any], repo: str, platform: str, author: str, machine: str, moment: datetime) -> dict[str, Any]:
-    return {
-        "schema": records.schema_name(kind),
+def _base_record(kind: str, task: dict[str, Any], repo: str, platform: str, author: str, machine: str, moment: datetime, *, contract: int) -> dict[str, Any]:
+    """The fields every record has, in the version that the team repo's contract version gives."""
+    base = {
+        "schema": records.write_schema(kind, contract),
         "id": records.new_id(moment),
         # To the microsecond: two records a command writes in the same second must keep their order.
         "at": moment.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    if contract >= 2:
+        base["tool"] = "tugboat"
+    return {
+        **base,
         "tool_version": str(installed_version()),
         "task": dict(task),
         "repo": repo,
@@ -147,6 +153,7 @@ def start(
     if remote is None:
         raise TugError("this repo has no GitHub address that Tugboat can read, so no record can be about it.")
     entry = hostfiles.repo_entry(repo, address)
+    contract = teamcopy.contract(repo, address)  # the version the records are written in
     if entry is None:
         raise TugError(f"{remote.slug} is not in the project profile. `tug init` in this repo proposes it.")
     author = login or brief.signing_account(address)
@@ -180,9 +187,9 @@ def start(
         return Started(workspace, current_branch, commit, (), others, earlier)
 
     moment = datetime.now(timezone.utc)
-    claim = _base_record(records.CLAIM, story.task, remote.slug, entry["platform"], author, machine, moment)
+    claim = _base_record(records.CLAIM, story.task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
     event = {
-        **_base_record(records.EVENT, story.task, remote.slug, entry["platform"], author, machine, moment),
+        **_base_record(records.EVENT, story.task, remote.slug, entry["platform"], author, machine, moment, contract=contract),
         "branch": current_branch,
         "commit": commit,
         "session": session,
@@ -256,6 +263,7 @@ def release(
     """Write a handover note that releases this developer's claim on the task. Raises TugError, with nothing written, when it cannot."""
     remote = detect.remote_address(repo)
     entry = hostfiles.repo_entry(repo, address)
+    contract = teamcopy.contract(repo, address)  # the version the records are written in
     if remote is None or entry is None:
         raise TugError("this repo is not in the project profile, so it has no task to release.")
     author = login or brief.signing_account(address)
@@ -270,7 +278,7 @@ def release(
     if commit is None:
         raise TugError("this repo has no commit yet.")
     note = {
-        **_base_record(records.HANDOVER, task, remote.slug, entry["platform"], author, brief.machine_name(), datetime.now(timezone.utc)),
+        **_base_record(records.HANDOVER, task, remote.slug, entry["platform"], author, brief.machine_name(), datetime.now(timezone.utc), contract=contract),
         "branch": _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD"),
         "commit": commit,
         "session": session,
@@ -350,6 +358,7 @@ def resume(
     """Take a task up again on this machine, at the step its records reached. Never resets, stashes, or checks out over local changes."""
     remote = detect.remote_address(repo)
     entry = hostfiles.repo_entry(repo, address)
+    contract = teamcopy.contract(repo, address)  # the version the records are written in
     if remote is None or entry is None:
         raise TugError("this repo is not in the project profile, so it has no task to resume.")
     author = login or brief.signing_account(address)
@@ -398,9 +407,9 @@ def resume(
         next_action = state.next_action or FIRST_ACTION
         if state.handover is not None:
             next_action = brief.one_line(state.handover["next_steps"], 500)
-        claim = _base_record(records.CLAIM, task, remote.slug, entry["platform"], author, machine, moment)
+        claim = _base_record(records.CLAIM, task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
         event = {
-            **_base_record(records.EVENT, task, remote.slug, entry["platform"], author, machine, moment),
+            **_base_record(records.EVENT, task, remote.slug, entry["platform"], author, machine, moment, contract=contract),
             "branch": branch,
             "commit": commit,
             "session": session,

@@ -465,6 +465,12 @@ class ContractTwoTests(Cases):
             },
         )
 
+    def test_the_written_schema_follows_the_contract_version(self):
+        self.assertEqual([records.write_schema(kind, 1) for kind in records.KINDS], ["tug.claim/1", "tug.task-event/1", "tug.report/1", "tug.session-summary/1", "tug.handover/1"])
+        self.assertEqual(records.write_schema(records.REPORT, 1, records.PULL_REQUEST), "tug.report/2")
+        self.assertEqual([records.write_schema(kind, 2) for kind in records.KINDS], ["tug.claim/2", "tug.task-event/2", "tug.report/3", "tug.session-summary/2", "tug.handover/2"])
+        self.assertEqual(records.write_schema(records.REPORT, 2, records.PULL_REQUEST), "tug.report/3")
+
     def test_every_kind_of_report_shares_one_number_from_contract_2(self):
         self.assertEqual(records.validate_record(contract_2(ANALYSIS_REPORT))["schema"], "tug.report/3")
         self.refuse(records.validate_record, {"a checks report as tug.report/2": (changed(CHECKS_REPORT, schema="tug.report/2"), 'must have "schema": "tug.report/1"')})

@@ -112,6 +112,13 @@ class NewerSchema(DataError):
         self.version = version
 
 
+def write_schema(kind: str, contract: int, report: str | None = None) -> str:
+    """The schema a record of this kind is written with, in a team repo of this contract version."""
+    if contract >= 2:
+        return schema_name(kind, CONTRACT_2[kind])
+    return schema_name(kind, REPORT_VERSION[report] if kind == REPORT and report else None)
+
+
 def schema_name(kind: str, version: int | None = None) -> str:
     """The schema this tool writes for one kind of record."""
     return f"tug.{kind}/{WRITTEN[kind] if version is None else version}"

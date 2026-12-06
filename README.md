@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.53.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.54.0
 tug version
 ```
 
@@ -189,7 +189,9 @@ The format of a team repo is a versioned contract: [docs/team-repo-contract.md](
 - **This version reads both.** A team repo on version 2 works as one on version 1 does. Tugboat still serves iOS and Android repos only, and ignores what only Piper uses.
 - **The version is read first.** Before sync applies anything from the team repo, it reads `tugboat.json`. A version this tool does not read stops the sync, and nothing is applied. The sync says to update `tug`.
 - **Every file must match it.** `tug team check` refuses a JSON file whose schema belongs to another contract version, and a `policies/general/` folder in a version 1 repo.
-- **Not built yet:** writing version 2 records, and `tug team upgrade`, which moves a team repo from version 1 to 2. Until then, Tugboat writes version 1 records and profiles, and a team repo stays on version 1.
+- **It writes what the team repo is on.** In a version 2 team repo, Tugboat writes version 2 records, each with `"tool": "tugboat"`, and a first profile of version 2, with a minimum version for Tugboat only. In a version 1 team repo it writes version 1, as before. The version comes from the copy of the team repo in the app repo: the same revision its records name.
+- **No tracker, no Tugboat.** `tug init` refuses a project whose profile names no tracker. Tugboat's daily loop starts from a story, so such a project is served by another tool, such as Piper.
+- **Not built yet:** `tug team upgrade`, which moves a team repo from version 1 to 2. Until then, a team repo stays on version 1.
 
 ## Rules
 

@@ -523,7 +523,7 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
     state, now = found
     app_state = teamcopy.read_state(repo)
     moment = datetime.now(timezone.utc)
-    base = {**_base_record(records.REPORT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, moment)}
+    base = {**_base_record(records.REPORT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, moment, contract=now.contract)}
     where = {"branch": branch, "commit": commit, "session": session, "surface": surface, "team_repo_revision": app_state["revision"]}
 
     from tugboat import agentlines
@@ -539,7 +539,7 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
         ]}
         stored = recordcheck.write(address, report)
         event = {
-            **_base_record(records.EVENT, state.task, now.repo, state.platform, base["author"], now.machine, moment),
+            **_base_record(records.EVENT, state.task, now.repo, state.platform, base["author"], now.machine, moment, contract=now.contract),
             **where,
             "step": records.CHECKS_RUN,
             "results": [{"name": item.name, "status": item.status, "summary": (item.summary[:297] + "...") if with_summaries and item.summary and len(item.summary) > 300 else (item.summary if with_summaries else None), "report": stored.record["id"]} for item in outcomes],

@@ -92,7 +92,7 @@ def pre_compact(raw: str) -> str | None:
         return None
     session = payload.get("session_id")
     event = {
-        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc)),
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": branch,
         "commit": commit,
         "session": session.strip()[:200] if isinstance(session, str) and session.strip() else "unknown",

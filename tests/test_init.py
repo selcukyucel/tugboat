@@ -104,6 +104,46 @@ class InitCase(SyncCase):
         return profile.read_pending(self.address)
 
 
+def to_contract_2(case, **profile_changes):
+    """A person merges the pull request that moves the team repo to contract version 2."""
+    from tugboat.strict_json import pretty_json
+
+    work = case.work
+    case.git(work, "fetch", "--quiet", "origin", "main")
+    case.git(work, "merge", "--quiet", "--ff-only", "FETCH_HEAD")
+    (work / "tugboat.json").write_text('{"schema": "tug.team-repo/2"}\n', encoding="utf-8")
+    for name, kind in (("permissions/protected-paths.json", "protected-paths"), ("estate/estate.json", "estate")):
+        file = work / name
+        file.write_text(file.read_text(encoding="utf-8").replace(f'"tug.{kind}/1"', f'"tug.{kind}/2"'), encoding="utf-8")
+    if (work / "profile.json").exists():
+        data = json.loads((work / "profile.json").read_text(encoding="utf-8"))
+        data.update(schema="tug.profile/2", minimum_versions={"tugboat": data.pop("minimum_tool_version")}, **profile_changes)
+        (work / "profile.json").write_text(pretty_json(formats.validate_profile(data)), encoding="utf-8")
+    case.git(work, "add", "-A")
+    case.git(work, "commit", "--quiet", "-m", "contract version 2")
+    case.git(work, "push", "--quiet", "origin", "HEAD:main")
+
+
+class ContractTwoInitTests(InitCase):
+    def test_the_first_profile_of_a_version_2_team_repo_is_a_version_2_profile(self):
+        to_contract_2(self)
+        self.ok(self.ios, "--yes", "--team-repo", TEAM, "--tracker", "jira", "--approval", "owner")
+        proposed = self.proposed()
+        self.assertEqual((proposed["schema"], proposed["minimum_versions"]), ("tug.profile/2", {"tugboat": tugboat.__version__}))
+        self.assertNotIn("minimum_tool_version", proposed)
+
+    def test_a_project_with_no_tracker_is_not_set_up_and_nothing_changes(self):
+        self.ok(self.ios, "--yes", "--team-repo", TEAM, "--tracker", "jira", "--approval", "owner")
+        self.merge()
+        to_contract_2(self, tracker={"kind": "none", "criteria_source": None})
+        other = self.app("other", IOS_FILES, "acme/shop-ios-two")
+        code, _, err = self.init(other, "--yes", "--team-repo", TEAM)
+        self.assertEqual(code, 1)
+        self.assertIn("this project's profile names no tracker", err)
+        self.assertIn("Nothing was changed in this repo.", err)
+        self.assertTrue(self.untouched(other))
+
+
 class FirstInitTests(InitCase):
     def test_a_person_answers_the_project_questions_and_the_profile_becomes_a_pull_request(self):
         main = self.git(self.remote, "rev-parse", "main")

@@ -291,7 +291,7 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
     moment = datetime.now(timezone.utc)
     where = {"branch": branch, "commit": commit, "session": session, "surface": surface, "team_repo_revision": teamcopy.read_state(repo)["revision"]}
     report = {
-        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, moment),
+        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, moment, contract=now.contract),
         **where,
         "report": records.ACCEPTANCE,
         "source": {"kind": source["kind"], "name": source["name"]},
@@ -302,7 +302,7 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
     status = overall(judged)
     words = summary(judged)
     event = {
-        **_base_record(records.EVENT, state.task, now.repo, state.platform, author, now.machine, moment),
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, author, now.machine, moment, contract=now.contract),
         **where,
         "step": records.ACCEPTANCE_REPORTED,
         "results": [{"name": RESULT, "status": status, "summary": words[:300], "report": stored.record["id"]}],

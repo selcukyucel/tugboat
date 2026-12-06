@@ -203,7 +203,7 @@ def record(repo: Path, address, verdict: Verdict, *, key: str | None = None, ses
     moment = datetime.now(timezone.utc)
     where = {"branch": branch, "commit": commit, "session": session, "surface": surface, "team_repo_revision": revision}
     report = {
-        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, moment),
+        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, moment, contract=now.contract),
         **where,
         "report": records.ANALYSIS,
         "status": verdict.status,
@@ -214,7 +214,7 @@ def record(repo: Path, address, verdict: Verdict, *, key: str | None = None, ses
     count = len(report["findings"])
     summary = {records.FAILED: f"{count} finding{'' if count == 1 else 's'}", records.PASSED: "no findings in the reviewed change"}.get(verdict.status, verdict.reason)
     event = {
-        **_base_record(records.EVENT, state.task, now.repo, state.platform, author, now.machine, moment),
+        **_base_record(records.EVENT, state.task, now.repo, state.platform, author, now.machine, moment, contract=now.contract),
         **where,
         "step": records.ANALYSIS_DONE,
         "results": [{"name": RESULT, "status": verdict.status, "summary": (summary or "")[:300] or None, "report": stored.record["id"]}],
