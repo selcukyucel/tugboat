@@ -9,7 +9,8 @@ Where this document and the code differ, the code is what Tugboat does, and this
 
 ## 1. Versions
 
-- **The contract version is the marker.** `tugboat.json` holds `"schema": "tug.team-repo/N"`. A reader states which contract versions it reads. A team repo with another version is not applied, and the reader says so.
+- **The contract version is the marker.** `tugboat.json` holds `"schema": "tug.team-repo/N"`. A reader states which contract versions it reads.
+- **Tugboat 0.52.0 checks the marker's version only in `tug team check`.** Sync checks only that `tugboat.json` exists. What stops an older Tugboat at sync is a `profile.json` it cannot validate: sync then fails, and says to update `tug`.
 - **Each JSON file and each kind of record has its own schema**, such as `tug.profile/1` or `tug.task-event/1`.
 - **A number rises only when an older reader could misread the data.** Every reader refuses a field it does not know (section 3), so adding a field is such a change, and raises the number.
 - **The contract version rises** when a folder or file is added, removed, or changes meaning, or when the schema number of any team file rises. This rule is set by this contract. No version 2 exists yet, so no tool applies it.
@@ -304,7 +305,7 @@ A record that fails is left out of every state, brief, and history, and the read
 
 ## 11. What version 1 cannot hold for another reader
 
-Version 1 was written for mobile app repos and for the three agent tools Tugboat supports. A Piper project meets these limits. Each needs a new contract version. None is decided.
+Version 1 was written for mobile app repos and for the three agent tools Tugboat supports. A Piper project meets these limits. Each needs a new contract version. [Version 2](team-repo-contract-v2-draft.md) removes them. The owner decided its design on 6 December 2026. It is not built yet.
 
 | Limit in version 1 | Where | Effect on Piper |
 |---|---|---|
@@ -315,12 +316,15 @@ Version 1 was written for mobile app repos and for the three agent tools Tugboat
 | `tool_version` is a version of the writing tool, and no field names the tool | Every record | A reader cannot tell a Piper record from a Tugboat record. |
 | `minimum_tool_version` is one version | `profile.json` | It cannot set a minimum for Piper and for Tugboat at once. |
 
-Candidates for version 2, for owner review:
+The version 2 design, in short:
 
-- A platform value for repos that are not mobile, and a matching rule scope.
+- A third platform, `general`, with the rule scope `policies/general/` and rule IDs `GEN-NNN`.
 - `codex` as a surface.
+- Tracker `none`, with a key the writer mints, for work with no story.
 - A `tool` field in every record, beside `tool_version`.
 - A minimum version for each tool in the profile.
+- A `builder/` folder for Builder bundles, owned by Piper.
+- Every reader checks the contract version before it applies anything.
 
 ## 12. History
 
