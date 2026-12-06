@@ -1,0 +1,329 @@
+# Team repo contract, version 1
+
+Contract: `tug.team-repo/1`. Written 6 December 2026 from Tugboat 0.52.0, commit `142ccae`.
+Status: describes what Tugboat enforces today. Section 11 lists what version 1 cannot hold for a reader other than Tugboat. Nothing in section 11 is decided.
+
+This is the format of a team repo: one GitHub repo per project that holds the project's rules, permissions, knowledge, decisions, agent definitions, skills, signing keys, and task records. Tugboat writes and reads it. Other tools may read it. The owner decided on 6 December 2026 that Piper reads the same format (decision D2 of the Piper team layer PRD section).
+
+Where this document and the code differ, the code is what Tugboat does, and this document is wrong and is corrected. The code is `src/tugboat/formats.py` (team files), `src/tugboat/records.py` (task records), `src/tugboat/signing.py` (`signers`), and `src/tugboat/team_repo.py` (the whole-repo check, `tug team check`).
+
+## 1. Versions
+
+- **The contract version is the marker.** `tugboat.json` holds `"schema": "tug.team-repo/N"`. A reader states which contract versions it reads. A team repo with another version is not applied, and the reader says so.
+- **Each JSON file and each kind of record has its own schema**, such as `tug.profile/1` or `tug.task-event/1`.
+- **A number rises only when an older reader could misread the data.** Every reader refuses a field it does not know (section 3), so adding a field is such a change, and raises the number.
+- **The contract version rises** when a folder or file is added, removed, or changes meaning, or when the schema number of any team file rises. This rule is set by this contract. No version 2 exists yet, so no tool applies it.
+- **A team file with a schema the reader does not know is refused**, not guessed at. `tug team check` reports it as an error.
+- **A record with a higher schema number than the reader knows is skipped**, and the reader says that a newer tool wrote it. A record is never refused as broken for being newer.
+- **A reader may ignore a whole folder it does not use**, such as the estate map. It must not apply part of a file.
+
+## 2. Layout
+
+| Path | Required | Format | Schema | Holds |
+|---|---|---|---|---|
+| `tugboat.json` | Yes | JSON | `tug.team-repo/1` | The mark that this is a team repo, and the contract version |
+| `profile.json` | After the first `tug init` | JSON | `tug.profile/1` | The project's choices: app repos, tracker, surfaces, approval mode |
+| `policies/ai-use.md` | No (warned) | Markdown | — | The AI use policy, one page |
+| `policies/<scope>/<ID>.md` | No | Markdown | — | One engineering rule per file |
+| `permissions/protected-paths.json` | Yes | JSON | `tug.protected-paths/1` | Files an agent must not change unasked |
+| `permissions/ai-tools.json` | Yes | JSON | `tug.ai-tools/1` | The approved agent tools, models, and MCP servers |
+| `knowledge/**/*.md` | No | Markdown | — | One note about the code per file. Sub-folders are allowed. |
+| `decisions/DEC-NNNN-*.md` | No | Markdown | — | One decision record per file |
+| `estate/estate.json` | Yes | JSON | `tug.estate/1` | Apps, modules, owners, environments |
+| `agents/<name>.md` | No | Markdown | — | One approved agent definition per file |
+| `skills/<name>/SKILL.md` | No | Markdown | — | One skill per folder. Other files in the folder belong to the skill. |
+| `signers` | No (warned) | Text | — | The team's public SSH signing keys |
+| `.github/workflows/` | No | YAML | — | The team repo check and the CI secret scan. Not read by any agent. |
+
+- A file named `README.md` anywhere is documentation. It is never read as a rule, a note, or a record.
+- Only these parts reach an agent: `tugboat.json`, `profile.json`, `policies/`, `permissions/`, `knowledge/`, `decisions/`, `estate/`, `agents/`, `skills/`. `signers` and `.github/` stay in the clone.
+
+## 3. Rules for every file
+
+- **Text** is UTF-8.
+- **JSON** is strict: no duplicate field, no `NaN` or `Infinity`, nesting at most 40 levels, a file at most 1 MiB.
+- **Fields are exact.** A missing field is refused, and so is a field that this contract does not define.
+- **Text fields** are non-empty, within their length limit, and hold no control characters.
+- **Markdown files** are at most 512 KiB and start with a header (section 4). The body under the header is not empty.
+- **No symbolic links.** A link anywhere in the team repo is an error.
+- **No secrets.** Notes and decision records that hold what looks like a secret are refused. Every record is scanned before it is published and again when it is read.
+
+Common value types:
+
+| Type | Rule | Example |
+|---|---|---|
+| slug | Lowercase letters and digits, words joined by `.`, `_`, or `-`, starting with a letter | `shop-ios` |
+| repo | A GitHub repository as `owner/name` | `acme/shop-ios` |
+| glob | A path pattern inside a repo: forward slashes, no empty, `.` or `..` part, `**` only as a whole part | `Sources/Auth/**` |
+| date | A real calendar date, `YYYY-MM-DD` | `2026-11-13` |
+| timestamp | ISO 8601 with a time zone. Stored in UTC with a trailing `Z`. | `2026-11-15T10:15:30Z` |
+| login | A GitHub account name | `pat-dev` |
+| revision | A full Git commit ID, 40 or 64 hex characters | |
+
+## 4. The Markdown header
+
+Rules, the AI use policy, notes, decision records, agent definitions, and skills start with a header between two `---` lines:
+
+```
+---
+title: How login tokens are refreshed
+paths: ["Sources/Auth/**", "Tests/AuthTests/**"]
+---
+```
+
+- The first line of the file is `---`. The header ends at the next `---` line, within 60 lines.
+- Each line is `key: value`. A key is lowercase letters, digits, and `_`, starting with a letter.
+- A value is plain text, or JSON when it starts with `[`, `{`, or `"`.
+- Plain text must be written in double quotes when it starts with a symbol, contains `: ` or ` #`, or ends with `:`.
+- Anything outside this small part of YAML is refused, not guessed at.
+
+## 5. JSON files
+
+### `tugboat.json`
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.team-repo/1"` |
+
+### `profile.json`
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.profile/1"` |
+| `project` | slug, at most 60 characters |
+| `app_repos` | Up to 50 objects: `github` (repo), `default_branch` (a branch name), `platform` (`ios` or `android`). Each repo once. |
+| `tracker` | `kind` (`jira` or `github-projects`) and `criteria_source`: `null`, or `kind` (`field`, `section`, or `task-list`) and `name` (text, at most 200) |
+| `ci_features` | Any of `secret-scan`, `guardrail-pack`, `dependency-verification`, each once |
+| `surfaces` | At least one of `claude-code`, `copilot-cli`, `copilot-vscode`, each once |
+| `approval_mode` | `teammate` or `owner` |
+| `minimum_tool_version` | A Tugboat version such as `0.52.0` |
+| `frameworks` | Any of `nist-ai-rmf`, each once |
+
+### `permissions/protected-paths.json`
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.protected-paths/1"` |
+| `paths` | Up to 500 objects: `pattern` (glob), `platform` (`ios`, `android`, or `any`), `reason` (text, at most 300). Each platform and pattern pair once. |
+
+### `permissions/ai-tools.json`
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.ai-tools/1"` |
+| `agent_tools` | Up to 100 entries: `id` (slug, at most 60), `name` (at most 100), optional `note` (at most 300) |
+| `models` | The same as `agent_tools` |
+| `mcp_servers` | The same, plus optional `hosts` and `commands`, each a list of 1 to 10 words |
+
+- A group with entries is the whole approved list for that group. An empty group means the team has not made that list yet, so nothing in it is ruled out.
+- An MCP server is known by how it runs, never by the name a developer gives it. `hosts`: lowercase host names of a remote server, matched exactly. `commands`: the program or package a local server runs, matched without its version.
+- One host or one command belongs to one server only.
+- Each `id` is unique in its group.
+
+### `estate/estate.json`
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.estate/1"` |
+| `apps` | Up to 50 apps: `id` (slug), `name`, `platform` (`ios` or `android`), `repo` (repo), `owner` (at most 100), `environments` (up to 20 slugs), `modules` |
+| `modules` (of an app) | Up to 500: `id` (slug), `paths` (1 to 50 globs), `owner` |
+
+## 6. Markdown files
+
+### `policies/ai-use.md`
+
+| Field | Value |
+|---|---|
+| `title` | At most 150 characters |
+| `status` | `example` or `adopted` |
+
+The body is at most 8,000 characters and has three `##` sections: `Data that must never enter a prompt`, `Accounts`, and `Accountability`. Only an `adopted` policy is given to an agent.
+
+### `policies/<scope>/<ID>.md`
+
+| Field | Value |
+|---|---|
+| `id` | `COM-NNN`, `IOS-NNN`, or `AND-NNN` |
+| `title` | At most 150 characters |
+| `scope` | `company`, `ios`, or `android`. It matches the ID's prefix and the folder. |
+| `mode` | `advisory` or `required` |
+| `status` | `example` or `adopted` |
+
+- The file name is the ID: `policies/ios/IOS-001.md`. Each ID once in the repo.
+- The body is the rule, at most 20,000 characters.
+- No other folder is allowed under `policies/`.
+- Only an `adopted` rule is applied. An `example` rule shows the format.
+
+### `knowledge/**/*.md`
+
+| Field | Value |
+|---|---|
+| `title` | At most 150 characters |
+| `owner` | The person or group who keeps the note true, at most 100 |
+| `repo` | The app repo the note is about |
+| `paths` | 1 to 50 globs: the code the note describes |
+| `last_verified` | date |
+
+A note is refused when it holds what looks like a secret, or reads like a raw chat transcript.
+
+### `decisions/DEC-NNNN-*.md`
+
+| Field | Value |
+|---|---|
+| `id` | `DEC-NNNN`. The file name starts with it. Each ID once. |
+| `title` | At most 150 characters |
+| `date` | date |
+| `status` | `proposed`, `accepted`, or `superseded` |
+| `paths` | Up to 50 globs. It may be empty. |
+| `repo` | Optional. With it, the record is about one app repo. Without it, the record holds for the whole project. |
+
+The body has four `##` sections: `Context`, `Options`, `Choice`, and `Reason`.
+
+### `agents/<name>.md`
+
+| Field | Value |
+|---|---|
+| `name` | slug, at most 60. The file name is the name. |
+| `description` | At most 300 characters |
+| `tools` | 1 to 50 tool names, each once |
+| `rules` | Up to 200 rule IDs, each in `policies/` |
+
+The body is the agent's instructions.
+
+### `skills/<name>/SKILL.md`
+
+| Field | Value |
+|---|---|
+| `name` | slug, at most 60. The folder has the same name. |
+| `description` | At most 1,000 characters |
+
+Other header fields are allowed and passed on, because agent tools define their own. The body should name the rules it applies by ID, such as `IOS-001`.
+
+## 7. `signers`
+
+One line for each key, in Git's "allowed signers" format for SSH signatures:
+
+```
+<GitHub account> namespaces="git" <key type> <public key>
+```
+
+- A line starts with one GitHub account name. A pattern or a list is refused.
+- The options allowed are `namespaces="git"`, `valid-after="…"`, and `valid-before="…"`.
+- Key types: `ssh-ed25519`, `sk-ssh-ed25519@openssh.com`, `ecdsa-sha2-nistp256`, `ecdsa-sha2-nistp384`, `ecdsa-sha2-nistp521`, `sk-ecdsa-sha2-nistp256@openssh.com`, `ssh-rsa`.
+- One key belongs to one account. At most 500 keys, and the file is at most 256 KiB.
+- Lines that are empty or start with `#` are ignored.
+- A retired key keeps its line with `valid-before`, so that the records it signed stay verified. It is never deleted.
+
+## 8. Which app repo gets what
+
+A reader works for one app repo at a time. The profile gives the repo's platform.
+
+| Content | Given to an app repo when |
+|---|---|
+| Rules | The rule is `adopted`, and its scope is `company` or the repo's platform |
+| AI use policy | It is `adopted` |
+| Protected paths | The entry's platform is `any` or the repo's platform |
+| Notes | The note's `repo` is this repo. The agent gets an index, then reads a note only when its task touches the note's `paths`. |
+| Decision records | The record has no `repo`, or its `repo` is this repo |
+| Agent definitions | The platform rules it names are this repo's platform, both platforms, or none |
+| Skills | The same, from the rule IDs its text names. A skill that names rules of both platforms, only company rules, or no rule goes to every repo. |
+| AI tool register | Always |
+| A repo that is not in the profile | Company rules only |
+
+## 9. How the team repo changes
+
+- **`main`** changes only through a pull request that a person merges. In `teammate` mode one approving review from any teammate is required. In `owner` mode a pull request is required with no approving review, because GitHub does not let an author approve their own pull request.
+- An agent may propose a change. It never approves or merges one.
+- **A reader uses the approved revision only**: the `main` it last fetched from GitHub, never the clone's working files. A local edit or a local commit in the clone never reaches an agent.
+- A reader gives the agent a read-only copy of that revision inside the app repo, ignored by Git.
+
+## 10. Task records
+
+Task records live on a second branch, `records`, and nowhere else.
+
+### Place
+
+One JSON file per record, at a path its own content gives:
+
+```
+jira/<KEY>/<id>.json                          jira/SHOP-123/20261115T101530Z-3f9a1c2b7d4e.json
+github-projects/<owner>/<name>/<number>/<id>.json
+```
+
+A record that is not at its own path is left out.
+
+### Rules
+
+- A record is written once and never edited. A second write to the same path is refused.
+- Publishing only adds files, in signed commits. Only `tug expire` removes files (below).
+- A record is at most 512 KiB.
+- The `id` is the time in UTC and 12 random hex characters: `20261115T101530Z-3f9a1c2b7d4e`. IDs sort by age and never collide.
+- Every read leaves out a record older than six calendar months, by its own `at`. `tug expire` removes them from the branch after a teammate confirms.
+- No record holds a raw chat transcript or source code beyond file paths. No field exists for either, and text that reads like a transcript is refused.
+
+### Who may be believed
+
+A reader uses a published record only when all of these hold:
+
+1. The commit that last added or changed its file is signed.
+2. Git finds the signing key in `signers` on the approved revision of `main`.
+3. The account that `signers` gives for that key is the record's `author`.
+4. The record holds nothing that looks like a secret.
+
+A record that fails is left out of every state, brief, and history, and the reader lists it with the reason. A record that this machine wrote and has not published yet is used: it never left the machine.
+
+### Fields every record has
+
+| Field | Value |
+|---|---|
+| `schema` | `tug.<kind>/N` |
+| `id` | As above |
+| `at` | timestamp |
+| `tool_version` | The version of the tool that wrote it |
+| `task` | `tracker` (`jira` or `github-projects`) and `key`: a Jira key such as `SHOP-123`, or a GitHub issue as `owner/name#311` |
+| `repo` | The app repo |
+| `platform` | `ios` or `android` |
+| `author` | login |
+| `machine` | One line, at most 100 characters |
+
+### Kinds
+
+| Kind | Schema | Fields beside the common ones |
+|---|---|---|
+| Claim | `tug.claim/1` | None |
+| Task event | `tug.task-event/1` | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `step`, `results`, `next_action`, `agent`; and `story` at the step `started`, `choice` at `choice-made`, `state` at `checkpoint` |
+| Report | `tug.report/1`; `tug.report/2` for a pull request report | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
+| Session summary | `tug.session-summary/1` | `branch`, `commit`, `session`, `surface` (both required), `summary`, `files_touched`, `decisions`, `open_questions` |
+| Handover note | `tug.handover/1` | `branch`, `commit`, `session`, `surface`, `reason`, `next_steps` |
+
+- `branch` is `null` for a detached HEAD. `commit` is a revision.
+- `session` and `surface` are both `null` for a record a person made in a terminal, or both set. `surface` is `claude-code`, `copilot-cli`, or `copilot-vscode`.
+- Steps: `started`, `plan-saved`, `checks-run`, `analysis-done`, `acceptance-reported`, `checkpoint`, `choice-made`, `resumed`.
+- A check result is `passed`, `failed`, `blocked`, or `untested`. The four stay distinct: blocked and untested are never shown as passed.
+- The nested fields of events and reports are defined in `src/tugboat/records.py`.
+
+## 11. What version 1 cannot hold for another reader
+
+Version 1 was written for mobile app repos and for the three agent tools Tugboat supports. A Piper project meets these limits. Each needs a new contract version. None is decided.
+
+| Limit in version 1 | Where | Effect on Piper |
+|---|---|---|
+| Platforms are `ios` and `android` only | `profile.json` `app_repos`, protected paths, estate, every record | A repo of another kind cannot be registered. Its records cannot be written. |
+| Rule scopes are `company`, `ios`, and `android` only | `policies/` | A team can give a non-mobile repo company rules only. |
+| Surfaces are `claude-code`, `copilot-cli`, and `copilot-vscode` only | `profile.json`, records | Codex cannot be named. A record from a Codex session cannot be written. |
+| Every record belongs to a tracker story | `task` in every record | A Piper work item with no Jira or GitHub story cannot be recorded. |
+| `tool_version` is a version of the writing tool, and no field names the tool | Every record | A reader cannot tell a Piper record from a Tugboat record. |
+| `minimum_tool_version` is one version | `profile.json` | It cannot set a minimum for Piper and for Tugboat at once. |
+
+Candidates for version 2, for owner review:
+
+- A platform value for repos that are not mobile, and a matching rule scope.
+- `codex` as a surface.
+- A `tool` field in every record, beside `tool_version`.
+- A minimum version for each tool in the profile.
+
+## 12. History
+
+| Version | Date | Change |
+|---|---|---|
+| 1 | 6 December 2026 | First written, from Tugboat 0.52.0. The format itself has been `tug.team-repo/1` since the first team repo. |
