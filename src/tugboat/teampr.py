@@ -49,7 +49,11 @@ def slugify(text: str, maximum: int = 40) -> str:
     return slug or "change"
 
 
-def _check_changes(changes: dict[str, bytes | None]) -> dict[str, bytes | None]:
+# The one marker a proposal may write: the move to contract version 2, which only `tug team upgrade` proposes.
+UPGRADED_MARKER = b'{\n  "schema": "tug.team-repo/2"\n}\n'
+
+
+def _check_changes(changes: dict[str, bytes | None], *, upgrade: bool = False) -> dict[str, bytes | None]:
     if not changes:
         raise TugError("there is nothing to propose")
     if len(changes) > MAX_FILES:
@@ -57,6 +61,9 @@ def _check_changes(changes: dict[str, bytes | None]) -> dict[str, bytes | None]:
     checked: dict[str, bytes | None] = {}
     for raw, content in changes.items():
         path = validate_relative_path(raw, "team repo path")
+        if upgrade and path == team_repo.MARKER and content == UPGRADED_MARKER:
+            checked[path] = content
+            continue
         if path.split("/")[0] not in PROPOSABLE:
             raise TugError(f"{path} is not in a part of the team repo that Tugboat may propose changes to ({', '.join(PROPOSABLE)})")
         if content is not None and len(content) > MAX_FILE_BYTES:
@@ -114,6 +121,7 @@ def propose(
     changes: dict[str, bytes | None],
     name: str | None = None,
     gh: str | None = None,
+    upgrade: bool = False,
 ) -> Proposal:
     """Push a branch with these changes and open a pull request for it.
 
@@ -127,7 +135,7 @@ def propose(
     body = body.strip()
     if len(body) > MAX_BODY:
         raise TugError(f"the description cannot exceed {MAX_BODY} characters")
-    changes = _check_changes(changes)
+    changes = _check_changes(changes, upgrade=upgrade)
 
     report = sync.sync_team_repo(address)
     if not report.usable:

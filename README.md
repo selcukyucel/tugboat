@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.54.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.55.0
 tug version
 ```
 
@@ -128,6 +128,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 |---|---|---|
 | `tug version` | Prints the installed version | Works |
 | `tug team new <folder>` | Writes the starter layout of a team repo into an empty folder | Works |
+| `tug team upgrade [--raise-minimum]` | Proposes the move of the team repo to contract version 2, in two pull requests | Works. Tested with a stand-in for GitHub. Not yet run on the pilot team repo. |
 | `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
 | `tug team propose` | Proposes a change to the team repo as a pull request | Works |
 | `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan is built. |
@@ -191,7 +192,15 @@ The format of a team repo is a versioned contract: [docs/team-repo-contract.md](
 - **Every file must match it.** `tug team check` refuses a JSON file whose schema belongs to another contract version, and a `policies/general/` folder in a version 1 repo.
 - **It writes what the team repo is on.** In a version 2 team repo, Tugboat writes version 2 records, each with `"tool": "tugboat"`, and a first profile of version 2, with a minimum version for Tugboat only. In a version 1 team repo it writes version 1, as before. The version comes from the copy of the team repo in the app repo: the same revision its records name.
 - **No tracker, no Tugboat.** `tug init` refuses a project whose profile names no tracker. Tugboat's daily loop starts from a story, so such a project is served by another tool, such as Piper.
-- **Not built yet:** `tug team upgrade`, which moves a team repo from version 1 to 2. Until then, a team repo stays on version 1.
+
+To move a team repo from version 1 to 2, in two pull requests that a person merges:
+
+1. `tug team upgrade --raise-minimum` proposes this tug's version as the project's minimum. A tug older than 0.53.0 cannot read version 2, and would stop at sync after the move. After the merge, each sync tells a teammate whose tug is older.
+2. When every teammate has updated, `tug team upgrade` proposes the move: `tugboat.json`, `profile.json`, `permissions/protected-paths.json`, and `estate/estate.json` get their version 2 schema. `minimum_tool_version` becomes `minimum_versions`. No rule, note, permission, or other content changes.
+
+- `tug team upgrade` refuses while the profile still accepts a tug older than 0.53.0, and names the first step.
+- It is the only proposal that may change `tugboat.json`, and only to version 2. `tug team propose` never changes it.
+- A person confirms each pull request in a terminal, or passes `--yes`.
 
 ## Rules
 

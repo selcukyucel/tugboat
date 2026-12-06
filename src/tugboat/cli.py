@@ -111,6 +111,16 @@ def _configure_team(parser: argparse.ArgumentParser) -> None:
     propose.add_argument("--remove", action="append", default=[], metavar="TEAM_PATH", help="remove a file from the team repo. Can be given more than once.")
     propose.add_argument("--team-repo", metavar="ADDRESS", help="the team repo. Not needed inside an app repo that Tugboat was set up in.")
     propose.add_argument("--yes", action="store_true", help="open the pull request without being asked")
+    upgrade = actions.add_parser(
+        "upgrade",
+        help="Propose the move of the team repo to contract version 2",
+        description="Move the team repo from contract version 1 to 2, in two pull requests that a person merges. "
+        "First `--raise-minimum`: the profile then needs a tug that reads version 2. When every teammate has updated, "
+        "run it without the option: it changes the schema of tugboat.json, profile.json, protected-paths.json, and estate.json, and nothing else.",
+    )
+    upgrade.add_argument("--raise-minimum", action="store_true", help="the first step: propose this tug's version as the project's minimum")
+    upgrade.add_argument("--team-repo", metavar="ADDRESS", help="the team repo. Not needed inside an app repo that Tugboat was set up in.")
+    upgrade.add_argument("--yes", action="store_true", help="open the pull request without being asked")
 
 
 def _team(args: argparse.Namespace) -> int:
@@ -126,6 +136,9 @@ def _team(args: argparse.Namespace) -> int:
 
     if args.team_command == "propose":
         return _team_propose(args)
+
+    if args.team_command == "upgrade":
+        return _team_upgrade(args)
 
     report = team_repo.check_team_repo(args.folder)
     for problem in report.problems:
@@ -574,6 +587,44 @@ def _team_propose(args: argparse.Namespace) -> int:
         if input("Open this pull request? [y/N] ").strip().lower() not in {"y", "yes"}:
             raise TugError("stopped. Nothing was proposed.")
     print(teampr.render(teampr.propose(address, title=args.title, body=body, changes=changes)))
+    return EXIT_OK
+
+
+def _team_upgrade(args: argparse.Namespace) -> int:
+    from tugboat import contractupgrade, paths, profile, sync, teampr
+
+    address = _team_repo_of(args.team_repo)
+    report = sync.sync_team_repo(address)  # the newest profile and marker
+    if not report.usable:
+        raise TugError(f"the team repo could not be reached ({report.error}). Nothing was proposed.")
+    clone = paths.team_repo_clone(address)
+    if args.raise_minimum:
+        proposed = contractupgrade.raise_minimum(clone)
+        title = f"Raise the minimum tug version to {installed_version()}"
+        lines = profile.changes(profile.approved(clone), proposed)
+        body = (
+            "The first step of the move to team repo contract version 2. "
+            f"tug {contractupgrade.READS_CONTRACT_2} and newer read version 2; an older tug would stop at sync after the move.\n\n"
+            + "\n".join(f"- {line}" for line in lines)
+            + "\n\nAfter the merge, each sync tells a teammate whose tug is older. When every teammate has updated, `tug team upgrade` proposes the move itself."
+        )
+        changes = {profile.FILE: profile.to_bytes(proposed)}
+    else:
+        move = contractupgrade.switch(clone)
+        title, body, changes, lines = move.title, move.body, move.changes, list(move.lines)
+    if not args.yes:
+        print(f"This opens a pull request in {address.slug}: {title}")
+        for line in lines:
+            print(f"  {line}")
+        if not sys.stdin.isatty():
+            raise TugError("a pull request needs a person to confirm it. Run this in a terminal, or pass --yes. Nothing was proposed.")
+        if input("Open this pull request? [y/N] ").strip().lower() not in {"y", "yes"}:
+            raise TugError("stopped. Nothing was proposed.")
+    print(teampr.render(teampr.propose(address, title=title, body=body, changes=dict(changes), name="contract-2", upgrade=not args.raise_minimum)))
+    if args.raise_minimum:
+        print("Next: when it is merged and every teammate has updated, run `tug team upgrade`.")
+    else:
+        print("Next: merge it when every teammate has updated. Each machine's next sync then works with contract version 2.")
     return EXIT_OK
 
 
