@@ -38,7 +38,7 @@ STATE_SCHEMA = "tug.app-state/1"
 COPY_FOLDER = "team"
 STATE_FILE = "state.json"
 # The parts of a team repo an agent needs. Anything else stays in the clone.
-COPIED = ("tugboat.json", "profile.json", "policies", "permissions", "knowledge", "decisions", "estate", "agents", "skills")
+COPIED = ("tugboat.json", "profile.json", "policies", "permissions", "knowledge", "decisions", "estate", "agents", "skills", "radar")
 MAX_FILES = 5000
 MAX_BYTES = 50 * 1024 * 1024
 ARCHIVE_TIMEOUT = 60.0

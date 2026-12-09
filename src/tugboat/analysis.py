@@ -49,6 +49,7 @@ class Prepared(NamedTuple):
     files: tuple[str, ...]
     diff: Path | None  # the diff file in the repo, for the reviewer to read
     reuse: Any | None  # the current analysis result of the task, when there is one; then nothing else is set up
+    radar: tuple[str, ...] = ()  # the dependencies the change adds, placed on the team's tech radar
 
 
 def _folder(repo: Path) -> Path:
@@ -121,8 +122,23 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
         "tracked": _tracked_state(repo),
         "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
+    lines, found = _radar(repo, address, base)
+    pending["radar_findings"] = found
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
-    return Prepared(commit, base, files, diff, None)
+    return Prepared(commit, base, files, diff, None, lines)
+
+
+def _radar(repo: Path, address, base: str) -> tuple[tuple[str, ...], list[dict[str, Any]]]:  # noqa: ANN001
+    """REQ-G34M-28: the dependencies the candidate adds, on the team's tech radar, and the findings for those on hold."""
+    from tugboat import hostfiles, radar
+
+    try:
+        entries, problem = radar.load(repo)
+        placed = radar.place(radar.for_platform(entries or [], hostfiles.repo_platform(repo, address)), radar.added(repo, base))
+    except (GitError, OSError) as error:
+        return (f"The tech radar was not checked: {error}.",), []
+    lines = ([f"The tech radar cannot be used: {problem}."] if problem else []) + (radar.describe(placed, entries) if placed else [])
+    return tuple(lines), radar.findings(placed)
 
 
 def reviewer_installed(repo: Path) -> bool:
@@ -168,6 +184,8 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
     if missed:
         listed = ", ".join(missed[:5]) + (f" and {len(missed) - 5} more" if len(missed) > 5 else "")
         return Verdict(records.UNTESTED, f"the review did not cover every changed file: {listed}", findings)
+    # Tugboat's own findings: an added dependency that the tech radar holds.
+    findings = findings + [finding for finding in pending.get("radar_findings", []) if isinstance(finding, dict)]
     return Verdict(records.FAILED if findings else records.PASSED, None, findings)
 
 

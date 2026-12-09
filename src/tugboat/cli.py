@@ -1131,6 +1131,50 @@ def _offer_publish(address, what: str) -> int:  # noqa: ANN001 - the address typ
     return EXIT_OK
 
 
+def _configure_radar(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    actions.add_parser("show", help="list the radar's entries for this repo's platform, by ring")
+    check = actions.add_parser("check", help="list the dependencies this branch adds, each with its ring", description="List the dependencies that this branch adds to the lock and build files, compared with where it left the default branch, each with its ring on the team's tech radar. Advisory: it never fails.")
+    check.add_argument("--base", metavar="REF", help="compare with this commit or branch instead")
+
+
+def _radar(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, hostfiles, radar
+    from tugboat.gitrun import GitError, git
+
+    repo = apprepo.find_app_repo(".")
+    address = _team_repo_of(None)
+    entries, problem = radar.load(repo)
+    if problem:
+        print(f"The tech radar cannot be used: {problem}.")
+    platform = hostfiles.repo_platform(repo, address)
+    shown = radar.for_platform(entries or [], platform)
+    if args.action == "show":
+        if entries is None and not problem:
+            print(f"The team repo has no tech radar. Add `{radar.FILE}` to the team repo through a pull request.")
+            return EXIT_OK
+        for ring, items in radar.entries_by_ring(shown).items():
+            print(f"{ring.capitalize()}: {', '.join(f'{entry.name} ({entry.ecosystem})' for entry in items) or 'none'}")
+        return EXIT_OK
+    base = args.base
+    if base is None:
+        entry = hostfiles.repo_entry(repo, address)
+        branch = entry.get("default_branch") if entry else None
+        try:
+            base = git("merge-base", "HEAD", f"refs/remotes/origin/{branch}", cwd=repo) if branch else None
+        except GitError:
+            base = None
+        if base is None:
+            raise TugError("the default branch of this repo was not fetched, so there is nothing to compare with. Pass --base REF.")
+    try:
+        placed = radar.place(shown, radar.added(repo, base))
+    except GitError as error:
+        raise TugError(f"the dependencies could not be read ({error.reason})") from error
+    for line in radar.describe(placed, entries):
+        print(line)
+    return EXIT_OK
+
+
 def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
@@ -1182,6 +1226,10 @@ def _analysis(args: argparse.Namespace) -> int:
         for path in prepared.files:
             print(f"  {path}")
         print(f"The diff: {prepared.diff.relative_to(repo).as_posix()}")
+        if prepared.radar:
+            print("Dependencies the change adds, on the team's tech radar:")
+            for line in prepared.radar:
+                print(f"  {line}")
         print(f"Hand both to the reviewer agent, in a context of its own. Then record its report with `tug analysis record` within {analysis.LIMIT_MINUTES} minutes.")
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
@@ -1462,6 +1510,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
+    Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),

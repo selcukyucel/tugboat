@@ -17,6 +17,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 - **A team file with a schema the reader does not know is refused**, not guessed at. `tug team check` reports it as an error.
 - **A record with a higher schema number than the reader knows is skipped**, and the reader says that a newer tool wrote it. A record is never refused as broken for being newer.
 - **A reader may ignore a whole folder it does not use**, such as the estate map. It must not apply part of a file.
+- **An optional file with its own schema does not raise the contract version** when a reader that does not know it can ignore it without misreading any other file. A reader that does not know it ignores it. The first is `radar/radar.json` (`tug.radar/1`), added on 9 December 2026 with Tugboat 0.56.0. Tugboat 0.55.0 and Piper ignore it.
 
 ## 2. Layout
 
@@ -31,6 +32,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 | `knowledge/**/*.md` | No | Markdown | — | One note about the code per file. Sub-folders are allowed. |
 | `decisions/DEC-NNNN-*.md` | No | Markdown | — | One decision record per file |
 | `estate/estate.json` | Yes | JSON | `tug.estate/1` | Apps, modules, owners, environments |
+| `radar/radar.json` | No | JSON | `tug.radar/1` | The tech radar: each library with a ring, `adopt`, `trial`, `assess`, or `hold`. Optional, from Tugboat 0.56.0. |
 | `agents/<name>.md` | No | Markdown | — | One approved agent definition per file |
 | `skills/<name>/SKILL.md` | No | Markdown | — | One skill per folder. Other files in the folder belong to the skill. |
 | `signers` | No (warned) | Text | — | The team's public SSH signing keys |

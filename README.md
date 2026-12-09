@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.55.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.56.0
 tug version
 ```
 
@@ -136,6 +136,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Run by the agent in the first session. | Works. Not yet tried with a real tracker. |
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |
 | `tug owner <path>` | Names the owner of a file or folder in an app repo, from the estate map | Works |
+| `tug radar show`, `check` | Lists the team's tech radar for this repo's platform, and the dependencies a branch adds with their ring | Works |
 | `tug notes [path...]` | Names the knowledge notes that cover a file or folder in an app repo | Works |
 | `tug capture status`, `accept`, `drop`, `propose` | Keeps the notes an agent drafted, records the developer's decision on each, and proposes the accepted ones in one pull request | Works. Not yet run in an agent session. |
 | `tug decision status`, `propose` | Lists the decision records an agent drafted, and proposes them as a pull request | Works. Not yet run in an agent session. |
@@ -274,6 +275,23 @@ An MCP server entry says how the server is recognised on a machine:
 The name a developer gives a server in their own settings is not used. Anyone can call any server "github".
 
 `tug doctor` compares the servers in the settings files of the project's agent tools with this list, and names each one that is not on it. A server that an account, a plugin, or an extension adds is in no settings file, so `tug doctor` does not see it, and says so.
+
+## Tech radar
+
+`radar/radar.json` in the team repo is the team's view of the libraries its apps use. Each entry has a ring: `adopt`, `trial`, `assess`, or `hold`.
+
+```json
+{"schema": "tug.radar/1",
+ "entries": [{"name": "Alamofire", "ecosystem": "swiftpm", "ring": "hold", "platform": "ios", "reason": "We use URLSession for networking."}]}
+```
+
+- **A name is read by its ecosystem.** SwiftPM: the package identity or its repository URL. CocoaPods: the pod name. Maven: `group:artifact`, or `group:*` for a whole group.
+- **Tugboat reads what a change adds** from `Package.resolved`, `Podfile.lock`, `*.gradle`, `*.gradle.kts`, and `libs.versions.toml`, compared with where the branch left the default branch.
+- **A dependency on `hold` is a finding of the code analysis.** `tug analysis prepare` lists each added dependency with its ring, and the recorded report holds the finding. The developer decides at the checkpoint.
+- **A dependency on `assess`, or not on the radar, is reported and is not a finding.** Nothing is blocked.
+- **The agent gets the radar** in the instruction file: the `hold` and `assess` entries for this repo's platform, and the rule to look a library up before it adds one.
+- `tug radar check` lists what a branch adds. `tug radar show` lists the radar for this repo's platform.
+- The file is optional. `tug team check` refuses one that is not valid. It changes through a pull request in the team repo.
 
 ## Estate map
 

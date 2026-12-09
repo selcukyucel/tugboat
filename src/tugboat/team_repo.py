@@ -146,6 +146,8 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
         check.warning(SECRET_SCAN_WORKFLOW, "is not there, and the project profile selects the CI secret scan. The check in each app repo would fail.")
     matches("permissions/protected-paths.json", check.json_file("permissions/protected-paths.json", formats.validate_protected_paths), "protected-paths")
     check.json_file("permissions/ai-tools.json", formats.validate_ai_tools)
+    from tugboat import radar
+    check.json_file(radar.FILE, radar.validate, required=False)
     estate = matches("estate/estate.json", check.json_file("estate/estate.json", formats.validate_estate), "estate")
     if estate and profile:
         # A repo name that is typed wrong here makes every owner lookup in that repo come back empty.

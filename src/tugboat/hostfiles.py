@@ -262,6 +262,10 @@ def _plan(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str],
     register = aitools.load(repo)
     if register.problem:
         problems.append(register.problem)
+    from tugboat import radar
+    radar_entries, radar_problem = radar.load(repo)
+    if radar_problem:
+        problems.append(radar_problem)
     estate_map = estate.load(repo)
     if estate_map.problem:
         problems.append(estate_map.problem)
@@ -279,6 +283,7 @@ def _plan(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str],
         rules.render(ruleset, state["revision"] if state else None),
         aiuse.render(policy),
         aitools.render(register),
+        radar.render(radar_entries, radar_problem, platform),
         estate.render(estate_map, remote.slug if remote else None),
         knowledge.render(notes, remote.slug if remote else None),
         decisions.render(records, remote.slug if remote else None),
