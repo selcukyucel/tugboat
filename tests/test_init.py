@@ -183,7 +183,8 @@ class FirstInitTests(InitCase):
         found = self.proposed()
         self.assertEqual((found["project"], found["tracker"]["kind"], found["approval_mode"], found["surfaces"]), ("shop", "jira", "teammate", ["copilot-cli"]))
         self.assertEqual(found["ci_features"], ["secret-scan", "guardrail-pack", "dependency-verification"])
-        self.assertIn("Their workflows are not built yet.", out)
+        self.assertIn("Note: the CI check (Guardrail pack) is saved as a choice. Its workflow is not built yet.", out)
+        self.assertEqual(out.count("Settings, Actions, General, Access"), 1)  # the note both checks share is said once
         self.assertNotIn("\n\n\n", out)
 
     def test_each_ci_feature_alone_and_none_give_a_valid_profile(self):

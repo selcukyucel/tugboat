@@ -6,6 +6,7 @@ from tugboat import ciworkflows, team_repo
 from test_init import FIRST, TEAM, InitCase
 
 CALLER = ".github/workflows/tugboat-secret-scan.yml"
+DEPS_CALLER = ".github/workflows/tugboat-dependency-verification.yml"
 OPTIONS = ("--yes", "--team-repo", TEAM, "--tracker", "github-projects", "--approval", "owner")
 
 
@@ -31,6 +32,26 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertIn("fetch-depth: 0", self.text)
         # The two commit IDs reach the shell through the environment, not by being pasted into the script.
         script = self.text[self.text.index("run: |", self.text.index("Scan the commits")) :]
+        self.assertNotIn("${{", script)
+
+
+class DependencyWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.text = team_repo.starter_layout()[".github/workflows/dependency-verification.yml"]
+
+    def test_it_can_be_called_reads_nothing_it_does_not_need_and_never_fails(self):
+        self.assertIn("workflow_call:", self.text)
+        self.assertIn("contents: read", self.text)
+        self.assertNotIn("contents: write", self.text)
+        self.assertIn("TEAM_REPO_TOKEN:", self.text)
+        self.assertIn("required: false", self.text)  # without the token, the radar is not read
+        self.assertIn("sparse-checkout: radar", self.text)  # of the team repo, only the radar
+        self.assertNotIn("exit 1", self.text)  # advisory
+        self.assertIn("--github", self.text)
+
+    def test_it_runs_the_released_tool_and_takes_the_commits_from_the_environment(self):
+        self.assertRegex(self.text, r"selcukyucel/tugboat@v\d+\.\d+\.\d+ tug deps verify")
+        script = self.text[self.text.index("run: |") :]
         self.assertNotIn("${{", script)
 
 
@@ -109,12 +130,27 @@ class CallerWorkflowTests(InitCase):
         self.assertIn("It is not what Tugboat writes, so it was left alone.", out)
         self.assertIn("# pinned by the CI owner", self.caller(self.ios).read_text(encoding="utf-8"))
 
-    def test_the_other_ci_features_are_saved_as_a_choice_only(self):
-        out = self.ok(self.ios, *OPTIONS, "--ci", "guardrail-pack,dependency-verification")
+    def test_the_guardrail_pack_is_saved_as_a_choice_only(self):
+        out = self.ok(self.ios, *OPTIONS, "--ci", "guardrail-pack")
         self.assertFalse((self.ios / ".github").exists())
-        self.assertIn("Note: the CI checks (Guardrail pack, Dependency verification) are saved as a choice. Their workflows are not built yet.", out)
-        out = self.ok(self.android_repo(), "--yes", "--team-repo", TEAM, "--ci", "secret-scan,guardrail-pack")
         self.assertIn("Note: the CI check (Guardrail pack) is saved as a choice. Its workflow is not built yet.", out)
+
+    def test_dependency_verification_gets_its_own_caller_next_to_the_scan(self):
+        out = self.ok(self.ios, *OPTIONS, "--ci", "secret-scan,dependency-verification")
+        text = (self.ios / DEPS_CALLER).read_text(encoding="utf-8")
+        self.assertIn("uses: acme/team/.github/workflows/dependency-verification.yml@main", text)
+        self.assertIn("team_repo: acme/team", text)
+        self.assertIn("TEAM_REPO_TOKEN: ${{ secrets.TEAM_REPO_TOKEN }}", text)  # only this one secret, not every secret of the repo
+        self.assertNotIn("inherit", text)
+        self.assertTrue(self.caller(self.ios).is_file())
+        self.assertIn(f"CI dependency verification: wrote {DEPS_CALLER}.", out)
+        self.assertIn("the check needs the secret TEAM_REPO_TOKEN", out)
+        self.assertNotIn("saved as a choice", out)
+        self.merge()
+        out = self.ok(self.ios, "--yes", "--ci", "secret-scan")
+        self.assertFalse((self.ios / DEPS_CALLER).exists())
+        self.assertTrue(self.caller(self.ios).is_file())
+        self.assertIn(f"so {DEPS_CALLER} was removed.", out)
 
     def android_repo(self):
         from test_init import ANDROID_FILES

@@ -177,8 +177,11 @@ class WhatStaysTests(RemoveCase):
         caller = self.ios / ciworkflows.CALLER
         caller.parent.mkdir(parents=True)
         caller.write_text(ciworkflows.caller_text(self.address), encoding="utf-8")
+        deps = self.ios / ciworkflows.FEATURES[ciworkflows.DEPENDENCY_VERIFICATION].caller
+        deps.write_text(ciworkflows.caller_text(self.address, ciworkflows.DEPENDENCY_VERIFICATION), encoding="utf-8")
         out = self.removed(self.ios, "--yes")
         self.assertIn(f"- {ciworkflows.CALLER}, which Tugboat wrote and nobody committed.", out)
+        self.assertIn(f"- {deps.relative_to(self.ios).as_posix()}, which Tugboat wrote and nobody committed.", out)
         self.assertTrue(self.untouched(self.ios))
         self.assertFalse((self.ios / ".github").exists())
 

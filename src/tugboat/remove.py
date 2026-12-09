@@ -42,7 +42,7 @@ CAPTURE = "capture"  # the folder under `.tugboat/` that holds drafts
 CAPTURE_STATE = "capture.json"
 GENERATED_ROOT = ".claude/"  # every generated file is under it
 MAX_NAMED = 4
-# What becomes of the workflow that calls the CI secret scan.
+# What becomes of a workflow that calls a CI check.
 CALLER_REMOVE, CALLER_COMMITTED, CALLER_CHANGED = "remove", "committed", "changed"
 
 
@@ -68,12 +68,12 @@ class Plan(NamedTuple):
     committed: tuple[str, ...]  # generated files that Git tracks now. They are left.
     local_folder: bool  # `.tugboat/` is there
     excludes: tuple[str, ...]  # the lines of Tugboat's block in the local exclude file
-    caller: str  # "", or one of the CALLER_ values
+    callers: tuple[tuple[str, str], ...]  # (path, one of the CALLER_ values) for each caller workflow that is there
     drafts: tuple[str, ...]  # drafts nobody proposed yet, from `.tugboat/capture/`
 
     @property
     def anything(self) -> bool:
-        return bool(self.hooks or self.rules or self.generated or self.local_folder or self.excludes or self.caller == CALLER_REMOVE)
+        return bool(self.hooks or self.rules or self.generated or self.local_folder or self.excludes or any(what == CALLER_REMOVE for _path, what in self.callers))
 
 
 class Result(NamedTuple):
@@ -145,15 +145,19 @@ def _address(repo: Path) -> TeamRepoAddress | None:
     return None
 
 
-def _caller(repo: Path, address: TeamRepoAddress | None) -> str:
-    file = repo / ciworkflows.CALLER
-    if not file.exists() and not file.is_symlink():
-        return ""
-    if _tracked(repo, [ciworkflows.CALLER]) or ciworkflows.is_committed(repo):
-        return CALLER_COMMITTED
-    if address is not None and ciworkflows.state(repo, address) == ciworkflows.OURS:
-        return CALLER_REMOVE
-    return CALLER_CHANGED
+def _callers(repo: Path, address: TeamRepoAddress | None) -> tuple[tuple[str, str], ...]:
+    found = []
+    for key, feature in ciworkflows.FEATURES.items():
+        file = repo / feature.caller
+        if not file.exists() and not file.is_symlink():
+            continue
+        if _tracked(repo, [feature.caller]) or ciworkflows.is_committed(repo, key):
+            found.append((feature.caller, CALLER_COMMITTED))
+        elif address is not None and ciworkflows.state(repo, address, key) == ciworkflows.OURS:
+            found.append((feature.caller, CALLER_REMOVE))
+        else:
+            found.append((feature.caller, CALLER_CHANGED))
+    return tuple(found)
 
 
 def read_plan(repo: Path) -> Plan:
@@ -179,7 +183,7 @@ def read_plan(repo: Path) -> Plan:
         committed=tuple(path for path in present if path in tracked),
         local_folder=apprepo.local_folder(repo).exists() or apprepo.local_folder(repo).is_symlink(),
         excludes=tuple(excludes),
-        caller=_caller(repo, address),
+        callers=_callers(repo, address),
         drafts=_drafts(repo),
     )
 
@@ -230,18 +234,20 @@ def render_plan(found: Plan) -> str:
         lines.append(f"- The folder {apprepo.LOCAL_FOLDER}/, with the read-only copy of the team repo and Tugboat's state for this repo.")
     if found.excludes:
         lines.append(f"- Tugboat's block of {_count(len(found.excludes), 'line')} in this repo's local Git exclude file. Every other line stays.")
-    if found.caller == CALLER_REMOVE:
-        lines.append(f"- {ciworkflows.CALLER}, which Tugboat wrote and nobody committed.")
+    for path, what in found.callers:
+        if what == CALLER_REMOVE:
+            lines.append(f"- {path}, which Tugboat wrote and nobody committed.")
 
     left = []
     if found.settings_tracked and (found.hooks or found.rules):
         left.append(f"- {settings}: Git tracks it in this repo, so Tugboat does not change it. Tugboat's hooks stay in it until a person takes them out.")
     if found.committed:
         left.append(f"- {_named(found.committed)}: Git tracks {'it' if len(found.committed) == 1 else 'them'} now, so {'it belongs' if len(found.committed) == 1 else 'they belong'} to the repo.")
-    if found.caller == CALLER_COMMITTED:
-        left.append(f"- {ciworkflows.CALLER}: it is committed, so it belongs to the repo. A pull request in this repo removes it.")
-    elif found.caller == CALLER_CHANGED:
-        left.append(f"- {ciworkflows.CALLER}: it is not what Tugboat writes, so somebody changed it.")
+    for path, what in found.callers:
+        if what == CALLER_COMMITTED:
+            left.append(f"- {path}: it is committed, so it belongs to the repo. A pull request in this repo removes it.")
+        elif what == CALLER_CHANGED:
+            left.append(f"- {path}: it is not what Tugboat writes, so somebody changed it.")
     left.append("- The team repo. The project profile still lists this repo, and what was merged or proposed there stays.")
     lines.append("It leaves:")
     lines.extend(left)
@@ -350,12 +356,14 @@ def execute(found: Plan, unpublished: str | None = None) -> Result:
     if removed:
         done.append(f"deleted {_count(removed, 'generated file')} under .claude/")
 
-    if found.caller == CALLER_REMOVE:
-        caller = repo / ciworkflows.CALLER
+    for path, what in found.callers:
+        if what != CALLER_REMOVE:
+            continue
+        caller = repo / path
         with contextlib.suppress(FileNotFoundError):
             caller.unlink()
         _prune_empty(caller.parent, repo)
-        done.append(f"deleted {ciworkflows.CALLER}")
+        done.append(f"deleted {path}")
 
     kept: Path | None = None
     local = apprepo.local_folder(repo)

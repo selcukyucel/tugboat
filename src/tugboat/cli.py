@@ -12,7 +12,8 @@ import os
 import sys
 import traceback
 from collections.abc import Callable, Sequence
-from typing import NamedTuple
+from pathlib import Path
+from typing import Any, NamedTuple
 
 from tugboat.errors import EXIT_ERROR, EXIT_NOT_BUILT, EXIT_OK, TugError
 from tugboat.version import installed_version
@@ -1156,22 +1157,94 @@ def _radar(args: argparse.Namespace) -> int:
         for ring, items in radar.entries_by_ring(shown).items():
             print(f"{ring.capitalize()}: {', '.join(f'{entry.name} ({entry.ecosystem})' for entry in items) or 'none'}")
         return EXIT_OK
-    base = args.base
-    if base is None:
-        entry = hostfiles.repo_entry(repo, address)
-        branch = entry.get("default_branch") if entry else None
-        try:
-            base = git("merge-base", "HEAD", f"refs/remotes/origin/{branch}", cwd=repo) if branch else None
-        except GitError:
-            base = None
-        if base is None:
-            raise TugError("the default branch of this repo was not fetched, so there is nothing to compare with. Pass --base REF.")
+    base = args.base or _default_base(repo, address)
     try:
         placed = radar.place(shown, radar.added(repo, base))
     except GitError as error:
         raise TugError(f"the dependencies could not be read ({error.reason})") from error
     for line in radar.describe(placed, entries):
         print(line)
+    return EXIT_OK
+
+
+def _default_base(repo: Path, address: Any) -> str:
+    """Where this branch left the repo's default branch, for the commands that look at what a branch adds."""
+    from tugboat import hostfiles
+    from tugboat.gitrun import GitError, git
+
+    entry = hostfiles.repo_entry(repo, address)
+    branch = entry.get("default_branch") if entry else None
+    try:
+        base = git("merge-base", "HEAD", f"refs/remotes/origin/{branch}", cwd=repo) if branch else None
+    except GitError:
+        base = None
+    if base is None:
+        raise TugError("the default branch of this repo was not fetched, so there is nothing to compare with. Pass --base REF.")
+    return base
+
+
+def _configure_deps(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    verify = actions.add_parser(
+        "verify",
+        help="check the dependencies a change adds: a pinned version, in the registry, and their ring on the radar",
+        description="For each dependency that the head adds and the base does not have: check that it pins a version, that the package "
+        "is in its registry at that version (Maven Central, Google's Maven repository, the Gradle plugin portal, CocoaPods Trunk, "
+        "or the tags of a Swift package's Git repository), and its ring on the team's tech radar. Advisory: it reports and never fails. "
+        "The CI dependency verification runs it for each pull request.",
+    )
+    verify.add_argument("--repo", metavar="PATH", default=".", help="the app repo (default: the current folder)")
+    verify.add_argument("--base", metavar="REF", help="compare with this commit (default: where this branch left the default branch)")
+    verify.add_argument("--head", metavar="REF", default="HEAD", help="the commit to check (default: HEAD)")
+    verify.add_argument("--radar", metavar="FILE", help="the tech radar to read (default: the one in this repo's copy of the team repo)")
+    verify.add_argument("--no-radar-reason", metavar="TEXT", help="why no radar is given: it goes into the report")
+    verify.add_argument("--github", action="store_true", help="in a GitHub workflow: write a warning for each finding and a summary of the run")
+
+
+def _deps(args: argparse.Namespace) -> int:
+    from tugboat import depcheck, radar
+    from tugboat.errors import DataError
+    from tugboat.gitrun import GitError
+    from tugboat.strict_json import read_json_file
+
+    repo = Path(args.repo).resolve()
+
+    def advisory_stop(message: str) -> int:
+        # In CI the check never fails the pull request: a check that cannot run says so, as a warning.
+        if args.github:
+            print(f"::warning title=Dependency verification::{message}")
+            return EXIT_OK
+        raise TugError(message)
+
+    entries: list[radar.Entry] | None = None
+    note = args.no_radar_reason
+    if args.radar:
+        try:
+            entries = radar.validate(read_json_file(Path(args.radar)))
+        except (DataError, OSError) as error:
+            note = f"The tech radar {args.radar} cannot be used ({error}), so the radar was not checked."
+    elif not args.github:
+        entries, problem = radar.load(repo)
+        if problem:
+            note = f"The tech radar cannot be used: {problem}."
+        elif entries is None:
+            note = note or "The team repo has no tech radar, so the radar was not checked."
+    try:
+        base = args.base or _default_base(repo, _team_repo_of(None))
+        checks = depcheck.verify(repo, base, args.head, entries)
+    except GitError as error:
+        return advisory_stop(f"the dependencies could not be read ({error.reason})")
+    except TugError as error:
+        return advisory_stop(str(error))
+    lines = depcheck.report(checks, entries is not None, note)
+    print("\n".join(lines))
+    if args.github:
+        for line in depcheck.annotations(checks, entries is not None):
+            print(line)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as handle:
+                handle.write("## Dependency verification\n\n" + "\n".join(lines) + "\n")
     return EXIT_OK
 
 
@@ -1511,6 +1584,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
+    Command("deps", "Verify the dependencies a change adds: `tug deps verify`. The CI dependency verification runs it", _deps, _configure_deps),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),

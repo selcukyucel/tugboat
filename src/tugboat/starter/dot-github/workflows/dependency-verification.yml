@@ -1,0 +1,69 @@
+name: Dependency verification
+
+# The CI dependency verification of this project. A project turns it on in its profile:
+# `tug init --ci dependency-verification`. Each app repo then gets a short workflow from `tug init`
+# that calls this one for every pull request.
+#
+# For each dependency that the pull request adds, `tug deps verify` checks that it pins a version,
+# that the package is in its registry at that version, and where it is on the team's tech radar.
+# The check is advisory: it writes a warning for each finding and a summary, and it does not fail.
+#
+# The tech radar is in this team repo, which is private as a rule. To read it, the check needs a token:
+# a fine-grained token with read access to the contents of this team repo only, saved in each app repo
+# (or in the organisation) as the secret TEAM_REPO_TOKEN. Without it, the radar part is not tested.
+
+on:
+  workflow_call:
+    inputs:
+      team_repo:
+        description: "The team repo, as owner/name. Its radar is read when a token is given."
+        type: string
+        required: true
+    secrets:
+      TEAM_REPO_TOKEN:
+        description: "Read access to the contents of the team repo, for its tech radar. Optional."
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify the dependencies the pull request adds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_TEAM_TOKEN: ${{ secrets.TEAM_REPO_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Get the team's tech radar
+        if: env.HAS_TEAM_TOKEN == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.team_repo }}
+          token: ${{ secrets.TEAM_REPO_TOKEN }}
+          path: team
+          sparse-checkout: radar
+          persist-credentials: false
+      - name: Verify the added dependencies
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -z "${BASE}" ] || [ -z "${HEAD}" ]; then
+            echo "This workflow checks the dependencies a pull request adds. It was started by something else, so it has nothing to check."
+            exit 0
+          fi
+          set -- --repo app --base "${BASE}" --head "${HEAD}" --github
+          if [ -f team/radar/radar.json ]; then
+            set -- "$@" --radar team/radar/radar.json
+          elif [ "${HAS_TEAM_TOKEN}" != "true" ]; then
+            set -- "$@" --no-radar-reason "The secret TEAM_REPO_TOKEN is not set, so the team's tech radar was not read."
+          else
+            set -- "$@" --no-radar-reason "The team repo has no radar/radar.json."
+          fi
+          pipx run --spec git+https://github.com/selcukyucel/tugboat@{{TUG_TAG}} tug deps verify "$@"

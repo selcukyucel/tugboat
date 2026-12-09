@@ -273,16 +273,11 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
     print(hostfiles.render(hostfiles.apply(found.root, address)))
     # The list `tug remove --all` works from.
     repolist.record(found.root, address.url)
-    # The one file Git is meant to see: the workflow that calls the CI secret scan. It is written, never committed.
-    ci = ciworkflows.apply(
-        found.root,
-        address,
-        ciworkflows.SECRET_SCAN in proposed["ci_features"],
-        team_has_scan=ciworkflows.reusable_present(paths.team_repo_clone(address)),
-    )
-    if ci.lines:
+    # The files Git is meant to see: the workflows that call the CI checks. They are written, never committed.
+    ci = ciworkflows.apply_all(found.root, address, proposed["ci_features"], paths.team_repo_clone(address))
+    if ci:
         print()
-        print("\n".join(ci.lines))
+        print("\n".join(ci))
 
     print()
     print(f"This repo is set up for the project '{proposed['project']}'.")

@@ -51,10 +51,8 @@ def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tupl
             f"The skill `{hostfiles.CRITERIA_SKILL}` finds it in an agent session and saves the developer's pick"
         )
     if repo is not None:
-        # Sync changes no file Git sees. It only says when the workflow for the CI secret scan and the profile disagree.
-        step = ciworkflows.unfinished(repo, address, working.profile["ci_features"])
-        if step:
-            steps.append(step)
+        # Sync changes no file Git sees. It only says when the workflows of the CI checks and the profile disagree.
+        steps += ciworkflows.unfinished(repo, address, working.profile["ci_features"])
     return tuple(steps), working.note, minimum
 
 

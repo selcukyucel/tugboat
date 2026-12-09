@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.56.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.57.0
 tug version
 ```
 
@@ -69,7 +69,7 @@ Next: start a new agent session in this repo. It begins with a Tugboat sync repo
 
 - `git status` shows nothing new. Everything Tugboat wrote is ignored by Git, through the repo's local exclude file.
 - When this app repo is not in the project profile yet, init offers a pull request in the team repo that adds it. A person merges it.
-- When the project uses the CI secret scan and the repo does not have its workflow file yet, init writes it and says so. That one file is meant to be committed: see "CI secret scan".
+- When the project uses a CI check (the secret scan, the dependency verification) and the repo does not have its workflow file yet, init writes it and says so. That file is meant to be committed: see "CI secret scan".
 - Do this once in each app repo you work in. From the second repo on, the team repo's address is offered and Enter accepts it.
 
 **5. Run the setup check** in the app repo:
@@ -131,12 +131,13 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug team upgrade [--raise-minimum]` | Proposes the move of the team repo to contract version 2, in two pull requests | Works. Tested with a stand-in for GitHub. Not yet run on the pilot team repo. |
 | `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
 | `tug team propose` | Proposes a change to the team repo as a pull request | Works |
-| `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan is built. |
+| `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan and the dependency verification are built. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Run by the agent in the first session. | Works. Not yet tried with a real tracker. |
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |
 | `tug owner <path>` | Names the owner of a file or folder in an app repo, from the estate map | Works |
 | `tug radar show`, `check` | Lists the team's tech radar for this repo's platform, and the dependencies a branch adds with their ring | Works |
+| `tug deps verify` | Checks each dependency a change adds: an exact version, in its registry, and its ring on the radar. Advisory. | Works. Tested with stand-ins for the registries. Not yet run in CI on the pilot. |
 | `tug notes [path...]` | Names the knowledge notes that cover a file or folder in an app repo | Works |
 | `tug capture status`, `accept`, `drop`, `propose` | Keeps the notes an agent drafted, records the developer's decision on each, and proposes the accepted ones in one pull request | Works. Not yet run in an agent session. |
 | `tug decision status`, `propose` | Lists the decision records an agent drafted, and proposes them as a pull request | Works. Not yet run in an agent session. |
@@ -646,7 +647,37 @@ Two things a person must do in GitHub. Tugboat cannot.
 
 A made-up secret in a test can fail the scan. gitleaks reads a `.gitleaks.toml` in the app repo, where a path or a value can be allowed.
 
-The other two optional CI checks, the guardrail pack and dependency verification, are saved as a choice and have no workflow yet.
+The guardrail pack is saved as a choice and has no workflow yet. The dependency verification is built: see the next section.
+
+## CI dependency verification (optional)
+
+A package with a name close to a known one is a known attack. So is a version range that picks up a new release nobody read. A project can turn on a check of each dependency that a pull request adds.
+
+```sh
+tug init --ci secret-scan,dependency-verification
+tug deps verify --base origin/main     # the same check, on your machine
+```
+
+For each dependency that the head adds and the base does not have, `tug deps verify` checks three things:
+
+1. **It pins an exact version.** A range, a `+`, `latest`, or a snapshot is not a pin. A Swift package that follows a branch is not pinned. A Maven library with no version, which a BOM or a platform pins, is reported as managed.
+2. **The package is in its registry, at that version.** Maven: Maven Central, Google's Maven repository, and the Gradle plugin portal. CocoaPods: the Trunk API. A Swift package: the tags of its Git repository. A registry that cannot be reached gives `untested`, never `passed`.
+3. **Its ring on the team's tech radar**, when the radar is given. A library on `hold`, or one the radar does not name, is a finding.
+
+Versions come from `Package.resolved`, `Podfile.lock`, `*.gradle`, `*.gradle.kts`, and the version catalog `libs.versions.toml`, with `version.ref` resolved.
+
+**The check is advisory.** It writes a warning on the file for each finding and a summary of the run, and it does not fail the pull request. A check that cannot run at all says so as a warning.
+
+It has the same two parts as the secret scan.
+
+| Part | Where | What it is |
+|---|---|---|
+| The check | The team repo, `.github/workflows/dependency-verification.yml` | A reusable workflow. It runs `tug deps verify` from the Tugboat release the starter layout names. |
+| The caller | Each app repo, `.github/workflows/tugboat-dependency-verification.yml` | A few lines that call the check for every pull request. `tug init` writes it, and removes it under the same rules as the scan's caller. |
+
+**The radar needs a token.** The radar is in the team repo, which is private as a rule, and a workflow's own token cannot read another private repo. Make a fine-grained token with read access to the contents of the team repo only. Save it as the secret `TEAM_REPO_TOKEN` in each app repo, or once in the organisation. The caller passes that one secret to the check, and no other. Without it the check still runs, and the report says that the radar was not read.
+
+In a team repo made before Tugboat 0.57.0, add `.github/workflows/dependency-verification.yml` from the starter layout (`tug team new` into an empty folder writes it). `tug team check` warns while the profile selects the check and the file is not there.
 
 ## Task records
 
@@ -1089,7 +1120,7 @@ Projects under `Pods/`, `Carthage/`, `node_modules/`, and similar folders are no
 
 A tool that is older than the profile's minimum tool version still sets up the repo. It proposes no profile change until it is updated.
 
-Of the optional CI checks, the secret scan has a workflow: see "CI secret scan". The other two are saved as a choice only.
+Of the optional CI checks, the secret scan and the dependency verification have a workflow: see "CI secret scan" and "CI dependency verification". The guardrail pack is saved as a choice only.
 
 ## The first agent session: where acceptance criteria are kept
 
@@ -1525,7 +1556,7 @@ Now a new agent session in the repo loads no Tugboat file, and no hook calls `tu
 
 What stays, on purpose:
 
-- **Files the repo tracks.** Tugboat writes one: `.github/workflows/tugboat-secret-scan.yml`, when the project uses the CI secret scan. Once committed it belongs to the project, not to your machine. Leave it.
+- **Files the repo tracks.** Tugboat writes two: `.github/workflows/tugboat-secret-scan.yml` and `.github/workflows/tugboat-dependency-verification.yml`, when the project uses those CI checks. Once committed they belong to the project, not to your machine. Leave them.
 - **The team repo.** The project profile still lists the app repo, and pull requests that were opened stay. An app repo leaves a project through a pull request in the team repo that takes it out of `profile.json`.
 
 ## When the `tug` command is missing

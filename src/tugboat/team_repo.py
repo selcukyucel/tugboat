@@ -16,7 +16,6 @@ from tugboat.version import installed_version
 
 MAX_MARKDOWN_BYTES = 512 * 1024
 MARKER = "tugboat.json"
-SECRET_SCAN_WORKFLOW = ".github/workflows/secret-scan.yml"
 PROFILE = "profile.json"
 # Builder bundles, from contract version 2. Piper owns the files inside.
 BUILDER = "builder"
@@ -142,8 +141,12 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
         check.warning(PROFILE, "is not there yet. `tug init` creates it.")
     else:
         profile = matches(PROFILE, check.json_file(PROFILE, formats.validate_profile), "profile")
-    if profile and "secret-scan" in profile["ci_features"] and not (root_path / SECRET_SCAN_WORKFLOW).is_file():
-        check.warning(SECRET_SCAN_WORKFLOW, "is not there, and the project profile selects the CI secret scan. The check in each app repo would fail.")
+    if profile:
+        from tugboat import ciworkflows
+        for key in profile["ci_features"]:
+            feature = ciworkflows.FEATURES.get(key)
+            if feature and not (root_path / feature.reusable).is_file():
+                check.warning(feature.reusable, f"is not there, and the project profile selects the {feature.label}. The check in each app repo would fail.")
     matches("permissions/protected-paths.json", check.json_file("permissions/protected-paths.json", formats.validate_protected_paths), "protected-paths")
     check.json_file("permissions/ai-tools.json", formats.validate_ai_tools)
     from tugboat import radar
