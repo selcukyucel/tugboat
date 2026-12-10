@@ -50,6 +50,7 @@ class Prepared(NamedTuple):
     diff: Path | None  # the diff file in the repo, for the reviewer to read
     reuse: Any | None  # the current analysis result of the task, when there is one; then nothing else is set up
     radar: tuple[str, ...] = ()  # the dependencies the change adds, placed on the team's tech radar
+    store: tuple[str, ...] = ()  # what the change does to what the App Store and Google Play see
 
 
 def _folder(repo: Path) -> Path:
@@ -124,8 +125,10 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
     }
     lines, found = _radar(repo, address, base)
     pending["radar_findings"] = found
+    store_lines, store_found = _store(repo, base)
+    pending["store_findings"] = store_found
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
-    return Prepared(commit, base, files, diff, None, lines)
+    return Prepared(commit, base, files, diff, None, lines, store_lines)
 
 
 def _radar(repo: Path, address, base: str) -> tuple[tuple[str, ...], list[dict[str, Any]]]:  # noqa: ANN001
@@ -139,6 +142,17 @@ def _radar(repo: Path, address, base: str) -> tuple[tuple[str, ...], list[dict[s
         return (f"The tech radar was not checked: {error}.",), []
     lines = ([f"The tech radar cannot be used: {problem}."] if problem else []) + (radar.describe(placed, entries) if placed else [])
     return tuple(lines), radar.findings(placed)
+
+
+def _store(repo: Path, base: str) -> tuple[tuple[str, ...], list[dict[str, Any]]]:
+    """REQ-G34M-35: what the candidate does to what the stores see, and the findings for what a person must update."""
+    from tugboat import storecheck
+
+    try:
+        items = storecheck.check(repo, base)
+    except (GitError, OSError) as error:
+        return (f"The store and privacy checks did not run: {error}.",), []
+    return tuple(storecheck.describe(items)), storecheck.findings(items)
 
 
 def reviewer_installed(repo: Path) -> bool:
@@ -184,8 +198,9 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
     if missed:
         listed = ", ".join(missed[:5]) + (f" and {len(missed) - 5} more" if len(missed) > 5 else "")
         return Verdict(records.UNTESTED, f"the review did not cover every changed file: {listed}", findings)
-    # Tugboat's own findings: an added dependency that the tech radar holds.
-    findings = findings + [finding for finding in pending.get("radar_findings", []) if isinstance(finding, dict)]
+    # Tugboat's own findings: an added dependency that the tech radar holds, and what the stores will see.
+    for key in ("radar_findings", "store_findings"):
+        findings = findings + [finding for finding in pending.get(key, []) if isinstance(finding, dict)]
     return Verdict(records.FAILED if findings else records.PASSED, None, findings)
 
 

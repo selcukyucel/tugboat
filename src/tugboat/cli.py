@@ -1183,6 +1183,39 @@ def _default_base(repo: Path, address: Any) -> str:
     return base
 
 
+def _configure_store(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    check = actions.add_parser(
+        "check",
+        help="list what this branch does to what the App Store and Google Play see",
+        description="Compare this branch with where it left the default branch, and list the changes to permissions, usage descriptions, "
+        "entitlements, privacy manifests, cleartext traffic, and the SDKs it adds, each with what a person must update outside the code. "
+        "Advisory: it never fails. The code analysis reports the same findings.",
+    )
+    check.add_argument("--base", metavar="REF", help="compare with this commit or branch instead")
+
+
+def _store(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, storecheck
+    from tugboat.gitrun import GitError
+
+    repo = apprepo.find_app_repo(".")
+    base = args.base or _default_base(repo, _team_repo_of(None))
+    try:
+        items = storecheck.check(repo, base)
+    except GitError as error:
+        raise TugError(f"the change could not be read ({error.reason})") from error
+    if not items:
+        print("Nothing in this change touches what the App Store or Google Play see.")
+        return EXIT_OK
+    found = storecheck.findings(items)
+    print(f"{len(items)} change{'s' if len(items) != 1 else ''} the stores see, {len(found)} of them {'a finding' if len(found) == 1 else 'findings'}:")
+    for line in storecheck.describe(items):
+        print(line)
+    print("Advisory: nothing is blocked. The code analysis reports the same findings, and you decide at the checkpoint.")
+    return EXIT_OK
+
+
 def _configure_deps(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     verify = actions.add_parser(
@@ -1302,6 +1335,10 @@ def _analysis(args: argparse.Namespace) -> int:
         if prepared.radar:
             print("Dependencies the change adds, on the team's tech radar:")
             for line in prepared.radar:
+                print(f"  {line}")
+        if prepared.store:
+            print("What the change does to what the App Store and Google Play see:")
+            for line in prepared.store:
                 print(f"  {line}")
         print(f"Hand both to the reviewer agent, in a context of its own. Then record its report with `tug analysis record` within {analysis.LIMIT_MINUTES} minutes.")
         return EXIT_OK
@@ -1584,6 +1621,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
+    Command("store", "What a change does to what the App Store and Google Play see: `tug store check`", _store, _configure_store),
     Command("deps", "Verify the dependencies a change adds: `tug deps verify`. The CI dependency verification runs it", _deps, _configure_deps),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),

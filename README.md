@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.57.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.58.0
 tug version
 ```
 
@@ -137,6 +137,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |
 | `tug owner <path>` | Names the owner of a file or folder in an app repo, from the estate map | Works |
 | `tug radar show`, `check` | Lists the team's tech radar for this repo's platform, and the dependencies a branch adds with their ring | Works |
+| `tug store check` | Lists what a branch does to what the App Store and Google Play see: permissions, usage descriptions, entitlements, privacy manifests, cleartext traffic, data SDKs. Advisory. | Works. Tried on the Sportio iOS and Android repos. |
 | `tug deps verify` | Checks each dependency a change adds: an exact version, in its registry, and its ring on the radar. Advisory. | Works. Tested with stand-ins for the registries. Not yet run in CI on the pilot. |
 | `tug notes [path...]` | Names the knowledge notes that cover a file or folder in an app repo | Works |
 | `tug capture status`, `accept`, `drop`, `propose` | Keeps the notes an agent drafted, records the developer's decision on each, and proposes the accepted ones in one pull request | Works. Not yet run in an agent session. |
@@ -293,6 +294,25 @@ The name a developer gives a server in their own settings is not used. Anyone ca
 - **The agent gets the radar** in the instruction file: the `hold` and `assess` entries for this repo's platform, and the rule to look a library up before it adds one.
 - `tug radar check` lists what a branch adds. `tug radar show` lists the radar for this repo's platform.
 - The file is optional. `tug team check` refuses one that is not valid. It changes through a pull request in the team repo.
+
+## Store and privacy checks
+
+A change can need work outside the code before a release: the App Store privacy details, the Play data safety form, a Play Console declaration, or a reason in a privacy manifest. Tugboat compares a change with its base and says what.
+
+| Platform | What it reads | A finding |
+|---|---|---|
+| iOS | `Info.plist`, the `INFOPLIST_KEY_` build settings in `project.pbxproj` | An added usage description. Tracking (`NSUserTrackingUsageDescription`) is medium. An added background mode. App Transport Security turned off, or plain HTTP for a domain. |
+| iOS | `*.entitlements` | An added entitlement: the capability must be on the app's identifier and in its profile. |
+| iOS | `PrivacyInfo.xcprivacy` | Tracking turned on, a tracking domain, a collected data type. A removed manifest is medium. |
+| iOS | Code the change adds | A required-reason API (user defaults, file timestamps, system boot time, disk space, active keyboards) that no privacy manifest in the repo declares. Medium: App Store Connect refuses the upload. The match is by name, so it can be wrong. |
+| Android | `AndroidManifest.xml` | An added runtime permission (low), or one Google Play restricts (medium). Cleartext traffic for the whole app. An added foreground service type. |
+| Android | `res/xml/` | A network security configuration that allows cleartext traffic. |
+| Both | The SDKs the change adds | One on a short list of SDKs known to collect data, such as Firebase, OneSignal, or Sentry. |
+
+- **The findings join the code analysis**, as the tech radar's do. A clean review then records the analysis as failed with them, and the developer decides at the checkpoint. Nothing is blocked.
+- **Reported, not a finding:** a normal Android permission, a removed permission or usage description, an added privacy manifest, and an SDK that is not on the list.
+- `tug store check` lists the same for a branch. The instruction file tells the agent to say when it adds a permission, an entitlement, a usage description, or an SDK.
+- **What Tugboat cannot see:** the Play data safety form is not in the repo, and a library can add permissions that only the merged manifest of a build shows. Each finding names what a person must check.
 
 ## Estate map
 
