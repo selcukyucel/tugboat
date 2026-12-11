@@ -670,6 +670,9 @@ def _configure_checks(parser: argparse.ArgumentParser) -> None:
     for step in ("build", "test", "lint"):
         own.add_argument(f"--{step}", metavar="COMMAND", help=f"the repo's own {step} command")
     actions.add_parser("show", help="check the build and test profile and print what each check runs", description="Check `tugboat-checks.json` and print what it names and the command each check runs. Reads only. `tug doctor` checks the toolchain it names.")
+    size = actions.add_parser("size", help="compare the change with the size limits in the team's rules")
+    size.add_argument("--base", metavar="REF", help="compare the tracked working tree with this commit or branch")
+    size.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
     run = actions.add_parser("run", help="run the build, test, and lint of the profile, and record the results for your task", description="Run the steps of `tugboat-checks.json` from the repo root, and give each a result: passed, failed, blocked, or untested. The output goes to a log on this machine. The results are recorded for the task this machine holds in the repo, when tracked files have no uncommitted change. A test run can take many minutes.")
     run.add_argument("--step", action="append", choices=("build", "test", "lint"), help="run only this step; give it more than once for more")
     run.add_argument("--key", metavar="KEY", help="the task to record the results for, when this machine holds more than one")
@@ -686,8 +689,18 @@ def _checks(args: argparse.Namespace) -> int:
     from tugboat.errors import DataError
 
     repo = apprepo.find_app_repo(".")
+    if args.action == "size":
+        from tugboat import changesize
+
+        state = teamcopy.read_state(repo)
+        if state is None:
+            raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+        address = parse_team_repo_address(state["team_repo"])
+        for line in changesize.inspect(repo, address, base=args.base, key=args.key, show_within=True):
+            print(line)
+        return EXIT_OK
     if args.action == "run":
-        from tugboat import checkrun
+        from tugboat import changesize, checkrun
 
         if (args.session is None) != (args.surface is None):
             raise TugError("give --session and --surface together, or neither.")
@@ -700,9 +713,12 @@ def _checks(args: argparse.Namespace) -> int:
         state = teamcopy.read_state(repo)
         if state is None:
             raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+        address = parse_team_repo_address(state["team_repo"])
+        for line in changesize.inspect(repo, address, key=args.key):
+            print(line)
         remote = detect.remote_address(repo)
         outcomes = checkrun.run(repo, build, remote.slug if remote else repo.name, only=tuple(args.step or ()), minutes=args.minutes)
-        print(checkrun.record(repo, parse_team_repo_address(state["team_repo"]), outcomes, key=args.key, session=args.session, surface=args.surface))
+        print(checkrun.record(repo, address, outcomes, key=args.key, session=args.session, surface=args.surface))
         return EXIT_OK
     if args.action == "show":
         try:
@@ -1614,7 +1630,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("protected", "Say whether a file or folder in this app repo is a protected path, and why", _protected, _configure_protected),
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
-    Command("checks", "Write or show this app repo's build and test profile: `tug checks new`, `show`", _checks, _configure_checks),
+    Command("checks", "Set up or run build and test checks, or review change size", _checks, _configure_checks),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),

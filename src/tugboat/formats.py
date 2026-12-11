@@ -361,6 +361,26 @@ def validate_estate(data: object) -> dict[str, Any]:
 # ------------------------------------------------------------ Markdown files
 
 
+_FENCED_CODE = re.compile(
+    r"^ {0,3}(?P<fence>(?P<mark>`|~)(?P=mark){2,})[^\n]*(?:\n|\Z)"
+    r".*?(?:^ {0,3}(?P=fence)(?P=mark)*[ \t]*(?:\r?\n|\Z)|\Z)",
+    re.M | re.S,
+)
+_CHANGE_SIZE_SECTION = re.compile(r"^## Change-size limit[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
+
+
+def _change_size_limit(body: str, mode: str) -> int | None:
+    sections = _CHANGE_SIZE_SECTION.findall(_FENCED_CODE.sub("\n", body))
+    if not sections:
+        return None
+    limit = sections[0].strip()
+    if len(sections) != 1 or not re.fullmatch(r"[1-9][0-9]{0,8}", limit):
+        raise DataError("rule must have one 'Change-size limit' section with a whole number from 1 to 999999999")
+    if mode != "advisory":
+        raise DataError("a rule with a 'Change-size limit' section must be advisory")
+    return int(limit)
+
+
 def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) -> dict[str, Any]:
     """policies/<scope>/<ID>.md: one engineering rule. The scope `general` needs contract version 2."""
     label = "rule"
@@ -369,13 +389,16 @@ def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) ->
     scope = require_choice(fields["scope"], "rule scope", frozenset(contract_scopes(contract)))
     if not rule_id.startswith(RULE_SCOPES[scope] + "-"):
         raise DataError(f"rule id {rule_id} does not match scope '{scope}', whose IDs start with {RULE_SCOPES[scope]}-")
+    mode = require_choice(fields["mode"], "rule mode", RULE_MODES)
+    text = _body(body, label)
     return {
         "id": rule_id,
         "title": require_text(fields["title"], "rule title", 150),
         "scope": scope,
-        "mode": require_choice(fields["mode"], "rule mode", RULE_MODES),
+        "mode": mode,
         "status": require_choice(fields["status"], "rule status", RULE_STATUSES),
-        "text": _body(body, "rule"),
+        "text": text,
+        "change_size_limit": _change_size_limit(text, mode),
     }
 
 

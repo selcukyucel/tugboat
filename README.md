@@ -1312,6 +1312,20 @@ Each step runs from the repo root, its output goes to a log in `~/.tugboat/logs/
 - **A device test** (a task such as `connectedDebugAndroidTest`, in the repo's own test command) is blocked before it runs when `adb` lists no device or emulator. Tugboat's own Android test command runs the unit tests, `test<Variant>UnitTest`, which need no device.
 - **Gradle's signs of blocked are read only when the step did not succeed**, and not when a test failed: a test that fails with a network error failed, it was not blocked.
 
+### Change size
+
+Set the agreed limit in an adopted advisory rule in the team repo. Add this section to the rule body with the team's limit in place of `500`.
+
+```markdown
+## Change-size limit
+
+500
+```
+
+After the team merges the rule, run `tug sync` in the app repo. Run `tug checks size` to see the line count and the limits that apply. `tug checks run` shows a warning and a suggested split when the count exceeds a limit. The warning is advisory and leaves the build, test, and lint results intact.
+
+The count adds inserted and deleted text lines in the tracked Git diff. It includes staged and unstaged edits. Binary files are counted separately. Tugboat compares against where the branch left the default branch, or where the task started if needed. Use `tug checks size --base REF` to select the base.
+
 ### The code analysis
 
 After the checks have run, the agent runs the built-in skill `tug-analyse-code` without being asked. The reviewer agent reads the change in a context of its own and reports; Tugboat records the report.

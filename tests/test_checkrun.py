@@ -7,6 +7,7 @@ from unittest import mock
 from tugboat import brief, checkrun, checksprofile, recordstore
 
 from test_knowledge import GITHUB_TOKEN
+from test_rules import rule
 from test_taskstart import KEY, StartCase
 
 REPO = Path("/work/shop-ios")
@@ -137,6 +138,70 @@ class RecordTests(StartCase):
         stored = [item.record for item in recordstore.read_all(self.address).records]
         self.assertNotIn(GITHUB_TOKEN, json.dumps(stored))
         self.assertIn("- test: failed", brief.build(self.ios, self.address))
+
+
+class ChangeSizeTests(StartCase):
+    def test_only_applicable_limits_warn_and_the_checks_keep_their_own_results(self):
+        code, out, err = self.tug(self.ios, "checks", "size")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("no applicable team rule", out)
+
+        self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
+        for rule_id, limit, status, origin in (
+            ("COM-005", 4, "adopted", ""),
+            ("IOS-005", 5, "adopted", ""),
+            ("AND-005", 1, "adopted", ""),
+            ("COM-006", 1, "example", ""),
+            ("COM-007", 1, "adopted", f"\n\n## Origin\n\nSuggested in the task `{KEY}`."),
+        ):
+            path, text = rule(rule_id, "Keep changes small", status=status, body=f"Keep changes small.\n\n## Change-size limit\n\n{limit}{origin}")
+            self.push(path, text)
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+
+        code, out, err = self.tug(self.ios, "checks", "size", "--base", "HEAD")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("0 lines (0 added, 0 deleted)", out)
+        code, out, err = self.tug(self.ios, "checks", "size", "--base", "missing-base")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Change size unavailable", out)
+
+        cfg = checksprofile.path(self.ios)
+        cfg.write_text(json.dumps(profile(build=["sh", "-c", "exit 0"])), encoding="utf-8")
+        original = self.ios / "Shop/App.swift"
+        original.write_text("// original\n", encoding="utf-8")
+        (self.ios / "notes.txt").write_text("notes for the review\n", encoding="utf-8")
+        self.git(self.ios, "add", "-A")
+        self.git(self.ios, "commit", "--quiet", "-m", "Set up the candidate base")
+        self.assertEqual(self.start_cli(KEY)[0], 0)
+        self.git(self.ios, "mv", "notes.txt", "new notes.txt")
+        (self.ios / "Shop/Other.swift").write_text("// other\n", encoding="utf-8")
+        (self.ios / "asset.bin").write_bytes(b"binary\0data")
+        self.git(self.ios, "add", "Shop/Other.swift", "asset.bin")
+        original.write_text("// first\n// second\n", encoding="utf-8")
+        (self.ios / "untracked.swift").write_text("ignored for this count\n" * 20, encoding="utf-8")
+
+        code, out, err = self.tug(self.ios, "checks", "size")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("4 lines (3 added, 1 deleted)", out)
+        self.assertIn("Binary files outside the line count: 1", out)
+        self.assertIn("Within the COM-005 limit of 4", out)
+        self.assertNotIn("Warning", out)
+        for ignored in ("COM-006", "COM-007", "AND-005"):
+            self.assertNotIn(ignored, out)
+
+        original.write_text("// first\n// second\n// third\n", encoding="utf-8")
+        self.git(self.ios, "add", "Shop/App.swift")
+        self.git(self.ios, "commit", "--quiet", "-m", "Grow the candidate")
+        with mock.patch.object(checkrun, "preflight", return_value=None):
+            code, out, err = self.tug(self.ios, "checks", "run", "--step", "build")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("5 lines (4 added, 1 deleted)", out)
+        self.assertIn("Warning (COM-005). This change exceeds the limit of 4", out)
+        self.assertNotIn("Warning (IOS-005)", out)
+        self.assertIn('change to "Shop/App.swift" and its related tests', out)
+        self.assertIn("build: passed", out)
+        report = next(record for record in self.mine() if record.get("report") == "checks")
+        self.assertEqual([(check["name"], check["status"]) for check in report["checks"]], [("build", "passed")])
 
 
 if __name__ == "__main__":

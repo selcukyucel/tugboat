@@ -209,6 +209,24 @@ class ContractTwoFormatTests(Cases):
 
 
 class MarkdownFormatTests(Cases):
+    def test_a_change_size_limit_is_optional_positive_and_advisory(self):
+        body = "Keep changes small.\n\n## Change-size limit\n\n500\n\n## Why\n\nReview is easier."
+        for contract in (1, 2):
+            self.assertEqual(formats.validate_rule(dict(RULE), body, contract=contract)["change_size_limit"], 500)
+        for fence in ("```", "~~~"):
+            example = f"## Example\n\n{fence}markdown\n## Change-size limit\n\n1\n{fence}"
+            self.assertIsNone(formats.validate_rule(dict(RULE), example)["change_size_limit"])
+            self.assertEqual(formats.validate_rule(dict(RULE), f"{example}\n\n{body}")["change_size_limit"], 500)
+        self.refuse(
+            formats.validate_rule,
+            {
+                "zero": ((dict(RULE), body.replace("500", "0")), "with a whole number"),
+                "no limit": ((dict(RULE), "## Change-size limit"), "with a whole number"),
+                "duplicate": ((dict(RULE), body + "\n\n## Change-size limit\n\n200"), "must have one"),
+                "required": ((changed(RULE, mode="required"), body), "must be advisory"),
+            },
+        )
+
     def test_rule(self):
         rule = formats.validate_rule(dict(RULE), "\nUse Swift Testing.\n")
         self.assertEqual((rule["id"], rule["mode"], rule["text"]), ("IOS-001", "advisory", "Use Swift Testing."))

@@ -60,6 +60,10 @@ An agent that works in an iOS app repo gets the adopted `company/` rules and the
 
 When two rules conflict, or the work cannot follow a rule, the agent shows that to the developer. It does not choose, and it cannot grant an exception.
 
+## Change-size rule
+
+To set a size limit, add a `## Change-size limit` section to the body of an advisory rule. Put the agreed positive whole number on its own line under the heading. When the rule is adopted, `tug checks size` compares it with the number of added and deleted text lines. `tug checks run` warns when the change exceeds the limit and suggests a split.
+
 ## The AI use policy
 
 `ai-use.md` in this folder is one page that says how the team uses AI tools. It is not a rule file and has no ID.

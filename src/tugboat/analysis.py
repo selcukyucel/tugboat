@@ -72,19 +72,24 @@ def _tracked_state(repo: Path) -> str:
     return hashlib.sha256((listed + "\0" + status).encode("utf-8", "replace")).hexdigest()
 
 
-def _base(repo: Path, state, default_branch: str | None) -> str | None:  # noqa: ANN001
+def candidate_base(repo: Path, state, default_branch: str | None, *, allow_unchanged: bool = False) -> str | None:  # noqa: ANN001
     """What the candidate is compared with: where it left the default branch, else where the task started."""
+    head = _ask(repo, "rev-parse", "HEAD")
+    found = None
     if default_branch:
         found = _ask(repo, "merge-base", "HEAD", f"refs/remotes/origin/{default_branch}")
-        if found and found != _ask(repo, "rev-parse", "HEAD"):
+        if found and found != head:
             return found
-    started = next((item.record["commit"] for item in state.history if records.kind_of(item.record) == records.EVENT and item.record["step"] == records.STARTED), None)
-    if started and started != _ask(repo, "rev-parse", "HEAD"):
+    history = state.history if state else ()
+    started = next((item.record["commit"] for item in history if records.kind_of(item.record) == records.EVENT and item.record["step"] == records.STARTED), None)
+    if started and started != head:
         try:
             git("merge-base", "--is-ancestor", started, "HEAD", cwd=repo)
             return started
         except GitError:
             pass
+    if allow_unchanged:
+        return found or (started if started == head else None)
     return None
 
 
@@ -102,7 +107,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
     earlier = next((result for result in (current.results if current else ()) if result.name == RESULT), None)
     if earlier is not None and earlier.current and earlier.status in {records.PASSED, records.FAILED}:
         return Prepared(commit, "", (), None, earlier)
-    base = _base(repo, state, default_branch)
+    base = candidate_base(repo, state, default_branch)
     if base is None:
         raise TugError("there is no change to analyse: this commit is where the task started, and the default branch was not fetched.")
     files = tuple(path for path in git("diff", "--name-only", "--no-renames", "-z", base, commit, cwd=repo).split("\0") if path)

@@ -36,6 +36,7 @@ class Rule(NamedTuple):
     statement: str  # what the rule says, without its reason and its check
     path: str  # the rule's file, relative to the app repo
     origin: str | None = None  # the task a suggestion of this rule came from: it is not applied to that task
+    change_size_limit: int | None = None
 
 
 ORIGIN = re.compile(r"^## Origin\s*\n+\s*Suggested in the task `([^`\n]{1,200})`", re.M)
@@ -76,7 +77,7 @@ def _read(file: Path, scope: str) -> Rule:
     if file.name != f"{rule['id']}.md":
         raise DataError(f"must be named {rule['id']}.md, after its id")
     path = f"{COPY}/policies/{scope}/{file.name}"
-    return Rule(rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path, origin_of(rule["text"]))
+    return Rule(rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path, origin_of(rule["text"]), rule["change_size_limit"])
 
 
 def load(repo: Path, platform: str | None) -> RuleSet:

@@ -156,6 +156,7 @@ The body is at most 8,000 characters and has three `##` sections: `Data that mus
 - The body is the rule, at most 20,000 characters.
 - No other folder is allowed under `policies/`.
 - Only an `adopted` rule is applied. An `example` rule shows the format.
+- An advisory rule can include a `## Change-size limit` section in its body. This section contains one whole number from 1 to 999999999. Tugboat warns when the total number of added and deleted text lines exceeds that limit.
 
 ### `knowledge/**/*.md`
 
