@@ -83,7 +83,7 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     report = next((item.record for item in state.history if item.record["id"] == accepted.report), None)
     if report is None:
         raise TugError("the acceptance report's record is not on this machine. Run the skill `tug-acceptance-report` again first.")
-    base = analysis._base(repo, state, default_branch)
+    base = analysis.candidate_base(repo, state, default_branch)
     listed = _ask(repo, "diff", "--name-only", "--no-renames", base, "HEAD") if base else None
     files = tuple(path for path in (listed or "").splitlines() if path)
     return Facts(state, now, commit, base, files, report, tuple(state.results))
