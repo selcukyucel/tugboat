@@ -6,7 +6,7 @@ skill `tug-pick-story` reads the signed-in developer's open stories there
 and hands them to `tug stories save`, which checks them, puts them into
 one shape for both trackers, and keeps them with the time they were read.
 
-`tug stories list` shows them, filtered by epic, milestone, or repo, with
+`tug stories list` shows them, filtered by epic, milestone, repo or project, with
 their age. When the tracker cannot be reached, that saved list is what the
 developer picks from, and its age says how old it is.
 
@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import paths, records
+from tugboat import formats, paths, profile, records
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError
 from tugboat.strict_json import pretty_json, read_json_file
@@ -55,7 +55,18 @@ class Saved(NamedTuple):
     user: str
     retrieved_at: str
     stories: tuple[Story, ...]
-    left_out: int = 0  # stories of repos that are not in the project profile
+    left_out: int = 0
+    jira_projects: tuple[str, ...] = ()
+
+
+def jql(tracker: dict[str, Any]) -> str:
+    """Query only the configured projects before the tracker limits its results."""
+    if tracker["kind"] != "jira":
+        raise DataError("this project does not use Jira")
+    projects = tracker.get("jira_projects", [])
+    keys = ", ".join(f'"{formats.jira_project(key)}"' for key in projects)
+    scope = f"project in ({keys}) AND " if keys else ""
+    return scope + "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
 
 
 # ------------------------------------------------------------------ checking
@@ -71,8 +82,8 @@ def _story(raw: object, tracker: str, label: str) -> Story:
     return Story(task, story, status, repo)
 
 
-def check(data: object, tracker: str, app_repos: list[str] | None = None) -> Saved:
-    """What the agent handed over, checked and in one shape. Stories of repos outside the profile are left out and counted."""
+def check(data: object, tracker: str, app_repos: list[str] | None = None, *, jira_projects: tuple[str, ...] = ()) -> Saved:
+    """What the agent handed over, checked and in one shape. Count and omit stories outside the configured repos or Jira projects."""
     given = require_object(data, "the stories")
     require_exact_fields(given, required=frozenset({"tracker", "user", "stories"}), label="the stories")
     found = require_choice(given["tracker"], "the stories' tracker", frozenset(TRACKER_NAMES))
@@ -86,13 +97,16 @@ def check(data: object, tracker: str, app_repos: list[str] | None = None) -> Sav
     if app_repos is not None and tracker != "jira":
         wanted = {repo.lower() for repo in app_repos}
         kept = [story for story in stories if (story.repo or "").lower() in wanted]
-    return Saved(tracker, user, utc_now(), tuple(kept), len(stories) - len(kept))
+    if tracker == "jira" and jira_projects:
+        kept = [story for story in stories if story.task["key"].partition("-")[0] in jira_projects]
+    return Saved(tracker, user, utc_now(), tuple(kept), len(stories) - len(kept), jira_projects)
 
 
 def _to_json(saved: Saved) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
         "tracker": saved.tracker,
+        **({"jira_projects": list(saved.jira_projects)} if saved.jira_projects else {}),
         "user": saved.user,
         "retrieved_at": saved.retrieved_at,
         "stories": [{**story.record, "status": story.status} for story in saved.stories],
@@ -101,7 +115,7 @@ def _to_json(saved: Saved) -> dict[str, Any]:
 
 def _from_json(data: object) -> Saved:
     found = require_object(data, "the saved stories")
-    require_exact_fields(found, required=frozenset({"schema", "tracker", "user", "retrieved_at", "stories"}), label="the saved stories")
+    require_exact_fields(found, required=frozenset({"schema", "tracker", "user", "retrieved_at", "stories"}), optional=frozenset({"jira_projects"}), label="the saved stories")
     if found["schema"] != SCHEMA:
         raise DataError("the saved stories were written by another version of tug")
     tracker = require_choice(found["tracker"], "tracker", frozenset(TRACKER_NAMES))
@@ -111,7 +125,8 @@ def _from_json(data: object) -> Saved:
         require_exact_fields(item, required=frozenset({"task", "story", "status"}), label=f"saved story {index + 1}")
         flat = {"key": require_object(item["task"], "task").get("key"), **require_object(item["story"], "story"), "status": item["status"]}
         stories.append(_story(flat, tracker, f"saved story {index + 1}"))
-    return Saved(tracker, records._line(found["user"], "user", 200), canonical_timestamp(found["retrieved_at"], "retrieved_at"), tuple(stories))
+    projects = tuple(formats.jira_project(key) for key in require_list(found.get("jira_projects", []), "jira_projects", maximum=100))
+    return Saved(tracker, records._line(found["user"], "user", 200), canonical_timestamp(found["retrieved_at"], "retrieved_at"), tuple(stories), jira_projects=projects)
 
 
 # ------------------------------------------------------------------- storing
@@ -132,10 +147,32 @@ def save(address: TeamRepoAddress, saved: Saved) -> Path:
 
 def load(address: TeamRepoAddress) -> Saved | None:
     """The saved list. None when there is none, or it cannot be read."""
+    if not file(address).is_file():
+        return None
+    current = profile.load(address).profile
+    return for_profile(address, current) if current else None
+
+
+def for_profile(address: TeamRepoAddress, current: dict[str, Any]) -> Saved | None:
+    """Discard obsolete assignments, including when init or sync changes the scope."""
+    target = file(address)
+    if not target.is_file():
+        return None
     try:
-        return _from_json(read_json_file(file(address)))
+        saved = _from_json(read_json_file(target))
     except DataError:
         return None
+    tracker = current["tracker"]
+    projects = tuple(tracker.get("jira_projects", []))
+    if saved.tracker != tracker["kind"] or saved.jira_projects != projects:
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            pass  # Even a read-only cache must never supply a story from the old tracker.
+        return None
+    if projects and any(story.task["key"].partition("-")[0] not in projects for story in saved.stories):
+        return None
+    return saved
 
 
 # ----------------------------------------------------------------- showing
@@ -157,11 +194,18 @@ def _matches(value: str | None, wanted: str | None) -> bool:
     return wanted is None or (value is not None and wanted.casefold() in value.casefold())
 
 
-def choose(saved: Saved, *, epic: str | None = None, milestone: str | None = None, repo: str | None = None) -> list[Story]:
-    """The saved stories that match every filter given. A filter matches part of the name, in any case."""
+def choose(saved: Saved, *, epic: str | None = None, milestone: str | None = None, repo: str | None = None, project: str | None = None) -> list[Story]:
+    """The saved stories that match every filter given. Project keys match exactly. Other filters match part of a name."""
+    if project is not None:
+        if saved.tracker != "jira":
+            raise DataError("--project is for Jira. Use --repo for GitHub.")
+        project = formats.jira_project(project)
+    if repo is not None and saved.tracker == "jira":
+        raise DataError("--repo is for GitHub. Use --project for Jira.")
     return [
         story
         for story in saved.stories
+        if project is None or story.task["key"].startswith(project + "-")
         if _matches(story.story["epic"], epic) and _matches(story.story["milestone"], milestone) and _matches(story.repo, repo)
     ]
 

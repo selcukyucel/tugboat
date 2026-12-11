@@ -143,7 +143,7 @@ def _changes(program: str, address: TeamRepoAddress, tracker: str, base: str, he
     return found, partial
 
 
-def collect(program: str, address: TeamRepoAddress, tracker: str, since: str, until: str) -> dict[str, Any]:
+def collect(program: str, address: TeamRepoAddress, tracker: str, since: str, until: str, *, jira_projects: list[str] | None = None) -> dict[str, Any]:
     if not program:
         raise TugError("GitHub CLI (gh) is needed to read releases. Install it and sign in to GitHub.")
     try:
@@ -168,6 +168,9 @@ def collect(program: str, address: TeamRepoAddress, tracker: str, since: str, un
                 base = _revision(program, address, earlier["tag"], revisions)
                 head = _revision(program, address, release["tag"], revisions)
                 changes, partial = _changes(program, address, tracker, base, head, release["published_at"])
+                if tracker == "jira" and jira_projects:
+                    for change in changes:
+                        change["story_refs"] = [key for key in change["story_refs"] if key.partition("-")[0] in jira_projects]
                 if partial:
                     note = "Some pull request references in commit titles could not be verified."
             except (DataError, GitError) as error:

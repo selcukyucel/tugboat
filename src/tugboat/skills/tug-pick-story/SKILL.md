@@ -13,7 +13,7 @@ The developer picks the story. You read the list from the tracker, keep it with 
 
 2. Read the signed-in developer's open stories through this agent tool's tracker connection.
    - **GitHub Projects**: use the GitHub connection. Find who is signed in. Search the open issues assigned to that account in each app repo of the profile (`is:issue is:open assignee:<account> repo:<owner>/<name>`). For each issue take: its key `<owner>/<name>#<number>`, title, link, milestone title, its parent issue's title as the epic when the connection gives a parent, and its state.
-   - **Jira**: use the Atlassian connection. Find who is signed in. Search `assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC`. For each issue take: its key, summary, link, the epic's name (the parent of type Epic), the first fix version as the milestone, and the status name.
+   - **Jira**: use the Atlassian connection. Find who is signed in. Run `tug stories jql`. Use its output as the exact Jira search query. Stop if the command fails. For each issue take: its key, summary, link, the epic's name (the parent of type Epic), the first fix version as the milestone, and the status name.
    - At most 300 stories. Use `null` for what the tracker does not have.
 
 3. If the connection is missing, not signed in, or does not answer, do not use another route (no browser, no web fetch, no token from a file or the environment). Run `tug stories list` instead, show its output, and tell the developer that it is the list kept earlier, how old it is, and that it may be out of date. Then go on with step 5.
@@ -32,7 +32,7 @@ The developer picks the story. You read the list from the tracker, keep it with 
 
 5. Run `tug stories list` and show its output as it is. It numbers the stories and names the epics and milestones.
 
-6. Ask the developer which story to work on. They can also ask to narrow the list: run `tug stories list --epic "<text>"`, `--milestone "<text>"`, or `--repo "<text>"`, and show the result.
+6. Ask the developer which story to work on. They can also ask to narrow the list: run `tug stories list --epic "<text>"`, `--milestone "<text>"`, or the tracker filter. Use `--project SHOP` for an exact Jira project key. Use `--repo "<text>"` for GitHub. Show the result.
 
 7. When the developer names a story, run `tug stories show <key>` and tell them the key and the title.
 

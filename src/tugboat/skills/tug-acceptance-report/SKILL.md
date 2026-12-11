@@ -13,7 +13,9 @@ Tugboat takes the criteria out of the story, with the tracker's own words. You j
 
 2. Read the story through this agent tool's tracker connection: for a section or a task list, the story's whole text (the issue body); for a field, that field's value. If the connection is missing or does not answer, stop and tell the developer; use no other route.
 
-3. Write that text, as it is, with your file tool to `.tugboat/acceptance/story.md`. Then run:
+3. For Jira rich text, use the complete Atlassian Document Format (ADF) document for the selected field or description. Keep its JSON structure. Exclude the surrounding issue and other fields. For plain text or Markdown, keep the original text.
+
+   Write that input, as it is, with your file tool to `.tugboat/acceptance/story.md`. Then run:
 
    ```sh
    tug acceptance criteria --file .tugboat/acceptance/story.md

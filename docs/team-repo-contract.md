@@ -95,7 +95,7 @@ paths: ["Sources/Auth/**", "Tests/AuthTests/**"]
 | `schema` | `"tug.profile/1"` |
 | `project` | slug, at most 60 characters |
 | `app_repos` | Up to 50 objects: `github` (repo), `default_branch` (a branch name), `platform` (`ios` or `android`). Each repo once. |
-| `tracker` | `kind` (`jira` or `github-projects`) and `criteria_source`: `null`, or `kind` (`field`, `section`, or `task-list`) and `name` (text, at most 200) |
+| `tracker` | `kind` (`jira` or `github-projects`) and `criteria_source`: `null`, or `kind` (`field`, `section`, or `task-list`) and `name` (text, at most 200). Jira also accepts optional `jira_projects`, a list of 1 to 100 unique project keys. The absence of this field allows all projects. |
 | `ci_features` | Any of `secret-scan`, `guardrail-pack`, `dependency-verification`, each once |
 | `surfaces` | At least one of `claude-code`, `copilot-cli`, `copilot-vscode`, each once |
 | `approval_mode` | `teammate` or `owner` |

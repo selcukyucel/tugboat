@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import aiuse, ciworkflows, hostfiles, paths, profile, releases, repolist, sync, teamcopy
+from tugboat import aiuse, ciworkflows, hostfiles, paths, profile, releases, repolist, stories, sync, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.version import Version, installed_version, parse_version
@@ -44,6 +44,7 @@ def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tupl
     minimum = parse_version(lowest) if lowest is not None and profile.below_minimum(working.approved) else None
     if working.profile is None:
         return ("this project has no profile yet. `tug init`, run in this repo in a terminal, creates it",), working.note, minimum
+    stories.for_profile(address, working.profile)
     steps: list[str] = []
     if working.profile["tracker"]["criteria_source"] is None:
         steps.append(

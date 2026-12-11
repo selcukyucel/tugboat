@@ -16,7 +16,7 @@ The developer picks. You find the candidates and save the pick. Do not pick for 
 2. Ask the developer for one sample story that has acceptance criteria: a Jira issue key such as `SHOP-123`, or a GitHub issue number or link. Do not choose a story yourself.
 
 3. Read that one story through the tracker connection of this agent tool.
-   - Jira: use the Atlassian connection. Ask for every field, custom fields included, with the field names.
+   - Jira: use the Atlassian connection. Use a sample from the configured Jira projects. Ask for every field, custom fields included, with the field names. For Atlassian Document Format (ADF), read the visible headings and list items. Ignore formatting metadata.
    - GitHub Projects: use the GitHub connection. Read the issue's text, and the fields of its project item when the connection gives them.
    - If the connection for this project's tracker is missing or not signed in, stop. Tell the developer which connection is missing. Do not use another route: no browser, no web fetch, no token from a file or the environment.
 

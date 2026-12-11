@@ -230,6 +230,17 @@ def with_choices(
     return formats.validate_profile(changed)
 
 
+def with_jira_projects(profile: dict[str, Any], selection: str) -> dict[str, Any]:
+    tracker = dict(profile["tracker"])
+    if tracker["kind"] != "jira":
+        raise DataError("--jira-projects requires the Jira tracker")
+    if selection == "all":
+        tracker.pop("jira_projects", None)
+    else:
+        tracker["jira_projects"] = selection.split(",")
+    return formats.validate_profile({**profile, "tracker": tracker})
+
+
 def with_criteria_source(profile: dict[str, Any], *, kind: object, name: object) -> dict[str, Any]:
     """A copy that says where the project's stories keep their acceptance criteria."""
     source = {
@@ -238,7 +249,7 @@ def with_criteria_source(profile: dict[str, Any], *, kind: object, name: object)
     }
     if "\n" in source["name"]:
         raise DataError("the name must be one line")
-    return formats.validate_profile({**profile, "tracker": {"kind": profile["tracker"]["kind"], "criteria_source": source}})
+    return formats.validate_profile({**profile, "tracker": {**profile["tracker"], "criteria_source": source}})
 
 
 def find_repo(profile: dict[str, Any], github: str) -> dict[str, Any] | None:
@@ -296,9 +307,12 @@ def source_words(source: dict[str, Any] | None) -> str:
 
 def describe(profile: dict[str, Any]) -> list[str]:
     """The profile as the few lines a person reads."""
+    tracker = profile["tracker"]
+    projects = ", ".join(tracker.get("jira_projects", [])) or "all"
     return [
         f"Project: {profile['project']}",
         f"Tracker: {names([profile['tracker']['kind']], TRACKERS + OTHER_TRACKERS)}",
+        *([f"Jira projects: {projects}"] if tracker["kind"] == "jira" else []),
         f"Acceptance criteria source: {source_words(profile['tracker']['criteria_source'])}",
         f"CI features: {names(profile['ci_features'], CI_FEATURES)}",
         f"Surfaces: {names(profile['surfaces'], SURFACES + OTHER_SURFACES)}",
@@ -312,7 +326,12 @@ def changes(before: dict[str, Any] | None, after: dict[str, Any]) -> list[str]:
     """What differs between two profiles, one line per difference."""
     if before is None:
         return [f"New profile. {line}" if index == 0 else line for index, line in enumerate(describe(after))]
-    lines = [f"{new}  (was: {old.split(': ', 1)[1]})" for old, new in zip(describe(before)[:-1], describe(after)[:-1]) if old != new]
+    old = dict(line.split(": ", 1) for line in describe(before)[:-1])
+    lines = []
+    for line in describe(after)[:-1]:
+        label, value = line.split(": ", 1)
+        if value != old.get(label):
+            lines.append(f"{line}  (was: {old[label]})" if label in old else line)
     old_repos = {repo["github"].lower(): repo for repo in before["app_repos"]}
     new_repos = {repo["github"].lower(): repo for repo in after["app_repos"]}
     for key, repo in new_repos.items():

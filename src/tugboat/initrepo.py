@@ -22,7 +22,7 @@ import shutil
 from collections.abc import Sequence
 from typing import Any, NamedTuple
 
-from tugboat import ciworkflows, detect, hostfiles, paths, profile, prompts, repolist, sync, teamcopy, teampr
+from tugboat import ciworkflows, detect, hostfiles, paths, profile, prompts, repolist, stories, sync, teamcopy, teampr
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import EXIT_ERROR, EXIT_OK, DataError, TugError
 from tugboat.gitrun import git
@@ -38,6 +38,7 @@ class Options(NamedTuple):
     team_repo: str | None = None
     project: str | None = None
     tracker: str | None = None
+    jira_projects: str | None = None
     ci: Sequence[str] | None = None
     surfaces: Sequence[str] | None = None
     approval: str | None = None
@@ -241,6 +242,8 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
         print("\n".join(f"  {line}" for line in profile.describe(current)))
         wants_change = options.change or any(value is not None for value in (options.project, options.tracker, options.ci, options.surfaces, options.approval))
         proposed = _changed_profile(current, options) if wants_change else current
+    if options.jira_projects is not None:
+        proposed = profile.with_jira_projects(proposed, options.jira_projects)
     proposed = profile.with_repo(proposed, github=found.github, default_branch=found.default_branch, platform=found.platform)
 
     needs_proposal, pending, note = profile.plan(address, working, proposed, again=options.propose_again)
@@ -269,6 +272,7 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
         print(teampr.render(proposal) if proposal else f"The pull request could not be made: {failure}")
 
     print()
+    stories.for_profile(address, proposed)
     print(teamcopy.render(teamcopy.refresh_copy(found.root, address), found.root))
     print(hostfiles.render(hostfiles.apply(found.root, address)))
     # The list `tug remove --all` works from.

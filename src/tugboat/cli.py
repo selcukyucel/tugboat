@@ -46,6 +46,7 @@ def _configure_init(parser: argparse.ArgumentParser) -> None:
     project = parser.add_argument_group("the project's choices", "Asked at the first init for a project, and saved in the team repo. On a later init, an option changes that choice.")
     project.add_argument("--project", metavar="NAME", help="the project's name, in lowercase. Only at the first init.")
     project.add_argument("--tracker", choices=[value for value, _ in profile.TRACKERS], help="where the stories come from")
+    project.add_argument("--jira-projects", metavar="KEYS", help="Jira project keys separated by commas, such as SHOP,APP, or 'all' to remove the filter")
     project.add_argument("--ci", metavar="LIST", help=f"the optional CI checks, separated by commas, or 'none': {values(profile.CI_FEATURES)}")
     project.add_argument("--surfaces", metavar="LIST", help=f"the agent tools the team uses, separated by commas: {values(profile.SURFACES)}")
     project.add_argument("--approval", choices=[value for value, _ in profile.APPROVAL_MODES], help="who approves a change to the team repo: a teammate, or the owner of a solo project")
@@ -75,6 +76,7 @@ def _init(args: argparse.Namespace) -> int:
         team_repo=args.team_repo,
         project=args.project,
         tracker=args.tracker,
+        jira_projects=args.jira_projects,
         ci=_list_option(args.ci, profile.CI_FEATURES, "--ci", none_allowed=True),
         surfaces=_list_option(args.surfaces, profile.SURFACES, "--surfaces", none_allowed=False),
         approval=args.approval,
@@ -1019,10 +1021,15 @@ def _configure_stories(parser: argparse.ArgumentParser) -> None:
     save = actions.add_parser("save", help="keep the assigned stories that the agent read from the tracker", description="Check the developer's assigned stories, as JSON from the agent, and keep them on this machine with the time they were read. Run by the skill `tug-pick-story`. Reads standard input when no file is given.")
     save.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     save.add_argument("--team-repo", metavar="ADDRESS", help=team)
-    listing = actions.add_parser("list", help="show the kept stories, with their age, filtered by epic, milestone, or repo", description="Show the developer's assigned stories as they were last read from the tracker, and how long ago. Needs no network. A filter matches part of the name, in any case.")
+    comment = actions.add_parser("comment-adf", help="convert a draft to a Jira rich-text document locally. Posts nothing.")
+    comment.add_argument("--file", metavar="FILE", default="-", help="draft text, or - for standard input")
+    query = actions.add_parser("jql", help="print the Jira query for this project's assigned stories")
+    query.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    listing = actions.add_parser("list", help="show saved stories by epic, milestone, GitHub repo or Jira project", description="Show the developer's assigned stories as they were last read from the tracker, and how long ago. Needs no network. Project keys match exactly. Other filters match part of a name. Filters ignore case.")
     listing.add_argument("--epic", metavar="TEXT")
     listing.add_argument("--milestone", metavar="TEXT")
     listing.add_argument("--repo", metavar="TEXT", help="GitHub only: the repo of the issue")
+    listing.add_argument("--project", metavar="KEY", help="Jira only: exact project key, such as SHOP")
     listing.add_argument("--team-repo", metavar="ADDRESS", help=team)
     show = actions.add_parser("show", help="print the task record of one kept story, in the shape both trackers share", description="Print the task record of one kept story as JSON: its tracker and key, and its title, link, epic, and milestone.")
     show.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, owner/name#123 for GitHub")
@@ -1037,20 +1044,43 @@ def _stories(args: argparse.Namespace) -> int:
     from tugboat.errors import DataError
     from tugboat.strict_json import parse_json
 
+    if args.action == "comment-adf":
+        from tugboat import jira
+        from tugboat.strict_json import MAX_BYTES, pretty_json
+
+        try:
+            if args.file == "-":
+                text = sys.stdin.read(MAX_BYTES + 1)
+            else:
+                with Path(args.file).open(encoding="utf-8") as draft:
+                    text = draft.read(MAX_BYTES + 1)
+        except (OSError, UnicodeError) as error:
+            raise TugError(f"cannot read the draft comment: {error}") from error
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise DataError("the draft comment is too large")
+        print(pretty_json(jira.comment_document(text)), end="")
+        return EXIT_OK
+
     address = _team_repo_of(args.team_repo)
-    if args.action == "save":
+    if args.action in ("save", "jql"):
         working = profile.load(address)
         if working.profile is None:
             raise TugError("this project has no profile yet, so its tracker is not known. `tug init` creates it.")
+        tracker = working.profile["tracker"]
+        if args.action == "jql":
+            print(stories.jql(tracker))
+            return EXIT_OK
         try:
             text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
-            saved = stories.check(parse_json(text), working.profile["tracker"]["kind"], [repo["github"] for repo in working.profile["app_repos"]])
+            saved = stories.check(parse_json(text), tracker["kind"], [repo["github"] for repo in working.profile["app_repos"]],
+                                  jira_projects=tuple(tracker.get("jira_projects", [])))
         except (OSError, UnicodeDecodeError) as error:
             raise TugError(f"the stories could not be read: {error}") from error
         except DataError as error:
             raise TugError(f"the stories were not kept: {error}") from error
         stories.save(address, saved)
-        left = f" {saved.left_out} more are in repos that are not in the project profile, and were left out." if saved.left_out else ""
+        scope = "Jira projects" if saved.tracker == "jira" else "repos"
+        left = f" {saved.left_out} more are in {scope} that are not in the project profile, and were left out." if saved.left_out else ""
         print(f"Kept {len(saved.stories)} assigned stor{'y' if len(saved.stories) == 1 else 'ies'} of {saved.user}, read just now.{left}")
         epics, milestones = stories.epics_and_milestones(saved)
         if epics:
@@ -1062,7 +1092,7 @@ def _stories(args: argparse.Namespace) -> int:
     if saved is None:
         raise TugError("no assigned stories are kept on this machine yet. The skill `tug-pick-story` reads them from the tracker in an agent session.")
     if args.action == "list":
-        print(stories.render(saved, stories.choose(saved, epic=args.epic, milestone=args.milestone, repo=args.repo)))
+        print(stories.render(saved, stories.choose(saved, epic=args.epic, milestone=args.milestone, repo=args.repo, project=args.project)))
         return EXIT_OK
     found = stories.find(saved, args.key)
     if found is None:
@@ -1100,7 +1130,7 @@ def _change_log(args: argparse.Namespace) -> int:
         if working.profile is None:
             raise TugError("the project profile is unavailable, so the tracker is unknown.")
         tracker = working.profile["tracker"]["kind"]
-        text = pretty_json(changelog.collect(signing.gh_program(), remote, tracker, since, until))
+        text = pretty_json(changelog.collect(signing.gh_program(), remote, tracker, since, until, jira_projects=working.profile["tracker"].get("jira_projects", [])))
         if len(text.encode("utf-8")) > MAX_BYTES:
             raise DataError("the change log is too large. Use a shorter date range.")
         print(text, end="")
@@ -1768,7 +1798,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("checks", "Set up or run build and test checks, or review change size", _checks, _configure_checks),
     Command("guardrails", "Run the CI guardrail pack's rule and test checks", _guardrails, _configure_guardrails),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
-    Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
+    Command("stories", "Keep and show assigned stories. Prepare Jira queries and rich-text comments locally.", _stories, _configure_stories),
     Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),

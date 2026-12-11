@@ -52,6 +52,7 @@ Markdown files have no schema field. Their changes are covered by the marker.
 
 ## 5. Work with no tracker story (C4)
 
+- Jira accepts the same optional `tracker.jira_projects` list as version 1. Other trackers reject this field.
 - **The profile's tracker** may be `{"kind": "none", "criteria_source": null}`. Such a project has no story picker, no acceptance criteria source, and no tracker comment.
 - **A record's task** may be `{"tracker": "none", "key": "<owner>/<name>/<id>"}`:
     - `<owner>/<name>` is the app repo.

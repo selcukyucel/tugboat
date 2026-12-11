@@ -6,7 +6,7 @@ description: Saves an HTML report of how a risky story's agreed outcome could fa
 # Make an inversion report
 
 1. Run `tug stories show <key>` for the story the developer chose. Use `tug-pick-story` to find the story when its key or saved entry is missing.
-2. Confirm the agreed outcome and acceptance criteria from the developer and the story. Run `tug profile show` to find the configured criteria source. Use that source when reading the tracker. If the outcome is unclear, ask the developer to confirm it before drafting.
+2. Confirm the agreed outcome and acceptance criteria from the developer and the story. Run `tug profile show` to find the configured criteria source. Use that source when reading the tracker. For Jira rich text, use the visible words in document order. If the outcome is unclear, ask the developer to confirm it before drafting.
 3. Imagine that the story shipped and the agreed outcome failed. Use the story and relevant code or contracts to identify plausible conditions. Consider networking, storage, migrations, authentication, payments, permissions, privacy, new dependencies, and API changes when they apply.
 4. For each scenario, state the condition, what failure a person or test would observe, and one check. Tie it to an existing criterion or the agreed outcome. Keep proposed checks within the agreed scope. Ask the developer separately about questions that would change the scope.
 5. Keep the criterion wording from the story. Number the criteria in their input order. Use `null` when a scenario applies directly to the outcome. Use an empty list when the agreed scope has no separate criteria.

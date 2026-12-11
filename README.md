@@ -157,7 +157,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. |
-| `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, or repo | Works. Run by the skill `tug-pick-story`. |
+| `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, GitHub repo, or Jira project | Works. Run by the skill `tug-pick-story`. |
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
@@ -876,16 +876,16 @@ A report can be written as Markdown, for a comment on the story, or as one HTML 
 - **A page for a stale report says so first**, with the reason.
 - **Passed, failed, blocked, and untested stay distinct.**
 
-A bare web address in a story's text still becomes a link where the reader's tool makes one, such as GitHub. It was in the tracker already. How GitHub and Jira show an escaped page is not yet tried. The skill `tug-qa-pack` posts the pack's Markdown page as a comment through `tug-post-comment`, so that is where it will first be seen.
+A bare web address in a story's text still becomes a link where the reader's tool makes one, such as GitHub. It was in the tracker already. How GitHub and Jira show an escaped page is not yet tried. The skill `tug-qa-pack` uses the Markdown page as the draft for `tug-post-comment`.
 
 ### Picking a story
 
 `tug` has no connection to the tracker; the agent tool has. So the built-in skill `tug-pick-story` reads the signed-in developer's open stories through the agent tool's tracker connection and hands them to Tugboat.
 
 - **GitHub Projects:** the open issues assigned to the signed-in account in the app repos of the profile, with the milestone, and the parent issue as the epic when the connection gives it.
-- **Jira:** `assignee = currentUser() AND statusCategory != Done`, with the epic and the first fix version as the milestone.
-- **`tug stories save`** checks the list and keeps it on the machine with the time it was read. Issues of repos outside the profile are left out and counted.
-- **`tug stories list`** shows the list with its age, and filters it: `--epic`, `--milestone`, `--repo`, each matching part of the name in any case. A list older than 24 hours says so.
+- **Jira** uses `tug stories jql` to prepare the search. JQL is the Jira query language. The search selects unfinished issues assigned to you in the configured projects. It uses the first fix version as the milestone.
+- **`tug stories save`** checks the results again. It counts and excludes issues outside the configured GitHub repositories or Jira projects.
+- **`tug stories list`** shows the age of the list. Use `--epic`, `--milestone`, or GitHub's `--repo` for partial matches. Use `--project SHOP` for an exact Jira project key. These filters ignore case. A list older than 24 hours says so.
 - **When the tracker cannot be reached**, the skill shows the kept list and its age instead.
 - **The developer picks.** `tug stories show KEY` prints the story's task record, the same shape for both trackers: tracker and key, and title, link, epic, and milestone, as the first event of a task holds them.
 - **Nothing changes in the tracker, and nothing is published.**
@@ -897,6 +897,18 @@ Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 202
 2. acme/shop-ios#400 - Rounding for yen [epic: Checkout] [milestone: 3.0] [status: open]
 3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
 ```
+
+### Select Jira projects
+
+By default, the Jira search includes all projects. The same setting controls which Jira references the change log sends for lookup.
+Older tools that reject unknown profile fields cannot read a profile with `jira_projects`. Update all readers before selecting projects.
+
+1. Run `tug init --jira-projects SHOP,APP` in an app repository that uses Jira. Replace the example keys with your project keys.
+2. Review the proposed profile change in the team repository.
+3. Run `tug stories jql` to inspect the search.
+4. Ask the agent to run `tug-pick-story` to refresh the list.
+
+Use `tug init --jira-projects all` to remove the filter. Changing trackers or Jira project keys clears the local list. Existing task records remain available.
 
 ### Change log
 
@@ -919,6 +931,9 @@ For a risky story, use `tug-inversion-report` during planning, after you agree o
 The skill sends the draft to `tug inversion KEY`. Tugboat uses the story's saved title and link and writes one HTML file under `.tugboat/reports/inversion/`. It prints the path. You can run it before starting the task. The report stays in the app repo's local Tugboat folder.
 
 ### Posting a comment to the tracker
+
+Jira connections can accept different comment formats. For a connection that requires Atlassian Document Format (ADF), `tug stories comment-adf --file draft.md` prepares the document locally.
+It converts headings and bullet lists. Other lines remain literal text. The command posts nothing.
 
 A comment is the only thing an agent writes to the tracker, and the developer confirms each one. The built-in skill `tug-post-comment` is the one way the other steps post: a story's gap list, a QA handoff.
 
@@ -1216,6 +1231,7 @@ tug init --yes --team-repo git@github.com:owner/name.git \
 | `--team-repo ADDRESS` | The team repo. Not needed in a repo that is already set up. |
 | `--platform ios` or `android` | Only for a repo that holds both an iOS and an Android project |
 | `--project NAME` | The project's name, at the first init. The default comes from the team repo's name. |
+| `--jira-projects` | Jira project keys separated by commas. Use `all` to remove the filter. |
 | `--tracker`, `--ci`, `--surfaces`, `--approval` | The project's choices. `--ci` and `--surfaces` take a list separated by commas. `--ci none` selects no CI check. |
 | `--change` | Ask the project questions again |
 | `--propose-again` | Open a new pull request for a profile change that waits |
@@ -1445,6 +1461,7 @@ tug acceptance criteria --file .tugboat/acceptance/story.md   # the criteria, as
 tug acceptance record --file .tugboat/acceptance/review.json   # each criterion's status and evidence
 ```
 
+- **Jira rich text** can arrive as an [Atlassian Document Format document](https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/). Supply only the JSON document for the selected field or description. Tugboat reads paragraphs, headings, lists and tasks. For unsupported content, supply the visible text. Plain text and Markdown still work.
 - **The criteria come from the source the project profile names**: a tracker field, a headed section, or a task list. The agent reads the story through its tracker connection and writes the text to `.tugboat/acceptance/story.md`; Tugboat itself takes the criteria out, each with the tracker's own words, and numbers them.
 - **Stories are not all written alike.** The heading the profile names is looked for first; else a heading or a bold line that is a shorter or longer form of it ("Acceptance" for "Acceptance criteria"); for a task list with no check boxes, a plain list. Each of these is named in a note, so that a profile that does not fit the stories can be corrected with `tug profile set-criteria`.
 - **Each criterion gets one status:** met, not met, blocked, unverified, or not applicable. The agent judges them by number, so the words stay the tracker's.
@@ -1513,7 +1530,7 @@ tug qa-pack record    # the pack, as JSON on standard input
 - **The agent names a build or a flag only when one exists.** No build gives "None named."; no flag gives an empty list.
 - **It is bound to the commit**, like the other reports: uncommitted changes to tracked files stop it.
 - **It is kept with the task's records**, as a report record on this machine, published with the others by `tug records publish`. A readable page is written beside it, `.tugboat/reports/qa-pack-<commit>.md` and `.html`.
-- **It reaches the story only as a comment the developer confirms**, through `tug-post-comment`; the comment is the Markdown page. Otherwise it stays a local file.
+- **It reaches the story only as a comment the developer confirms**, through `tug-post-comment`. The Markdown page supplies the draft. Otherwise it stays a local file.
 
 ### The pull request and its checks
 
@@ -1716,6 +1733,10 @@ There are two ways out.
 The instruction file Tugboat generates, `.claude/rules/tugboat.md`, tells the agent the same, so that it can tell you.
 
 ## Development
+
+For each change to the story workflow, test both Jira and GitHub Issues.
+The shared tests in `tests/test_tracker_workflows.py` use temporary repositories and local tracker examples.
+They cover story selection, task history, acceptance criteria, QA handoff and pull request records.
 
 Run the tests. uv picks a suitable Python and sets up the project in `.venv` the first time:
 

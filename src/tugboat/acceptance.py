@@ -180,6 +180,10 @@ def take_criteria(repo: Path, task: dict[str, str], source: dict[str, str] | Non
         raise TugError("tracked files have changes that are not committed. The acceptance report is of a commit: commit first.")
     if len(text) > MAX_TEXT:
         raise TugError("the story text is longer than 200,000 characters.")
+    if task["tracker"] == "jira" and source is not None:
+        from tugboat import jira
+
+        text = jira.criteria_text(text, source["kind"])
     criteria, notes = extract(text, source) if source is not None else ([], [])
     folder = _folder(repo)
     folder.mkdir(parents=True, exist_ok=True)

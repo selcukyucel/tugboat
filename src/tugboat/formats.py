@@ -178,6 +178,14 @@ def _minimum_versions(value: object, label: str) -> dict[str, str]:
     return {tool: str(parse_version(versions[tool], f"{label} {tool}")) for tool in sorted(versions)}
 
 
+def jira_project(value: object) -> str:
+    """The project part of a supported Jira issue key."""
+    key = require_text(value, "Jira project key", 20)
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{1,19}", key):
+        raise DataError("a Jira project key must look like SHOP or APP2")
+    return key.upper()
+
+
 def validate_profile(data: object) -> dict[str, Any]:
     """profile.json: the choices one project made at init."""
     label = "profile"
@@ -211,7 +219,7 @@ def validate_profile(data: object) -> dict[str, Any]:
     require_unique([repo["github"].lower() for repo in repos], "profile app_repos")
 
     tracker = require_object(profile["tracker"], "profile tracker")
-    require_exact_fields(tracker, required=frozenset({"kind", "criteria_source"}), label="profile tracker")
+    require_exact_fields(tracker, required=frozenset({"kind", "criteria_source"}), optional=frozenset({"jira_projects"}), label="profile tracker")
     source = tracker["criteria_source"]
     if source is not None:
         source = require_object(source, "profile tracker criteria_source")
@@ -233,6 +241,11 @@ def validate_profile(data: object) -> dict[str, Any]:
         "surfaces": _choices(profile["surfaces"], "profile surfaces", surfaces, minimum=1),
         "approval_mode": require_choice(profile["approval_mode"], "profile approval_mode", APPROVAL_MODES),
     }
+    if "jira_projects" in tracker:
+        if kind != "jira":
+            raise DataError("jira_projects requires the Jira tracker")
+        keys = require_list(tracker["jira_projects"], "jira_projects", minimum=1, maximum=100)
+        checked["tracker"]["jira_projects"] = sorted(require_unique([jira_project(key) for key in keys], "jira_projects"))
     if version == 1:
         checked["minimum_tool_version"] = str(parse_version(profile["minimum_tool_version"], "profile minimum_tool_version"))
     else:

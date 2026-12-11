@@ -34,7 +34,7 @@ QA reads the pack to test the story. Write it for a tester who has not seen the 
 
 5. Show the developer the page it names (the Markdown file), as it is. Tell them the pack is kept with the task's records on this machine, and is published with them by `tug records publish`.
 
-6. Ask whether to post the pack as a comment on the story. Only on their yes, post it with the skill `tug-post-comment`; the comment is the Markdown page as it is. On a no, it stays a local file.
+6. Ask whether to post the pack as a comment on the story. Only on their yes, post it with the skill `tug-post-comment`; use the complete Markdown page as the comment draft. Follow the Jira format instructions in `tug-post-comment`. On a no, it stays a local file.
 
 ## Limits
 

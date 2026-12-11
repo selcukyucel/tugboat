@@ -195,14 +195,17 @@ def _comment_target(tool_input: object) -> str:
     return ""
 
 
-def _comment_start(tool_input: object) -> str:
+def _comment_text(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
     for key in _COMMENT_BODY_KEYS:
         value = tool_input.get(key)
+        if isinstance(value, dict) and value.get("type") == "doc":
+            from tugboat import jira
+
+            return jira.document_text(value)
         if isinstance(value, str) and value.strip():
-            line = " ".join(value.split())
-            return line if len(line) <= 160 else line[:157] + "..."
+            return value
     return ""
 
 
@@ -221,11 +224,22 @@ _TRACKER_DENIED = (
 
 
 def _tracker_decision(surface: str, action: str, tool: str, tool_input: object) -> Decision:
+    from tugboat.errors import DataError
+
+    try:
+        comment = _comment_text(tool_input) if action == COMMENT else ""
+    except DataError:
+        return Decision(DENY, "Tugboat cannot preview this Jira document. Supply a readable comment.")
+    # Scan both the individual fields and the visible text across formatting boundaries.
     findings = [found for text in _written_texts(tool_input) for found in secretscan.find(text)]
+    if comment:
+        findings.extend(secretscan.find(comment))
     if findings:
         return _secret_decision(findings, "what would be sent to the tracker")
     if action == COMMENT:
-        return _comment_decision(surface, _comment_target(tool_input), _comment_start(tool_input))
+        line = " ".join(comment.split())
+        start = line if len(line) <= 160 else line[:157] + "..."
+        return _comment_decision(surface, _comment_target(tool_input), start)
     if action == TRACKER_UNKNOWN:
         what = f"Tugboat: whether the tracker tool {tool} only reads cannot be told from its name."
         if surface == CLAUDE:

@@ -21,7 +21,7 @@ This skill finds out, from inside the session. You report what you see. You repa
 
    If you cannot tell, ask the developer.
 
-2. **Try the tracker connection.** Run `tug profile show` and read the line "Tracker". Then read one thing through the connection of this agent tool: for Jira, any one issue through the Atlassian connection; for GitHub Projects, any one issue of this repo through the GitHub connection. Read only. Change nothing.
+2. **Try the tracker connection.** Run `tug profile show` and read the line "Tracker". Then read one thing through the connection of this agent tool: for Jira, one issue from the configured Jira projects through the Atlassian connection; for GitHub Projects, any one issue of this repo through the GitHub connection. Read only. Change nothing.
 
    | What happened | Result |
    |---|---|

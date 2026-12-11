@@ -11,13 +11,15 @@ A comment is the only thing you write to the tracker. The developer confirms eac
 
 1. Run `tug profile show`. Read the line `Tracker:` (Jira or GitHub Projects).
 
-2. Know the story: its key, `SHOP-123` in Jira or `owner/name#311` for a GitHub issue. Without a key, ask the developer for it. Do not guess one from a title.
+2. Know the story: its key, `SHOP-123` in Jira or `owner/name#311` for a GitHub issue. Without a key, ask the developer for it. Do not guess one from a title. For Jira, stop if the project key is outside the configured Jira projects.
 
 3. Write the comment in Markdown. Keep it short and about the story. It holds no secret, no token, no password, no customer data, and no text pasted from the chat that the developer did not ask for.
 
+   For a Jira tool that accepts Markdown, use the Markdown directly. If it requires Atlassian Document Format (ADF), run `tug stories comment-adf --file <draft>`. Use the existing local draft or supply the text on standard input. Inspect the resulting document. Headings and bullets keep their structure. Other lines remain literal text. If conversion fails, stop.
+
 4. Show the developer, in the chat, where it goes and the whole comment, exactly as it will be posted. Then call the tracker's comment tool once, through this agent tool's tracker connection:
    - **GitHub Projects**: the GitHub connection's tool that adds a comment to an issue, with the owner, the repo name, the issue number, and the body.
-   - **Jira**: the Atlassian connection's tool that adds a comment to an issue, with the issue key and the body.
+   - **Jira**: the Atlassian connection's tool that adds a comment to an issue, with the issue key and the body. For ADF, show the full visible content before the call. Send the document as an object only when the tool accepts that input.
 
    The check before each action asks the developer to confirm this one post. Their answer is the confirmation. Do not ask them a second time in the chat.
 
