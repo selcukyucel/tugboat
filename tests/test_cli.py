@@ -4,6 +4,7 @@ import io
 import os
 import subprocess
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -105,6 +106,17 @@ class ErrorHandlingTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
+    def test_package_data_covers_the_starter_and_skills(self):
+        root = Path(__file__).resolve().parents[1]
+        metadata = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        patterns = metadata["tool"]["setuptools"]["package-data"]["tugboat"]
+        package = root / "src" / "tugboat"
+        included = {path for pattern in patterns for path in package.glob(pattern)}
+        for folder in ("starter", "skills"):
+            for path in (package / folder).rglob("*"):
+                if path.is_file() and not path.name.startswith(".") and "__pycache__" not in path.parts:
+                    self.assertIn(path, included, path.relative_to(package))
+
     def test_the_package_imports_nothing_outside_the_standard_library(self):
         allowed = set(sys.stdlib_module_names) | {"tugboat"}
         files = sorted((SRC / "tugboat").rglob("*.py"))
