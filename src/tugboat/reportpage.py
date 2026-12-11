@@ -244,6 +244,13 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
                 for item in found
             )
             blocks.append(Table(("Severity", "Finding", "Where", "Rule", "Detail"), rows))
+        if (ownership := report.get("ownership")) is not None:
+            blocks.append(Heading(2, "Owners of the changed areas"))
+            if ownership["reason"] is not None:
+                blocks.append(Text(f"Unavailable. {ownership['reason']}"))
+            else:
+                rows = tuple((item["app"], item["module"] or "App owner", item["owner"]) for item in ownership["owners"])
+                blocks.append(Table(("App", "Module", "Owner"), rows))
         return blocks
     if kind == records.ACCEPTANCE:
         criteria = report["criteria"]

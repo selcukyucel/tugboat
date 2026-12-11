@@ -4,8 +4,10 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from tugboat import analysis, brief, checkrun, recordstore
+from tugboat import analysis, brief, checkrun, estate, recordstore, reportpage
 
+from test_estate import APPS
+from test_init import to_contract_2
 from test_taskstart import KEY, StartCase
 
 FINDING = {"severity": "high", "title": "Force unwrap of the fee", "detail": "The fee can be nil when the cart is empty.", "path": "Shop/Fee.swift", "line": 2, "rule": None}
@@ -124,6 +126,64 @@ class RecordTests(AnalysisCase):
         code, out, _ = self.analysis_cli("record", "--blocked", "this agent tool cannot run the reviewer in a context of its own")
         self.assertEqual(code, 0)
         self.assertEqual(self.result(), "- analysis: blocked. this agent tool cannot run the reviewer in a context of its own")
+
+
+class OwnershipTests(AnalysisCase):
+    def test_a_rename_names_both_modules_and_records_the_owners_used_at_prepare(self):
+        checkout = {"id": "checkout", "owner": "@pat", "paths": ["Shop/App.swift"]}
+        payments = {"id": "payments", "owner": "@sam", "paths": ["Shop/Payments/**", "Shop/Fee.swift"]}
+        app = {**APPS[0], "modules": [checkout, payments]}
+        map_file = self.ios / estate.COPY_PATH
+        map_file.unlink()
+        map_file.write_text(json.dumps({"schema": "tug.estate/1", "apps": [app]}), encoding="utf-8")
+        files = ("Shop/App.swift", "Shop/Fee.swift", "Shop/Payments/Café View.swift", "release.txt")
+        (self.ios / "Shop/Payments").mkdir()
+        self.git(self.ios, "mv", files[0], files[2])
+        (self.ios / files[3]).write_text("Release notes.\n", encoding="utf-8")
+        self.git(self.ios, "add", "-A")
+        self.git(self.ios, "commit", "--quiet", "-m", "Move the app and add release notes")
+        self.checks_ran()
+
+        code, out, err = self.analysis_cli("prepare")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Changed files (4):\n" + "".join(f"  {path}\n" for path in files), out)
+        self.assertIn("shop-ios / checkout: @pat", out)
+        self.assertEqual(out.count("shop-ios / payments: @sam"), 1)
+        self.assertIn("shop-ios (app owner): ios-team", out)
+
+        map_file.unlink()
+        code, out, err = self.analysis_cli("record", review=self.review(files=files))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn(": passed, no findings", out)
+        self.assertIn("shop-ios / payments: @sam", out)
+        report = next(record for record in self.mine() if record.get("report") == "analysis")
+        self.assertEqual(report["schema"], "tug.report/4")
+        self.assertEqual(report["ownership"], {"reason": None, "owners": [
+            {"app": "shop-ios", "module": None, "owner": "ios-team"},
+            {"app": "shop-ios", "module": "checkout", "owner": "@pat"},
+            {"app": "shop-ios", "module": "payments", "owner": "@sam"},
+        ]})
+        html = reportpage.report_html(report)
+        self.assertIn("<td>shop-ios</td><td>checkout</td><td>@pat</td>", html)
+        self.assertIn("<td>shop-ios</td><td>payments</td><td>@sam</td>", html)
+
+    def test_unavailable_ownership_has_a_reason_and_does_not_fail_the_review(self):
+        to_contract_2(self)
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        map_file = self.ios / estate.COPY_PATH
+        code, out, err = self.analysis_cli("prepare")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("acme/shop-ios is absent from the estate map", out)
+        map_file.unlink()
+        self.assertIn("The team repo has no estate map", self.analysis_cli("prepare")[1])
+        map_file.write_text("{broken", encoding="utf-8")
+        self.assertIn("the estate map estate/estate.json was not loaded", self.analysis_cli("prepare")[1])
+        code, out, err = self.analysis_cli("record", review=self.review())
+        self.assertEqual((code, err), (0, ""), out)
+        report = next(record for record in self.mine() if record.get("report") == "analysis")
+        self.assertEqual((report["schema"], report["tool"], report["status"]), ("tug.report/5", "tugboat", "passed"))
+        self.assertEqual(report["ownership"]["owners"], [])
+        self.assertIn("invalid JSON", report["ownership"]["reason"])
 
 
 if __name__ == "__main__":

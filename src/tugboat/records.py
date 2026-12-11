@@ -20,7 +20,7 @@ number higher than it knows raises NewerSchema, so that the caller can skip
 the record and say so. It never guesses.
 
 The records of team repo contract version 2 (tug.claim/2, tug.task-event/2,
-tug.report/3, tug.session-summary/2, tug.handover/2) name the tool that wrote
+tug.report/3 or /5, tug.session-summary/2, tug.handover/2) name the tool that wrote
 them, and may hold the platform `general`, the surface `codex`, and the
 tracker `none`. A version 1 record holds none of these.
 
@@ -58,8 +58,10 @@ from tugboat.version import parse_version
 
 CLAIM, EVENT, REPORT, SUMMARY, HANDOVER = "claim", "task-event", "report", "session-summary", "handover"
 KINDS = (CLAIM, EVENT, REPORT, SUMMARY, HANDOVER)
+# Ownership extends only the analysis report. The two contracts keep their own common fields.
+OWNERSHIP_REPORT_VERSION = {1: 4, 2: 5}
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(OWNERSHIP_REPORT_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -198,6 +200,8 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
+    if kind == REPORT and version == OWNERSHIP_REPORT_VERSION[1]:
+        return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
 
@@ -534,6 +538,27 @@ def _analysis_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     return {"status": status, "reason": reason, "findings": findings}
 
 
+def _ownership(raw: object) -> dict[str, Any]:
+    label = "analysis report ownership"
+    ownership = require_object(raw, label)
+    require_exact_fields(ownership, required=frozenset({"owners", "reason"}), label=label)
+    reason = _optional(ownership["reason"], _line, f"{label} reason", 400)
+    owners = []
+    for index, raw_owner in enumerate(require_list(ownership["owners"], f"{label} owners", maximum=50 * 501)):
+        item_label = f"{label} owners[{index}]"
+        item = require_object(raw_owner, item_label)
+        require_exact_fields(item, required=frozenset({"app", "module", "owner"}), label=item_label)
+        owners.append({
+            "app": validate_slug(item["app"], f"{item_label} app", 60),
+            "module": _optional(item["module"], validate_slug, f"{item_label} module", 60),
+            "owner": require_text(item["owner"], f"{item_label} owner", 100),
+        })
+    require_unique([f"{item['app']}/{item['module'] or ''}" for item in owners], f"{label} owners")
+    if bool(owners) == (reason is not None):
+        raise DataError(f"{label} must have owners or a reason they are unavailable")
+    return {"owners": owners, "reason": reason}
+
+
 def _line_number(value: object, label: str) -> int:
     return require_int(value, label, minimum=1, maximum=10_000_000)
 
@@ -644,8 +669,12 @@ def validate_report(data: object) -> dict[str, Any]:
     fields, check = _REPORTS[kind]
     label = f"{kind} report"
     _, version = schema_of(record)
-    # Before contract version 2, each kind of report has its own number. From tug.report/3 on, every kind has the same.
-    if version < CONTRACT_2[REPORT] and version != REPORT_VERSION[kind]:
+    has_ownership = version in OWNERSHIP_REPORT_VERSION.values()
+    if has_ownership:
+        if kind != ANALYSIS:
+            raise DataError(f"{label} cannot use the analysis ownership schema")
+        fields |= {"ownership"}
+    elif version < CONTRACT_2[REPORT] and version != REPORT_VERSION[kind]:
         raise DataError(f'{label} must have "schema": "{schema_name(REPORT, REPORT_VERSION[kind])}"')
     require_exact_fields(record, required=base | fields, label=label)
     return {
@@ -655,6 +684,7 @@ def validate_report(data: object) -> dict[str, Any]:
         "team_repo_revision": _revision(record["team_repo_revision"], f"{label} team_repo_revision"),
         "report": kind,
         **check(record, label),
+        **({"ownership": _ownership(record["ownership"])} if has_ownership else {}),
     }
 
 

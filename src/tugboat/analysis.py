@@ -51,6 +51,7 @@ class Prepared(NamedTuple):
     reuse: Any | None  # the current analysis result of the task, when there is one; then nothing else is set up
     radar: tuple[str, ...] = ()  # the dependencies the change adds, placed on the team's tech radar
     store: tuple[str, ...] = ()  # what the change does to what the App Store and Google Play see
+    ownership: dict[str, Any] | None = None
 
 
 def _folder(repo: Path) -> Path:
@@ -89,7 +90,7 @@ def _base(repo: Path, state, default_branch: str | None) -> str | None:  # noqa:
 
 def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> Prepared:  # noqa: ANN001
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
-    from tugboat import paths, taskstate
+    from tugboat import brief, estate, paths, taskstate
 
     if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
         raise TugError("tracked files have changes that are not committed. The analysis is of a commit: commit first, then run it again.")
@@ -104,22 +105,27 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
     base = _base(repo, state, default_branch)
     if base is None:
         raise TugError("there is no change to analyse: this commit is where the task started, and the default branch was not fetched.")
-    files = tuple(path for path in git("diff", "--name-only", "--no-renames", base, "HEAD", cwd=repo).splitlines() if path)
+    files = tuple(path for path in git("diff", "--name-only", "--no-renames", "-z", base, commit, cwd=repo).split("\0") if path)
     if not files:
         raise TugError("there is no change to analyse between the base and this commit.")
     folder = _folder(repo)
     folder.mkdir(parents=True, exist_ok=True)
     diff = folder / f"{commit[:12]}.diff"
-    text = git("diff", "--no-color", "-M", base, "HEAD", cwd=repo, timeout=60.0)
+    text = git("diff", "--no-color", "-M", base, commit, cwd=repo, timeout=60.0)
     if len(text.encode("utf-8")) > MAX_DIFF_BYTES:
         text = text.encode("utf-8")[:MAX_DIFF_BYTES].decode("utf-8", "ignore") + "\n[The diff was cut here at 2 MB. Read the changed files themselves for the rest.]\n"
     diff.write_text(text + "\n", encoding="utf-8")
+    ownership = estate.review_ownership(repo, now.repo, files)
+    if ownership["reason"]:
+        ownership["reason"] = brief.one_line(ownership["reason"], 400)
     pending = {
         "schema": "tug.analysis-pending/1",
         "task": state.task,
         "commit": commit,
         "base": base,
+        "team_repo_revision": now.team_repo_revision,
         "files": list(files),
+        "ownership": ownership,
         "tracked": _tracked_state(repo),
         "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
@@ -128,7 +134,19 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
     store_lines, store_found = _store(repo, base)
     pending["store_findings"] = store_found
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
-    return Prepared(commit, base, files, diff, None, lines, store_lines)
+    return Prepared(commit, base, files, diff, None, lines, store_lines, ownership)
+
+
+def ownership_lines(ownership: dict[str, Any]) -> list[str]:
+    from tugboat.brief import one_line
+
+    lines = ["Owners of the changed areas:"]
+    if ownership["reason"] is not None:
+        return [*lines, f"  Unavailable. {one_line(ownership['reason'], 400)}"]
+    for item in ownership["owners"]:
+        area = f"{item['app']} / {item['module']}" if item["module"] is not None else f"{item['app']} (app owner)"
+        lines.append(f"  {area}: {one_line(item['owner'], 100)}")
+    return lines
 
 
 def _radar(repo: Path, address, base: str) -> tuple[tuple[str, ...], list[dict[str, Any]]]:  # noqa: ANN001
@@ -220,7 +238,16 @@ def next_action(status: str, reason: str | None) -> str:
     return f"Run the code analysis again: {reason}."[:500]
 
 
-def record(repo: Path, address, verdict: Verdict, *, key: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
+def record(
+    repo: Path,
+    address,  # noqa: ANN001
+    verdict: Verdict,
+    *,
+    key: str | None = None,
+    session: str | None = None,
+    surface: str | None = None,
+    pending: dict[str, Any] | None = None,
+) -> str:
     """Write the analysis report and an "analysis-done" event for the task this machine holds."""
     from tugboat import checkrun, recordcheck, teamcopy
     from tugboat.taskstart import _base_record
@@ -232,6 +259,12 @@ def record(repo: Path, address, verdict: Verdict, *, key: str | None = None, ses
     commit = git("rev-parse", "HEAD", cwd=repo)
     branch = _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     revision = teamcopy.read_state(repo)["revision"]
+    ownership = None
+    if pending and "ownership" in pending and pending["commit"] == commit:
+        if pending["task"] != state.task:
+            raise TugError("the pending review belongs to another task. Run `tug analysis prepare` for this task first.")
+        ownership = pending["ownership"]
+        revision = pending["team_repo_revision"]
     author = now.login or state.claims[0].author
     moment = datetime.now(timezone.utc)
     where = {"branch": branch, "commit": commit, "session": session, "surface": surface, "team_repo_revision": revision}
@@ -243,6 +276,9 @@ def record(repo: Path, address, verdict: Verdict, *, key: str | None = None, ses
         "reason": verdict.reason,
         "findings": verdict.findings if verdict.status == records.FAILED else [],
     }
+    if ownership is not None:
+        report["schema"] = records.schema_name(records.REPORT, records.OWNERSHIP_REPORT_VERSION[now.contract])
+        report["ownership"] = ownership
     stored = recordcheck.write(address, report)
     count = len(report["findings"])
     summary = {records.FAILED: f"{count} finding{'' if count == 1 else 's'}", records.PASSED: "no findings in the reviewed change"}.get(verdict.status, verdict.reason)
@@ -261,7 +297,10 @@ def record(repo: Path, address, verdict: Verdict, *, key: str | None = None, ses
             item.unlink()
         except OSError:
             pass
-    return f"Recorded the analysis of {state.task['key']} at commit {commit[:12]}: {verdict.status}{f', {summary}' if summary else ''}. On this machine until it is published."
+    saved = f"Recorded the analysis of {state.task['key']} at commit {commit[:12]}: {verdict.status}{f', {summary}' if summary else ''}. On this machine until it is published."
+    if ownership is not None:
+        return "\n".join([saved, *ownership_lines(ownership)])
+    return saved
 
 
 def blocked(reason: str) -> Verdict:

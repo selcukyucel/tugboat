@@ -1294,6 +1294,7 @@ def _configure_analysis(parser: argparse.ArgumentParser) -> None:
 
 
 def _analysis(args: argparse.Namespace) -> int:
+    import json
     from pathlib import Path
 
     from tugboat import analysis, apprepo, checkrun, hostfiles, teamcopy
@@ -1330,8 +1331,10 @@ def _analysis(args: argparse.Namespace) -> int:
         print(f"Candidate: commit {prepared.commit[:12]}, compared with {prepared.base[:12]}.")
         print(f"Changed files ({len(prepared.files)}):")
         for path in prepared.files:
-            print(f"  {path}")
+            print(f"  {path if path.isprintable() else json.dumps(path)}")
         print(f"The diff: {prepared.diff.relative_to(repo).as_posix()}")
+        if prepared.ownership is not None:
+            print("\n".join(analysis.ownership_lines(prepared.ownership)))
         if prepared.radar:
             print("Dependencies the change adds, on the team's tech radar:")
             for line in prepared.radar:
@@ -1356,7 +1359,7 @@ def _analysis(args: argparse.Namespace) -> int:
         except DataError as error:
             raise TugError(f"the review was not recorded: {error}") from error
     try:
-        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface))
+        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface, pending=pending))
     except DataError as error:
         raise TugError(f"the review was not recorded: {error}") from error
     return EXIT_OK

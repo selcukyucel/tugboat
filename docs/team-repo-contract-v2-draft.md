@@ -30,7 +30,7 @@ Version 2 lets a second tool, Piper, use the same team repo as Tugboat. Version 
 | AI tool register | `tug.ai-tools/1` | `tug.ai-tools/1` | No change |
 | Claim | `tug.claim/1` | `tug.claim/2` | C1, C4, C5 |
 | Task event | `tug.task-event/1` | `tug.task-event/2` | C1, C3, C4, C5 |
-| Report | `tug.report/1`, `/2` for a pull request | `tug.report/3` for every kind | C1, C3, C4, C5 |
+| Report | `tug.report/1`, `/2` for a pull request, `/4` for analysis with ownership | `tug.report/3` for all other reports, `/5` for analysis with ownership | C1, C3, C4, C5 |
 | Session summary | `tug.session-summary/1` | `tug.session-summary/2` | C1, C3, C4, C5 |
 | Handover note | `tug.handover/1` | `tug.handover/2` | C1, C3, C4, C5 |
 

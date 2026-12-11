@@ -295,7 +295,7 @@ A record that fails is left out of every state, brief, and history, and the read
 |---|---|---|
 | Claim | `tug.claim/1` | None |
 | Task event | `tug.task-event/1` | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `step`, `results`, `next_action`, `agent`; and `story` at the step `started`, `choice` at `choice-made`, `state` at `checkpoint` |
-| Report | `tug.report/1`; `tug.report/2` for a pull request report | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
+| Report | `tug.report/1`; `tug.report/2` for a pull request report; `tug.report/4` for analysis with ownership | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
 | Session summary | `tug.session-summary/1` | `branch`, `commit`, `session`, `surface` (both required), `summary`, `files_touched`, `decisions`, `open_questions` |
 | Handover note | `tug.handover/1` | `branch`, `commit`, `session`, `surface`, `reason`, `next_steps` |
 
@@ -304,6 +304,7 @@ A record that fails is left out of every state, brief, and history, and the read
 - Steps: `started`, `plan-saved`, `checks-run`, `analysis-done`, `acceptance-reported`, `checkpoint`, `choice-made`, `resumed`.
 - A check result is `passed`, `failed`, `blocked`, or `untested`. The four stay distinct: blocked and untested are never shown as passed.
 - The nested fields of events and reports are defined in `src/tugboat/records.py`.
+- An analysis with ownership has `ownership.owners` and `ownership.reason`. Each owner row has `app`, `module` and `owner`. `module` is `null` for an app owner. If ownership is unavailable, `owners` is empty and `reason` gives the cause. Older readers skip the newer report schema.
 
 ## 11. What version 1 cannot hold for another reader
 

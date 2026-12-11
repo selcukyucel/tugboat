@@ -70,6 +70,24 @@ def owners_of(apps: list[dict[str, Any]], path: str) -> list[Owner]:
     return [Owner(app["owner"], app["id"], None, None) for app in apps]
 
 
+def review_ownership(repo: Path, github: str, paths: tuple[str, ...]) -> dict[str, Any]:
+    """Name each affected module or app owner once, using the file lookup rules."""
+    loaded = load(repo)
+    if loaded.apps is None:
+        return {"owners": [], "reason": loaded.problem or "The team repo has no estate map"}
+    apps = apps_of(loaded.apps, github)
+    if not apps:
+        return {"owners": [], "reason": f"{github} is absent from the estate map"}
+    groups = {(found.app, found.module, found.owner) for path in paths for found in owners_of(apps, path)}
+    return {
+        "owners": [
+            {"app": app, "module": module, "owner": owner}
+            for app, module, owner in sorted(groups, key=lambda group: (group[0], group[1] or ""))
+        ],
+        "reason": None,
+    }
+
+
 def repo_path(repo: Path, given: str, cwd: str | os.PathLike[str] = ".") -> str:
     """A path as typed, turned into a path from the top of the app repo. The file need not exist."""
     absolute = Path(os.path.normpath(Path(cwd).resolve() / given))
