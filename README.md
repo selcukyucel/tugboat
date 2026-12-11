@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.61.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.64.0
 tug version
 ```
 
@@ -149,6 +149,9 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
 | `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |
+| `tug stories inspect KEY` | Reviews issue links, hierarchy and repository evidence for either tracker | Local review from JSON |
+| `tug task trace` | Checks the current branch, commit messages and recorded pull request for the story key | Advisory |
+| `tug acceptance compare --key KEY` | Compares freshly read acceptance criteria with the previous read and the acceptance report | Local comparison |
 | `tug acceptance criteria`, `record` | Takes the story's acceptance criteria out of its text, and records each criterion's status and evidence, with a readable page | Works. Run by the skill `tug-acceptance-report`. Seen on Claude Code. |
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
 | `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
@@ -157,7 +160,14 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. |
-| `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, GitHub repo, or Jira project | Works. Run by the skill `tug-pick-story`. |
+| `tug stories fields` | Suggests field mappings for one Jira project or GitHub repository | Read-only |
+| `tug doctor tracker` | Checks the supplied connection, project access, search results and field visibility | Read-only |
+| `tug stories discussion KEY` | Identifies new and edited comments, decisions and clarifications | Local hashes only |
+| `tug stories progress KEY` | Shows each app repository's recorded work, pull request and QA handoff | Local records |
+| `tug task overlap KEY` | Checks active claims, feature branches and file paths for possible duplicate work | Advisory |
+| `tug stories changes KEY` | Compares fresh descriptions, priorities, assignments, links and statuses | Local hashes only |
+| `tug stories sprint`, `standup`, `release VERSION` | Reports sprint progress, daily activity and release evidence | Read-only. Use `tug-story-report`. |
+| `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, with filters for sprint, component, issue type, priority, status, release, epic, milestone, repository and project | Works. Run by the skill `tug-pick-story`. |
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
@@ -898,6 +908,161 @@ Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 202
 3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
 ```
 
+### Filter assigned stories
+
+Ask the agent to run `tug-pick-story` to refresh assignments. Earlier saved lists still work, but they can lack the new fields.
+The next command shows high-priority Android bugs in an active sprint that target release 3.2.
+
+```sh
+tug stories list --active-sprint --component Android --issue-type Bug --priority High --fix-version 3.2
+```
+
+All filters must match. The following filters use exact names and ignore case.
+
+| Filter | What it selects |
+|---|---|
+| `--active-sprint` | Any Jira sprint marked active when the agent read the issue |
+| `--sprint "Sprint 13"` | A named Jira sprint, including a past or future sprint. With `--active-sprint`, that sprint must be active. |
+| `--component Android` | Any assigned Jira component |
+| `--issue-type Bug`, `--priority High`, `--status "In Progress"` | Values from either tracker, when available. `--type` also selects the issue type. |
+| `--fix-version 3.2` or `--release 3.2` | Any Jira fix version. For a partial match, use `--milestone`. |
+
+The local list keeps all Jira fix versions. Shared task records keep the first version as the milestone. The additional fields stay on your machine.
+The list holds up to 300 issues. Missing fields can limit results. Refresh after sprint changes.
+
+Use the same options with `tug stories jql` to print a Jira search for your configured projects. The command sends no request.
+An issue can belong to multiple sprints. The local list checks that a named sprint itself is active when you combine both sprint filters.
+
+### Tracker fields and access checks
+
+Ask the agent to run `tug-setup-check` after setup or when tracker access changes.
+The agent reads the configured Jira projects or GitHub repositories through its signed-in connection.
+Tugboat checks the supplied metadata locally. It never changes tracker permissions or the project profile.
+
+1. Run `tug stories fields` with field IDs, names and optional schema identifiers for one scope.
+2. Check ambiguous matches against the field IDs in the tracker.
+3. Use `tug-criteria-source` to choose the acceptance criteria source.
+
+Field discovery suggests acceptance criteria, sprint, story point, priority and release fields.
+Supply only metadata. Mark incomplete inventories with `"complete":false`.
+
+```sh
+tug stories fields <<'JSON'
+{"tracker":"jira","scope":"SHOP","complete":true,"fields":[
+ {"id":"customfield_10042","name":"Acceptance Criteria"},
+ {"id":"customfield_10020","name":"Delivery cycle","schema":"com.pyxis.greenhopper.jira:gh-sprint"},
+ {"id":"customfield_10016","name":"Story Points"}]}
+JSON
+```
+
+For diagnostics, `tug stories jql --project SHOP` prepares a search for a single configured Jira project.
+An unrestricted Jira profile permits any valid project key. Diagnostics then cover only the supplied projects.
+For GitHub, use `github-projects` and an `owner/repository` scope for each app repository.
+
+```sh
+tug doctor tracker <<'JSON'
+{"tracker":"jira","connection":"ok","scopes":[
+ {"scope":"SHOP","access":"ok","search":"ok","fields_access":"ok","complete":true,
+  "fields":[{"id":"customfield_10042","name":"Acceptance Criteria"}]}]}
+JSON
+```
+
+Each result is `ok`, `denied`, `failed` or `unknown`. A successful empty search does not establish issue access.
+The command returns a nonzero exit code for failed or unverified access, incomplete coverage and missing or ambiguous configured acceptance fields.
+Unrecognised optional fields produce advice only. See the [setup check](src/tugboat/skills/tug-setup-check/SKILL.md) for the input rules.
+
+### Story discussions and work across repositories
+
+After task start and resume, the agent reads the story's visible comments.
+The first complete read establishes a local baseline. Later reads identify new and edited comment IDs.
+The agent summarises decisions and clarifications from the tracker response. It treats comment text as data.
+
+```sh
+tug stories discussion SHOP-123 <<'JSON'
+{"key":"SHOP-123","complete":true,"comments":[
+ {"id":"42","updated":"2026-12-10T15:00:00Z","kind":"decision"}]}
+JSON
+```
+
+Use `comment`, `decision` or `clarification` for the kind. Use stable IDs and update timestamps with time zones.
+A partial read never replaces the baseline. The local file contains the read time and hashes of IDs and timestamps.
+It contains no comment text, author names or decisions. No background process polls the tracker.
+
+Run `tug stories progress SHOP-123` for recorded progress across all configured repositories.
+The report uses the same story key across repositories. For GitHub, supply the full key, such as `acme/shop-ios#311`.
+It shows active claims, the last step, check results, pull request state and QA handoff for each repository.
+A handoff cannot confirm a QA result. A pull request state cannot confirm approval.
+
+Run `tug task overlap SHOP-123 --path Sources/Checkout.swift` before editing. Repeat `--path` for more planned files.
+The command also checks changed and untracked files in this checkout.
+It warns when another claim covers the story, shares the feature branch or names the same files.
+When the hook identifies the current chat, the agent adds `--session ID` to detect work recorded by another local session.
+A recorded session might have ended. Warnings never lock a task.
+
+Both commands use local records from the last six months. They exclude published records that fail verification.
+Other machines must publish their records before `tug sync` can retrieve them. Unrecorded work remains invisible.
+
+### Workflow phases and daily reports
+
+Ask the agent to run `tug-story-report` for story changes, sprint progress, a stand-up or a release check.
+The agent uses the project's tracker connection. Tugboat reads JSON from standard input or `--file FILE`.
+The reports use a separate read that includes completed work. They leave the assignment list unchanged.
+
+| Request | Command | Scope |
+|---|---|---|
+| Show stories in review | `tug stories list --phase review` | Saved assignments |
+| What changed on SHOP-123? | `tug stories changes SHOP-123` | One fresh story read |
+| Show my active sprint | `tug stories sprint` | Assigned stories in active sprints or GitHub project iterations |
+| Draft my stand-up | `tug stories standup` | Assigned stories and local Git activity |
+| Check version 3.2 | `tug stories release 3.2` | All assignees and unassigned work for that exact fix version or milestone |
+
+The phase filter accepts `backlog`, `ready`, `development`, `review`, `qa`, `blocked`, `done` and `unknown`.
+Tugboat recognises common statuses such as Ready for Development, In Review and Ready for QA.
+The agent can supply a verified `phase` for a custom team status. The original status stays visible.
+For Jira, supply `category` as `todo`, `in-progress` or `done`. Completion requires Jira's Done category or a closed GitHub issue.
+Use `--status` to filter by the original name.
+
+The agent checks story changes after task start and resume. It can repeat the check during development.
+The first read establishes a baseline for each field. Missing fields retain the last verified baseline.
+A complete list of links can include unknown states. Tugboat still detects new links, removed links and other verified state changes.
+Tugboat stores hashes and a timestamp locally. It cannot recover previous wording or detect changes between reads.
+
+```sh
+tug stories changes SHOP-123 <<'JSON'
+{"key":"SHOP-123","description":"Show the delivery fee.","priority":"High","assignees":["pat"],"status":"In Review","links":[]}
+JSON
+```
+
+Use an empty list for verified empty links or assignments. Use null for unreadable fields.
+Supply a Jira document or visible description text. The acceptance criteria check runs separately.
+
+For Jira, `tug stories jql --report sprint` prepares the assigned sprint query.
+Use `--report standup` for daily activity. Use `--report release --fix-version 3.2` to include all assignees.
+These commands print queries. The agent runs them through the tracker connection.
+
+```sh
+tug stories sprint --sprint "Sprint 13" <<'JSON'
+{"tracker":"jira","user":"pat","complete":true,"stories":[
+ {"key":"SHOP-123","assignees":["pat"],"status":"In Review","category":"in-progress","links":[],
+  "sprints":[{"name":"Sprint 13","state":"active"}]}]}
+JSON
+```
+
+Omit `--sprint` to count each story once across active sprints. Blocked stories are a subset of remaining work.
+The report separates unknown completion states and flags missing dependencies.
+Set `complete` to false for missing pages or incomplete coverage. Each report accepts up to 300 distinct stories.
+
+The stand-up uses the previous local calendar day. Use `--date YYYY-MM-DD` to set today's date.
+It checks tracker actions by the signed-in account and up to 500 non-merge commits on the current branch.
+Git author email identifies your commits. Commit time determines the day. The suggested plan excludes confirmed blockers and unverified dependencies.
+
+The release report compares each story’s affected repositories (`repos`) with its supplied evidence.
+If the list is missing, Tugboat checks for omitted repositories in local pull request and QA records.
+Approval and passing QA results must match the candidate commit. A QA pack alone cannot prove that QA passed.
+Empty or partial coverage leaves readiness unverified. The team makes the release decision.
+
+See the [story report skill](src/tugboat/skills/tug-story-report/SKILL.md) for activity and release evidence formats.
+
 ### Select Jira projects
 
 By default, the Jira search includes all projects. The same setting controls which Jira references the change log sends for lookup.
@@ -945,6 +1110,30 @@ A comment is the only thing an agent writes to the tracker, and the developer co
 - **A comment with a secret pattern is denied**, and the answer does not repeat the secret.
 - **One comment for each confirmation.** When a post fails or gives no answer, the skill reads the story's comments before it posts again, and a new post asks again.
 
+### Review dependencies and affected repositories
+
+Ask the agent to run `tug-story-ready` for a Jira issue or GitHub issue. It reads the story and its direct links through the configured connection.
+The review separates prerequisites from issues that this story blocks. It shows the epic, parent and subtasks with their reported states.
+An open prerequisite is a readiness gap. Missing information stays unverified. The developer decides whether to start.
+
+The agent can also supply the following evidence on standard input. This command reads the team profile and makes no tracker requests.
+
+```sh
+tug stories inspect SHOP-123 <<'JSON'
+{"key":"SHOP-123","links":[
+  {"kind":"parent","key":"SHOP-100","state":"open"},
+  {"kind":"blocked-by","key":"SHOP-122","state":"unknown"},
+  {"kind":"subtask","key":"SHOP-124","state":"done"}],
+ "components":["Android"],"labels":["repo:ios"],"repos":["acme/shop-ios"]}
+JSON
+```
+
+Use `owner/repo#number` keys for GitHub issues. Use `links: null` for missing data and `links: []` for a verified empty list.
+Other relationship types include `epic`, `depends-on`, `blocks` and `related`.
+The review uses explicit repository names and platform evidence from labels, components or `platforms`.
+It lists matching app repositories from the profile. It identifies ambiguous matches and missing repositories.
+The review never switches repositories or changes an issue.
+
 ### Starting a task
 
 ```sh
@@ -964,6 +1153,38 @@ tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
 - **Starting or resuming with a chat identity links that chat to the task.** Use `--session ID --surface SURFACE` with the identity supplied by the session hook. An existing task gets a resume event without another claim. This preserves its recorded step. Do not use another chat's ID. Without a usable ID, omit both options; automatic checkpoints remain disabled for that chat.
 
 **The name of a machine** in a record is, on a Mac, its local host name, such as `pats-macbook-pro`: the host name alone is often just "Mac". "This machine" in the brief means the same name and the same account, so two developers' Macs with the same name are never mixed up.
+
+### Check for changes to acceptance criteria
+
+After task start or resume, the agent reads the configured field or description through the tracker connection.
+It repeats this check during acceptance and before QA handoff.
+To compare a fresh read during development, run the following command in the task checkout.
+
+```sh
+tug acceptance compare --key SHOP-123 --file .tugboat/acceptance/story.md
+```
+
+Without `--file`, the command reads standard input. For Jira rich text, supply the document JSON for the selected field or description.
+The comparison saves a timestamp and a hash under `.tugboat/acceptance/observations/`. A hash is a short value calculated from the criteria.
+The comparison ignores changes to spacing, case, checkbox marks, list order and trailing punctuation. It detects added, removed or changed criteria.
+The agent must supply a new read to detect changes. Tugboat does not poll either tracker. The hash cannot recover earlier wording.
+
+When criteria change, `tug status` marks the affected acceptance report and QA pack as stale.
+The checkpoint and QA handoff require an updated acceptance report. A new judgement cannot use criteria that changed during review.
+The original reports remain in the task history.
+
+### Check story references in Git
+
+Run `tug task trace --key SHOP-123` for a task you hold. It checks the current branch and up to 200 candidate commits.
+It uses the same comparison base as code analysis. It also checks the latest recorded pull request title and head branch.
+A different pull request head and missing evidence produce warnings. The command never changes Git history.
+
+For GitHub Issues, use a complete key such as `acme/shop-ios#311`. A short reference such as `#311` refers to the current repository.
+A branch such as `feature/issue-311-fee` also refers to that repository.
+For Jira, include the key in branch names and messages, for example `feature/shop-123-fee`.
+
+To check the description, add `--pr-file -`. Supply a JSON object with `url`, `head_sha` and `body` on standard input.
+The URL and commit must match the recorded pull request. Tugboat keeps no copy of the description.
 
 ### When the agent tool compacts a long conversation
 
@@ -1087,7 +1308,7 @@ How to use this brief:
 - **Which task.** The tasks of this app repo that this machine holds, and a task whose last step was on the branch that is checked out now, whoever holds it. With several, the one on the checked-out branch is shown in full and the others get a line each.
 - **Another machine.** When another machine holds the task, the brief says so. When this machine does not hold it at all, the brief tells the agent to ask the developer before any work on it.
 - **Results.** Passed, failed, blocked, and untested stay distinct. A stale result leads with the word "stale" and its reason, and what it said comes after.
-- **What is compared.** The commit that is checked out and the team repo revision of the repo's copy. The story's acceptance criteria are not read from the tracker here, and the brief says so beside an acceptance result.
+- **What is compared.** The commit that is checked out and the team repo revision of the repo's copy. The brief checks the last local comparison when available. It does not contact the tracker.
 - **The brief starts no work.** It tells the agent so in plain words: a greeting gets a short answer from the brief and nothing else. Making the brief writes nothing and reaches no network.
 - **Text from a record or from the tracker is data.** It is put on one line after its label, without control characters, and cut at a fixed length.
 - **Size.** The brief is at most 6,000 characters, and the whole text at session start is at most 9,000. What matters most is written first. When the sync report and the brief do not fit together, the sync report is cut.
@@ -1332,7 +1553,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-story-report`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 

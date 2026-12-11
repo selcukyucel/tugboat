@@ -29,6 +29,7 @@ the other platform, a ticked check box in front of a criterion.
 from __future__ import annotations
 
 import calendar
+import hashlib
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime, timezone
@@ -217,6 +218,17 @@ def _criteria_texts(texts: Iterable[str]) -> list[str]:
     return sorted(_criterion_text(text) for text in texts)
 
 
+class CriteriaRead(NamedTuple):
+    at: str
+    digest: str
+
+
+def criteria_digest(texts: Iterable[str]) -> str:
+    from tugboat.strict_json import canonical_json
+
+    return hashlib.sha256(canonical_json(_criteria_texts(texts)).encode()).hexdigest()
+
+
 def _why_stale(
     result: Result,
     reports: Mapping[str, dict[str, Any]],
@@ -225,6 +237,7 @@ def _why_stale(
     rules_changed: RulesChanged | None,
     criteria: Sequence[str] | None,
     same_content: SameContent | None,
+    observed: CriteriaRead | None,
 ) -> tuple[str, ...]:
     reasons = []
     # Another commit with the same files is the same candidate. When that cannot be told, the commit counts as changed.
@@ -238,12 +251,16 @@ def _why_stale(
         elif changed:
             reasons.append(RULES_CHANGED)
     # A change of a criterion touches what was judged by the criteria: the acceptance report and the QA pack.
-    if result.kind in {records.ACCEPTANCE, records.QA_PACK} and criteria is not None:
-        report = reports.get(result.report or "")
-        if report is None:
-            reasons.append(CRITERIA_UNKNOWN)
-        elif _criteria_texts(item["text"] for item in report["criteria"]) != _criteria_texts(criteria):
-            reasons.append(CRITERION_CHANGED)
+    if result.kind in {records.ACCEPTANCE, records.QA_PACK}:
+        expected = criteria_digest(criteria) if criteria is not None else None
+        if expected is None and observed and _moment(observed.at) >= _moment(result.at):
+            expected = observed.digest
+        if expected is not None:
+            report = reports.get(result.report or "")
+            if report is None:
+                reasons.append(CRITERIA_UNKNOWN)
+            elif criteria_digest(item["text"] for item in report["criteria"]) != expected:
+                reasons.append(CRITERION_CHANGED)
     return tuple(reasons)
 
 
@@ -261,6 +278,7 @@ def compute(
     rules_changed: RulesChanged | None = None,
     criteria: Sequence[str] | None = None,
     same_content: SameContent | None = None,
+    observed: CriteriaRead | None = None,
 ) -> TaskState | None:
     """The state of one story in one app repo, from records that are all inside the window.
 
@@ -334,7 +352,7 @@ def compute(
     newest = mine[-1].record
     handover = newest if records.kind_of(newest) == records.HANDOVER else None
     marked = tuple(
-        result._replace(stale=_why_stale(result, reports, commit, team_repo_revision, rules_changed, criteria, same_content))
+        result._replace(stale=_why_stale(result, reports, commit, team_repo_revision, rules_changed, criteria, same_content, observed))
         for result in sorted(results.values(), key=lambda result: (_moment(result.at), result.name))
     )
     return TaskState(

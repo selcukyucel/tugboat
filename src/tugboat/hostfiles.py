@@ -118,6 +118,8 @@ Keep proposals separate from agreed decisions. A question such as "Could we simp
 Save a document when the user requests it. Apply the rules for that change without automatically starting the development loop.
 Keep applicable access, privacy, and tool permissions active for every request.
 Apply these rules to each request. A chat can move between discussion and development without a mode selection.
+When the developer asks about sprint progress, a stand-up, story changes, discussions, cross-platform work, overlap or release readiness, use `tug-story-report`.
+For tracker diagnostics or custom field discovery, use `tug-setup-check`.
 When the developer asks what shipped or when, use `tug-change-log` to read the release history.
 
 ## At the start of a session
@@ -146,8 +148,8 @@ For an existing task, use `tug task resume KEY` after the user requests that wor
 Do the steps in this order. Do not skip one, and do not start the next before the one before it has a result. Each step that changes nothing waits for the developer only where it says so.
 
 1. **Pick a story**, when the developer asks for their stories or what to work on: the skill `tug-pick-story`. The developer picks. Before work starts, the skill `tug-story-ready` checks the story when it is there.
-2. **Start the task**: `tug task start KEY`, in this checkout, on a new branch, or in a new worktree, as the developer says. Then plan the work with the developer. For a risky story, use `tug-inversion-report` once the developer agrees on the outcome, before editing code.
-3. **Write the change**, and commit it on the task's branch. Never on a shared branch.
+2. **Start the task**: `tug task start KEY`, in this checkout, on a new branch, or in a new worktree, as the developer says. After starting or resuming a tracker task, run the story change and discussion checks from `tug-story-report`. Read its configured criteria through the tracker. Run `tug acceptance compare --key KEY` in the task checkout. Supply the configured field or description on standard input. For Jira rich text, supply its document JSON. If the source or connection is unavailable, report that the comparison is unverified. Never substitute an empty input for missing access. Show changes to the developer before implementing a new requirement. Then plan the work with the developer. For a tracker task, run `tug task overlap KEY` with the planned paths before editing. Add `--session ID` when this chat has an ID. Show warnings as advice. For a risky story, use `tug-inversion-report` once the developer agrees on the outcome, before editing code.
+3. **Write the change**, and commit it on the task's branch. Never on a shared branch. Run `tug task trace --key KEY` after committing. Show missing or different references. Never rewrite history to correct a warning.
 4. **Run the checks**: `tug checks run`. It records the results for the task this machine holds, when no tracked file has an uncommitted change. A test run can take many minutes: run it in the background when your tool allows. Report each result as it is: passed, failed, blocked, or untested. Blocked and untested are never a pass. Show the developer any change-size warning and its suggested split.
 5. **The code analysis**: after `tug checks run` has finished, run the skill `tug-analyse-code` without waiting to be asked. It has the reviewer agent analyse the change in a context of its own. Do not review the change yourself in its place.
 6. **The acceptance report**: after the code analysis, run the skill `tug-acceptance-report` without waiting to be asked. A criterion is met only on evidence that shows the behaviour; a passing build or a clean analysis is no such evidence. The report grants no product acceptance.

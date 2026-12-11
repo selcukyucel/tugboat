@@ -21,6 +21,7 @@ Tugboat takes the criteria out of the story, with the tracker's own words. You j
    tug acceptance criteria --file .tugboat/acceptance/story.md
    ```
 
+   Show any change warning. Compare the new criteria with the agreed scope. Describe differences only when you have the earlier wording. A hash alone identifies a change but cannot recover the wording. Do not implement a new requirement without approval.
    It lists the criteria, numbered, as the tracker has them. When the story has none, it records a blocked report by itself: tell the developer, and stop.
 
 4. Judge each criterion for the current commit:

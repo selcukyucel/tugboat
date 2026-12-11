@@ -102,6 +102,115 @@ class ListTests(unittest.TestCase):
             stories.check({**GITHUB, "stories": [{**GITHUB["stories"][0], "title": "Fee\x1b[31m"}]}, "github-projects", REPOS)
 
 
+class FilterTests(unittest.TestCase):
+    def setUp(self):
+        self.item = {
+            **JIRA["stories"][0],
+            "sprints": [{"name": "S1", "state": "closed"}, {"name": "S2", "state": "ACTIVE"}],
+            "components": ["Checkout", "Android"],
+            "issue_type": "Bug", "priority": "High",
+            "fix_versions": ["2.9", "3.2"],
+        }
+        other = {**self.item, "key": "SHOP-124", "sprints": [{"name": "S3", "state": "future"}],
+                 "components": ["Android TV"], "issue_type": "Sub-bug", "priority": "Highest",
+                 "status": "In Review", "fix_versions": ["2.9", "3.20"]}
+        self.saved = stories.check({**JIRA, "stories": [self.item, other]}, "jira")
+
+    def keys(self, **kwargs):
+        return [s.task["key"] for s in stories.choose(self.saved, filters=stories.Filters(**kwargs))]
+
+    def test_sprint_name_and_state_apply_to_the_same_membership(self):
+        self.assertEqual(self.keys(active_sprint=True), ["SHOP-123"])
+        self.assertEqual(self.keys(sprint="s1"), ["SHOP-123"])
+        self.assertEqual(self.keys(sprint="S1", active_sprint=True), [])
+        self.assertEqual(self.keys(sprint="S2", active_sprint=True), ["SHOP-123"])
+        self.assertEqual(self.keys(sprint="S3"), ["SHOP-124"])
+        self.assertEqual(self.keys(sprint="S3", active_sprint=True), [])
+
+    def test_exact_matching_and_multiple_versions(self):
+        for field, value in (("component", "android"), ("issue_type", "BUG"), ("priority", "High"),
+                             ("status", "in progress"), ("fix_version", "3.2")):
+            with self.subTest(field=field):
+                self.assertEqual(self.keys(**{field: value}), ["SHOP-123"])
+        self.assertEqual(self.keys(component="Checkout", priority="Highest"), [])
+        self.assertEqual(self.keys(status="In"), [])
+        self.assertEqual(len(stories.choose(self.saved, milestone="3.2")), 2)
+        self.assertEqual(stories.epics_and_milestones(self.saved)[1], ["2.9", "3.2", "3.20"])
+
+    def test_saved_details_round_trip_and_never_enter_the_shared_record(self):
+        restored = stories._from_json(stories._to_json(self.saved))
+        self.assertEqual(restored, self.saved)
+        self.assertEqual(restored.stories[0].record, stories.check(JIRA, "jira").stories[0].record)
+        shown = stories.render(restored, [restored.stories[0]])
+        for words in ("S1 (closed)", "S2 (active)", "Checkout, Android", "fix versions: 2.9, 3.2"):
+            self.assertIn(words, shown)
+
+    def test_the_same_name_is_used_online_and_offline(self):
+        self.assertEqual(self.keys(component=" Android "), ["SHOP-123"])
+        for bad in ("  ", "Android\niOS", "x" * 201):
+            filters = stories.Filters(component=bad)
+            with self.assertRaises(DataError):
+                stories.choose(self.saved, filters=filters)
+            with self.assertRaises(DataError):
+                stories.jql({"kind": "jira"}, filters)
+
+    def test_an_oversize_save_preserves_the_previous_readable_list(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as folder, mock.patch.object(stories, "file", return_value=Path(folder) / "stories.json"):
+            target = stories.save(None, self.saved)
+            previous = target.read_bytes()
+            with mock.patch.object(stories, "MAX_BYTES", 100), self.assertRaises(DataError):
+                stories.save(None, stories.check(JIRA, "jira"))
+            self.assertEqual(target.read_bytes(), previous)
+
+    def test_unavailable_details_differ_from_empty_lists(self):
+        legacy = stories._from_json(stories._to_json(stories.check(JIRA, "jira")))
+        filters = stories.Filters(active_sprint=True, component="Android", fix_version="2.9")
+        self.assertEqual(filters.missing_fields(legacy), ["sprints", "components", "fix versions"])
+        self.assertTrue(stories.Filters(fix_version="2.9").matches(legacy.stories[0]))
+        known = {**self.item, "sprints": [], "components": [], "fix_versions": [], "milestone": None}
+        saved = stories.check({**JIRA, "stories": [known]}, "jira")
+        self.assertEqual(filters.missing_fields(saved), [])
+        self.assertEqual(stories.choose(saved, filters=filters), [])
+        unknown = {**self.item, "sprints": [{"name": "S1", "state": None}]}
+        saved = stories.check({**JIRA, "stories": [unknown]}, "jira")
+        self.assertEqual(filters.missing_fields(saved), ["sprint state"])
+        self.assertEqual(stories.choose(saved, filters=filters), [])
+
+    def test_invalid_metadata_is_refused(self):
+        for change in (
+            {"sprints": [{"name": "S1", "state": "ongoing"}]}, {"sprints": ["S1"]},
+            {"components": "Android"}, {"components": ["Android", "android"]},
+            {"priority": "High\nLow"}, {"issue_type": 1}, {"fix_versions": ["3.2"]},
+        ):
+            with self.subTest(change=change), self.assertRaises(DataError):
+                stories.check({**JIRA, "stories": [{**self.item, **change}]}, "jira")
+        with self.assertRaises(DataError):
+            stories.check({**GITHUB, "stories": [{**GITHUB["stories"][0], "sprints": []}]}, "github-projects")
+
+    def test_jql_quotes_filter_values_and_preserves_the_project_scope(self):
+        tracker = {"kind": "jira", "jira_projects": ["SHOP"]}
+        filters = stories.Filters(active_sprint=True, component='Android "A"\\B', issue_type="Bug",
+                                  priority="High", status="In Progress", fix_version="3.2")
+        self.assertEqual(stories.jql(tracker, filters),
+                         'project in ("SHOP") AND assignee = currentUser() AND statusCategory != Done '
+                         'AND sprint in openSprints() AND component = "Android \\"A\\"\\\\B" AND issuetype = "Bug" '
+                         'AND priority = "High" AND status = "In Progress" AND fixVersion = "3.2" ORDER BY updated DESC')
+        with self.assertRaises(DataError):
+            stories.jql(tracker, stories.Filters(component="one\ntwo"))
+
+    def test_github_keeps_the_existing_filters_and_can_use_shared_details(self):
+        item = {**GITHUB["stories"][0], "priority": "P1", "issue_type": "Bug"}
+        saved = stories.check({**GITHUB, "stories": [item]}, "github-projects")
+        filters = stories.Filters(issue_type="bug", priority="p1", status="Open")
+        self.assertEqual(stories.choose(saved, repo="ios", filters=filters), list(saved.stories))
+        for args in ({"component": "Android"}, {"sprint": "S1"}, {"active_sprint": True}, {"fix_version": "2.9"}):
+            with self.subTest(args=args), self.assertRaises(DataError):
+                stories.choose(saved, filters=stories.Filters(**args))
+
+
 class CommandTests(InitCase):
     def setUp(self):
         super().setUp()

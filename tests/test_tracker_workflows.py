@@ -4,6 +4,7 @@ import json
 import os
 import time
 import unittest
+from datetime import date, timedelta
 from unittest import mock
 
 from tugboat import analysis, checkrun, hook, recordstore, stories
@@ -46,12 +47,85 @@ class TrackerWorkflows(PublishCase):
         self.command("sync")
         if tracker == "jira":
             self.assertIn("Jira projects: SHOP", self.command("profile", "show"))
-        self.command("stories", "save", data=given)
-        self.assertIn(key, self.command("stories", "list", "--epic", "Checkout"))
+        scope = "SHOP" if tracker == "jira" else "acme/shop-ios"
+        metadata = {"scope": scope, "fields": [{"id": "customfield_1234", "name": "Acceptance Criteria"}], "complete": True}
+        discovered = self.command("stories", "fields", data={**metadata, "tracker": tracker})
+        self.assertIn("Configured acceptance field found", discovered)
+        check = {**metadata, "access": "ok", "search": "ok", "fields_access": "ok"}
+        diagnostics = {"tracker": tracker, "connection": "ok", "scopes": [check]}
+        self.assertIn("All supplied read checks passed", self.command("doctor", "tracker", data=diagnostics))
+        check["search"] = "denied"
+        path = self.tmp / "denied.json"
+        path.write_text(json.dumps(diagnostics))
+        code, out, _ = self.tug(self.ios, "doctor", "tracker", "--file", str(path))
+        self.assertEqual(code, 1)
+        self.assertIn("search: denied", out)
+        discussion = {"key": key, "complete": True, "comments": []}
+        self.assertIn("Baseline saved", self.command("stories", "discussion", key, data=discussion))
+        discussion["comments"].append({"id": "42", "kind": "decision", "updated": "2026-12-10T15:00:00Z"})
+        self.assertIn("New decision 42", self.command("stories", "discussion", key, data=discussion))
+        item = {**given["stories"][0], "issue_type": "Bug", "priority": "High", "category": "in-progress", "phase": "review"}
+        filters = ["--issue-type", "bug", "--priority", "HIGH", "--status", item["status"]]
+        if tracker == "jira":
+            item.update(components=["Checkout", "Android"], fix_versions=["2.9", "3.2"],
+                        sprints=[{"name": "Previous", "state": "closed"}, {"name": "Current", "state": "active"}])
+            filters += ["--active-sprint", "--sprint", "Current", "--component", "Android", "--release", "3.2"]
+            query = self.command("stories", "jql", *filters)
+            self.assertIn('project in ("SHOP") AND assignee = currentUser()', query)
+            self.assertIn('sprint in openSprints() AND sprint = "Current"', query)
+            self.assertIn('fixVersion = "3.2"', query)
+        self.command("stories", "save", data={**given, "stories": [item, *given["stories"][1:]]})
+        listed = self.command("stories", "list", "--epic", "Checkout", "--phase", "review", *filters)
+        self.assertIn("[phase: review]", listed)
+        self.assertNotIn(key, self.command("stories", "list", "--phase", "qa"))
+        self.assertIn(key, listed)
+        self.assertIn("[type: Bug] [priority: High]", listed)
+        if tracker == "jira":
+            self.assertIn("[fix versions: 2.9, 3.2]", listed)
+            self.assertIn("No story matches.", self.command("stories", "list", "--active-sprint", "--sprint", "Previous"))
+        else:
+            self.assertEqual(self.tug(self.ios, "stories", "list", "--active-sprint")[0], 1)
+        self.assertEqual(json.loads(self.command("stories", "show", key))["story"],
+                         {field: item[field] for field in ("title", "url", "epic", "milestone")})
         task = {"tracker": tracker, "key": key}
         self.assertEqual(json.loads(self.command("stories", "show", key))["task"], task)
         self.assertIn(key, self.command("inversion", key, data=DRAFT))
-        self.command("task", "start", key, "--session", "work", "--surface", "claude-code")
+        jira = tracker == "jira"
+        other = "SHOP-124" if jira else "acme/shop-ios#312"
+        evidence = {"key": key, "links": [{"kind": "blocked-by", "key": other, "state": "open"}], "platforms": ["iOS"]}
+        review = self.command("stories", "inspect", key, data=evidence)
+        self.assertIn("Open prerequisites: " + other, review)
+        self.assertIn("Candidates for ios: acme/shop-ios", review)
+        baseline = {**evidence, "description": "Original", "assignees": [given["user"]], "priority": "High", "status": item["status"]}
+        del baseline["platforms"]
+        self.assertIn("Baseline saved", self.command("stories", "changes", key, data=baseline))
+        self.assertIn("Changed: description, assignees", self.command("stories", "changes", key, data={**baseline, "description": "New", "assignees": []}))
+        assigned = {"key": key, "status": item["status"], "category": "in-progress", "links": evidence["links"], "assignees": [given["user"]]}
+        report = {"tracker": tracker, "user": given["user"], "complete": True}
+        active = {**assigned, "sprints": [{"name": "Current", "state": "active"}]}
+        summary = self.command("stories", "sprint", "--sprint", "Current", data={**report, "stories": [active]})
+        self.assertIn("Assigned 1 | Completed 0 | Remaining 1 | Blocked among remaining 1", summary)
+        if jira:
+            self.assertEqual(self.command("stories", "jql", "--report", "sprint"),
+                             'project in ("SHOP") AND assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC\n')
+            self.assertEqual(self.command("stories", "jql", "--report", "release", "--fix-version", "3.2"),
+                             'project in ("SHOP") AND fixVersion = "3.2" ORDER BY updated DESC\n')
+        branch = "feature/shop-123-fee" if jira else "feature/issue-311-fee"
+        self.command("task", "start", key, "--branch", branch, "--session", "work", "--surface", "claude-code")
+        baseline = self.command("acceptance", "compare", "--key", key, data=criteria)
+        self.assertIn("Saved the baseline", baseline)
+        self.git(self.ios, "commit", "--quiet", "--allow-empty", "-m", "Fix fee", "-m", key)
+        commit = self.git(self.ios, "rev-parse", "HEAD").strip()
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        standup = self.command("stories", "standup", "--date", tomorrow, data={**report, "stories": [assigned]})
+        self.assertIn(f"Commit {commit[:12]} — {key}", standup)
+        self.assertIn("Blockers\n" + key + " — " + other, standup)
+        self.git(self.ios, "commit", "--quiet", "--allow-empty", "-m", "Missing reference")
+        trace = self.command("task", "trace", "--key", key)
+        self.assertIn("Branch: matches", trace)
+        self.assertRegex(trace, r"Commit [a-f0-9]+: matches")
+        self.assertRegex(trace, r"Commit [a-f0-9]+: missing reference")
+        self.assertIn("no recorded pull request", trace)
         payload = {"cwd": str(self.ios), "transcript_path": "/tmp/t.jsonl", "session_id": "other"}
         self.assertIsNone(hook.pre_compact(json.dumps(payload)))
         self.assertIsNotNone(hook.pre_compact(json.dumps({**payload, "session_id": "work"})))
@@ -63,11 +137,64 @@ class TrackerWorkflows(PublishCase):
         time.sleep(0.01)
         result = self.command("acceptance", "criteria", data=criteria)
         self.assertIn("1. Show fee.\n  2. Use bold.", result)
+        self.assertIn("No change since the previous read", result)
         self.command("acceptance", "record", data=JUDGED)
         self.command("qa-pack", "record", data=PACK)
         self.assertIn(key, self.command("pr", "record", data=PR))
+        progress = self.command("stories", "progress", key)
+        for text in ("ios — acme/shop-ios", "QA handoff at", "Pull request #", "Evidence differs"):
+            self.assertIn(text, progress)
+        self.assertIn("No overlap found", self.command("task", "overlap", key, "--path", "Checkout.swift"))
+        head = self.git(self.ios, "rev-parse", "HEAD").strip()
+        version = {"fix_versions": ["2.9", "3.2"]} if jira else {"milestone": "3.2"}
+        candidate = {"repo": "acme/shop-ios", "commit": head, "approved_commit": head}
+        finished = {**version, "key": key, "status": "Shipped" if jira else "closed", "category": "done", "links": [], "evidence": [candidate]}
+        release = {"tracker": tracker, "complete": True, "stories": [finished]}
+        result = self.command("stories", "release", "3.2", data=release)
+        self.assertIn("QA handoff recorded, result unverified", result)
+        self.assertIn("0/1", result)
+        candidate.update(qa="passed", qa_commit=head)
+        self.assertIn("1/1", self.command("stories", "release", "3.2", data=release))
+        self.assertEqual(self.command("stories", "list", "--phase", "review", "--epic", "Checkout", *filters), listed)
+        self.assertIn("title only): missing reference", self.command("task", "trace"))
+        path = self.tmp / "body.json"
+        body = {"url": PR["url"], "head_sha": PR["head_sha"], "body": "References " + key}
+        path.write_text(json.dumps(body))
+        trace = self.command("task", "trace", "--key", key, "--pr-file", str(path))
+        self.assertIn("title and body): matches", trace)
+        self.assertIn("head differs", trace)
+        path.write_text(json.dumps({**body, "url": PR["url"] + "3"}))
+        self.assertEqual(self.tug(self.ios, "task", "trace", "--pr-file", str(path))[0], 1)
+        same = self.command("acceptance", "compare", "--key", key, data="- [x] USE BOLD\n- Show fee")
+        self.assertIn("No change", same)
+        changed = self.command("acceptance", "compare", "--key", key, data="- New requirement.")
+        self.assertIn("acceptance criteria changed", changed)
+        self.assertIn("acceptance report is stale", changed)
+        self.assertIn("acceptance: stale", self.command("status"))
+        self.assertIn("qa-pack: stale", self.command("status"))
+        self.assertIn("Acceptance report: stale", self.command("checkpoint", "show", "--key", key))
+        code, _, err = self.tug(self.ios, "qa-pack", "prepare")
+        self.assertEqual(code, 1)
+        self.assertIn("an acceptance criterion changed", err)
+        snapshot, = (self.ios / ".tugboat/acceptance/observations").glob("*.json")
+        self.assertEqual(set(json.loads(snapshot.read_text())), {"at", "digest"})
+        self.command("acceptance", "criteria", data="- New requirement.")
+        self.command("acceptance", "compare", "--key", key, data="- Different again.")
+        path.write_text(json.dumps({"criteria": []}))
+        code, _, err = self.tug(self.ios, "acceptance", "record", "--file", str(path))
+        self.assertEqual(code, 1)
+        self.assertIn("changed during review", err)
+        # A new review restores acceptance. The old QA handoff still uses the previous criteria.
+        self.command("acceptance", "criteria", "--key", key, data="- Different again.")
+        self.command("acceptance", "record", "--key", key, data={"criteria": []})
+        self.assertNotIn("acceptance: stale", self.command("status"))
+        self.assertIn("qa-pack: stale", self.command("status"))
+        self.command("qa-pack", "record", data=PACK)
+        self.assertNotIn("qa-pack: stale", self.command("status"))
         records = [item.record for item in recordstore.read_all(self.address).records]
         self.assertTrue(all(record["task"] == task for record in records))
+        started = next(record for record in records if record.get("step") == "started")
+        self.assertEqual(set(started["story"]), {"title", "url", "epic", "milestone"})
         self.assertEqual({r["report"] for r in records if "report" in r},
                          {"checks", "analysis", "acceptance", "qa-pack", "pull-request"})
         self.assertEqual(self.git(self.remote, "branch", "--list", "records"), "")
@@ -86,6 +213,9 @@ class TrackerWorkflows(PublishCase):
         self.setup_tracker("jira", "--jira-projects", "shop, APP")
         query = self.command("stories", "jql")
         self.assertEqual(query, 'project in ("APP", "SHOP") AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC\n')
+        self.assertEqual(self.command("stories", "jql", "--project", "shop"),
+                         'project in ("SHOP") AND assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC\n')
+        self.assertEqual(self.tug(self.ios, "stories", "jql", "--project", "OTHER")[0], 1)
         items = [{**JIRA["stories"][0], "key": key} for key in ("SHOP-1", "SHOPX-2", "APP-1")]
         self.assertIn("1 more", self.command("stories", "save", data={**JIRA, "stories": items}))
         listed = self.command("stories", "list", "--project", "shop")

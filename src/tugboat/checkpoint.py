@@ -64,12 +64,12 @@ def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
 
 def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     """The checkpoint of the task this machine holds, for the commit that is checked out."""
-    from tugboat import capture, decisions, detect, paths, recordstore, taskstate
+    from tugboat import acceptance, capture, decisions, detect, paths, recordstore, taskstate
     from tugboat.gitrun import git
 
     commit = git("rev-parse", "HEAD", cwd=repo)
     current = taskstate.compute(
-        state.history, state.task, now.repo, commit=commit, team_repo_revision=now.team_repo_revision,
+        state.history, state.task, now.repo, observed=acceptance.observation(repo, state.task), commit=commit, team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, state.task["key"]), same_content=taskstate.same_content_in(repo),
     )  # fmt: skip
     results = {result.name: result for result in (current.results if current else ())}
@@ -132,6 +132,8 @@ def render(view: View) -> list[str]:
             lines.append(f"  {label.capitalize()}: not done")
         else:
             lines.append(f"  {label.capitalize()}: {'stale' if not result.current else result.status}{f'. {one_line(result.summary, 200)}' if result.summary else ''}")
+            if result.stale:
+                lines.append("  Reason: " + " and ".join(result.stale))
     for number, finding in enumerate(view.findings, start=1):
         line = f":{finding['line']}" if finding["line"] else ""
         where = f" ({finding['path']}{line})" if finding["path"] else ""

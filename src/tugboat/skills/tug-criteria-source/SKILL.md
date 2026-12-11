@@ -20,6 +20,10 @@ The developer picks. You find the candidates and save the pick. Do not pick for 
    - GitHub Projects: use the GitHub connection. Read the issue's text, and the fields of its project item when the connection gives them.
    - If the connection for this project's tracker is missing or not signed in, stop. Tell the developer which connection is missing. Do not use another route: no browser, no web fetch, no token from a file or the environment.
 
+   Use the field metadata from that read for `tug stories fields` as described in `tug-setup-check`.
+   Mark a sample issue's field list incomplete. Pass only IDs, names and optional schema identifiers.
+   Use the suggestions to distinguish duplicate names. Keep the developer's choice.
+
 4. List every place in that story where acceptance criteria could be. There are three kinds:
 
    | Kind | What it is | The name to save |

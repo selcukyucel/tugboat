@@ -24,16 +24,17 @@ report grants no product acceptance: that is the developer's and QA's call.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import apprepo, records
+from tugboat import apprepo, records, taskstate
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
-from tugboat.strict_json import pretty_json, read_json_file
-from tugboat.validate import require_exact_fields, require_int, require_list, require_object
+from tugboat.strict_json import canonical_json, pretty_json, read_json_file
+from tugboat.validate import canonical_timestamp, require_exact_fields, require_int, require_list, require_object
 
 FOLDER = "acceptance"
 PENDING = "pending.json"
@@ -174,17 +175,65 @@ def read_pending(repo: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) and data.get("schema") == "tug.acceptance-pending/1" else None
 
 
-def take_criteria(repo: Path, task: dict[str, str], source: dict[str, str] | None, text: str) -> list[str]:
-    """Take the criteria out of the story text and keep them for `record`. Returns them, numbered from 1."""
-    if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
-        raise TugError("tracked files have changes that are not committed. The acceptance report is of a commit: commit first.")
+def _observation_file(repo: Path, task: dict[str, str]) -> Path:
+    name = hashlib.sha256(canonical_json(task).encode()).hexdigest()
+    return _folder(repo) / "observations" / f"{name}.json"
+
+
+def observation(repo: Path, task: dict[str, str]) -> taskstate.CriteriaRead | None:
+    path = _observation_file(repo, task)
+    if not path.exists():
+        return None
+    data = require_object(read_json_file(path), "criteria observation")
+    digest = data.get("digest")
+    if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
+        raise DataError("invalid criteria observation")
+    return taskstate.CriteriaRead(canonical_timestamp(data.get("at"), "criteria observation time"), digest)
+
+
+def compare(repo: Path, state: taskstate.TaskState, criteria: list[str]) -> str:
+    """Remember the last read in this checkout. Never retain the supplied story text here."""
+    try:
+        previous = observation(repo, state.task)
+    except DataError:
+        previous = None  # A fresh read can repair a damaged local comparison file.
+    digest = taskstate.criteria_digest(criteria)
+    report = next((item.record for item in reversed(state.history) if item.record.get("report") == records.ACCEPTANCE), None)
+    accepted = taskstate.criteria_digest(item["text"] for item in report["criteria"]) if report else None
+    at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+    path = _observation_file(repo, state.task)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    from tempfile import NamedTemporaryFile
+
+    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as tmp:
+        tmp.write(pretty_json({"at": at, "digest": digest}))
+    Path(tmp.name).replace(path)
+    if previous and previous.digest != digest:
+        result = "Warning: acceptance criteria changed since the previous read. Review the scope."
+    elif previous:
+        result = "No change since the previous read."
+    else:
+        result = "First local comparison. Saved the baseline."
+    if accepted is not None and accepted != digest:
+        result += " The acceptance report is stale. Run tug-acceptance-report again."
+    return f"{state.task['key']} ({len(criteria)} criteria). {result}"
+
+
+def tracker_criteria(task: dict[str, str], source: dict[str, str] | None, text: str) -> tuple[list[str], list[str]]:
     if len(text) > MAX_TEXT:
         raise TugError("the story text is longer than 200,000 characters.")
     if task["tracker"] == "jira" and source is not None:
         from tugboat import jira
 
         text = jira.criteria_text(text, source["kind"])
-    criteria, notes = extract(text, source) if source is not None else ([], [])
+    return extract(text, source) if source is not None else ([], [])
+
+
+def take_criteria(repo: Path, task: dict[str, str], source: dict[str, str] | None, text: str) -> list[str]:
+    """Take the criteria out of the story text and keep them for `record`. Returns them, numbered from 1."""
+    if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
+        raise TugError("tracked files have changes that are not committed. The acceptance report is of a commit: commit first.")
+    criteria, notes = tracker_criteria(task, source, text)
     folder = _folder(repo)
     folder.mkdir(parents=True, exist_ok=True)
     pending = {
@@ -288,7 +337,12 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
         raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
     state, now = found
     pending = read_pending(repo)
-    source = (pending or {}).get("source") or {"kind": "section", "name": "not chosen"}
+    if not pending or pending["task"] != state.task:
+        raise TugError("the pending criteria are for a different task. Read this task's criteria again.")
+    observed = observation(repo, state.task)
+    if observed and taskstate._moment(observed.at) >= taskstate._moment(pending["at"]) and observed.digest != taskstate.criteria_digest(pending["criteria"]):
+        raise TugError("acceptance criteria changed during review. Read the criteria again before recording.")
+    source = pending.get("source") or {"kind": "section", "name": "not chosen"}
     commit = git("rev-parse", "HEAD", cwd=repo)
     branch = _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     author = now.login or state.claims[0].author

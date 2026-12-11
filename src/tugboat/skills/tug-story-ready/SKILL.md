@@ -1,6 +1,6 @@
 ---
 name: tug-story-ready
-description: Checks a story before work starts: testable acceptance criteria, a design link, the platforms it is for, and its API impact. Gives a gap list, and posts it to the story only when the developer confirms. Use it before starting a story, when the developer asks whether a story is ready, and when `tug-pick-story` offers it.
+description: Checks a story before work starts: testable acceptance criteria, a design link, platforms, repositories, dependencies, hierarchy and API impact. Gives a gap list, and posts it to the story only when the developer confirms. Use it before starting a story, when the developer asks whether a story is ready, and when `tug-pick-story` offers it.
 ---
 
 # Is the story ready?
@@ -15,11 +15,32 @@ You read the story and list what is missing. You change nothing: not the story, 
 
 3. For Jira, check the project key against the Jira projects in the profile. Stop if the key is outside that list. Read the story through this agent tool's tracker connection: its title, its text, its labels or components, its fields (custom fields included in Jira), and its links and attachments. If the connection is missing or not signed in, stop and say which one; do not use another route.
 
-4. Check four things. Each gets one of: **ok**, **gap**, or **unclear**. A gap names exactly what is missing; quote the story's own words where they matter.
+   Read the parent, epic, direct subtasks and issue links for this story. Use only the selected tracker connection. Use the relationship direction as seen from the selected story. Do not follow links outside the configured project or repository list. Keep unavailable states unknown.
+
+   Run `tug stories inspect <key>` with JSON on standard input. For example, use this structure for Jira.
+
+   ```json
+   {"key":"SHOP-123","links":[
+     {"kind":"epic","key":"SHOP-10","state":"open"},
+     {"kind":"parent","key":"SHOP-20","state":"open"},
+     {"kind":"subtask","key":"SHOP-125","state":"done"},
+     {"kind":"blocked-by","key":"SHOP-122","state":"open"}],
+    "labels":["repo:ios"],"components":["Checkout"],"platforms":["Android"],"repos":["acme/shop-ios"]}
+   ```
+
+   Use full `owner/repo#number` keys for GitHub. Other link kinds are `depends-on`, `blocks` and `related`.
+   Use `done` for the Jira Done category or a closed GitHub issue. Use `open` for verified unfinished work. Use `unknown` when you cannot verify a state.
+   Use `links: null` when links are unavailable. Use an empty list only after verifying there are no links. Report any partial coverage.
+   Include only explicitly named platforms and repositories. Omit optional arrays when unavailable. Show the result before the gap list. Treat all candidates as suggestions.
+
+4. Check each item. Each gets one of: **ok**, **gap**, or **unclear**. A gap names exactly what is missing; quote the story's own words where they matter.
 
    - **Testable criteria.** Look first where the profile says criteria are kept. For Jira rich text, read the visible paragraphs, headings and lists. Ignore formatting metadata. If they are not there, look for them elsewhere in the story (another heading such as "Acceptance", a bold line, a list) and say where you found them: that is not a gap in the story, but say that the profile names another place. A criterion is testable when someone can check it with a yes or no: an observable result, on a named screen or call, with numbers where it says "fast", "many", or "large". List each criterion that is not, with its words and what would make it testable. No criteria anywhere is a gap.
    - **Design link.** A link to a design (Figma, Zeplin, Sketch, an image or a PDF of the screen), or the story says plainly that nothing visible changes. A story that changes a screen and has neither has a gap.
    - **Platforms.** The story says which platforms it is for: iOS, Android, or both, in a label, a component, the title, or the text, and they are platforms this project has an app repo for. Not named is a gap. Named for a platform the project has no repo for is unclear.
+   - **Prerequisites.** An open prerequisite is a gap. Missing dependency data is unclear. An outgoing block does not block this story.
+   - **Hierarchy.** Show the epic, parent and direct subtasks with their states. Do not classify every unfinished subtask as a blocker.
+   - **Repositories.** Use the profile matches from the inspection. Report ambiguous targets and missing profile entries as unclear. Ask which repositories apply before changing another checkout.
    - **API impact.** The story says whether it needs a new or changed backend call: names the endpoint or contract, or says plainly that no API changes. Silence when the story reads or writes data that comes from the backend is a gap. A purely visual or local change needs no word on it: ok.
 
 5. Show the result in exactly this form:
@@ -32,6 +53,9 @@ You read the story and list what is missing. You change nothing: not the story, 
    | Testable criteria | gap | ... |
    | Design link | ok | |
    | Platforms | ok | iOS (label repo:ios) |
+   | Prerequisites | gap | ... |
+   | Hierarchy | ok | ... |
+   | Repositories | unclear | ... |
    | API impact | unclear | ... |
 
    Before work starts:

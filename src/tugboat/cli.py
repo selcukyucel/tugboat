@@ -636,7 +636,8 @@ def _team_upgrade(args: argparse.Namespace) -> int:
 def _configure_doctor(parser: argparse.ArgumentParser) -> None:
     from tugboat import observed
 
-    parser.add_argument("action", nargs="?", choices=("observe",), help="`observe`: the check an agent runs with its shell tool inside a session, through the skill `tug-setup-check`")
+    parser.add_argument("action", nargs="?", choices=("observe", "tracker"), help="`tracker`: check project access and field metadata. `observe`: the check an agent runs with its shell tool inside a session, through the skill `tug-setup-check`")
+    parser.add_argument("--file", metavar="FILE", help="with tracker: diagnostic JSON or - for standard input")
     parser.add_argument("--surface", choices=observed.SURFACES, help="with `observe`: the agent tool the session runs in")
     parser.add_argument("--tracker", choices=observed.ANSWERS, default=observed.NONE, help="with `observe`: whether the tracker connection answered when the agent tried it")
     parser.add_argument("--github", choices=observed.ANSWERS, default=observed.NONE, help="with `observe`: whether the GitHub connection answered when the agent tried it")
@@ -645,6 +646,17 @@ def _configure_doctor(parser: argparse.ArgumentParser) -> None:
 def _doctor(args: argparse.Namespace) -> int:
     from tugboat import doctor
 
+    if args.action == "tracker":
+        from tugboat import profile, trackercheck
+
+        current = profile.load(_team_repo_of(None)).profile
+        if current is None:
+            raise TugError("tracker diagnostics require a project profile")
+        passed, text = trackercheck.diagnose(current, _local_json(args.file or "-"))
+        print(text)
+        return EXIT_OK if passed else EXIT_ERROR
+    if args.file is not None:
+        raise TugError("--file requires tug doctor tracker")
     if args.action == "observe":
         if not args.surface:
             raise TugError("`tug doctor observe` needs --surface: claude-code, copilot-cli, or copilot-vscode.")
@@ -1015,6 +1027,17 @@ def _expire(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _local_json(filename: str) -> object:
+    from tugboat.strict_json import MAX_BYTES, parse_json, read_json_file
+
+    if filename != "-":
+        return read_json_file(filename)
+    text = sys.stdin.read(MAX_BYTES + 1)
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        raise TugError("the JSON input is too large")
+    return parse_json(text)
+
+
 def _configure_stories(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     team = "the team repo's address. Not needed inside an app repo that is set up."
@@ -1023,9 +1046,46 @@ def _configure_stories(parser: argparse.ArgumentParser) -> None:
     save.add_argument("--team-repo", metavar="ADDRESS", help=team)
     comment = actions.add_parser("comment-adf", help="convert a draft to a Jira rich-text document locally. Posts nothing.")
     comment.add_argument("--file", metavar="FILE", default="-", help="draft text, or - for standard input")
-    query = actions.add_parser("jql", help="print the Jira query for this project's assigned stories")
+    inspect = actions.add_parser("inspect", help="review story links, prerequisites, hierarchy and affected app repositories")
+    inspect.add_argument("key", metavar="KEY")
+    inspect.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    inspect.add_argument("--file", metavar="FILE", default="-", help="story evidence as JSON, or - for standard input")
+    changes = actions.add_parser("changes", help="compare fresh story fields with the last verified local read")
+    changes.add_argument("key", metavar="KEY")
+    sprint = actions.add_parser("sprint", help="summarise assigned work in active sprints or iterations")
+    sprint.add_argument("--sprint", metavar="NAME", help="one active sprint or iteration")
+    standup = actions.add_parser("standup", help="draft a stand-up from tracker activity and local Git history")
+    standup.add_argument("--date", metavar="YYYY-MM-DD", help="today in local time (default: current date)")
+    release = actions.add_parser("release", help="check commit, review and QA evidence for a fix version or milestone")
+    release.add_argument("version", metavar="VERSION")
+    fields = actions.add_parser("fields", help="suggest custom field mappings from tracker metadata")
+    discussion = actions.add_parser("discussion", help="identify new or edited comments since the last complete read")
+    discussion.add_argument("key", metavar="KEY")
+    progress = actions.add_parser("progress", help="show recorded work, pull requests and QA handoffs across app repositories")
+    progress.add_argument("key", metavar="KEY")
+    progress.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    for action in (fields, discussion, changes, sprint, standup, release):
+        if action is not standup:
+            action.add_argument("--team-repo", metavar="ADDRESS", help=team)
+        action.add_argument("--file", metavar="FILE", default="-", help="fresh tracker JSON, or - for standard input")
+    standup.set_defaults(team_repo=None)
+    query = actions.add_parser("jql", help="print the Jira query for assignments or a report")
+    query.add_argument("--project", metavar="KEY", help="restrict the search to one configured Jira project")
+    query.add_argument("--report", choices=("sprint", "standup", "release"), help="include completed work and use the report scope")
     query.add_argument("--team-repo", metavar="ADDRESS", help=team)
-    listing = actions.add_parser("list", help="show saved stories by epic, milestone, GitHub repo or Jira project", description="Show the developer's assigned stories as they were last read from the tracker, and how long ago. Needs no network. Project keys match exactly. Other filters match part of a name. Filters ignore case.")
+    listing = actions.add_parser("list", help="filter saved stories without a network connection",
+                                 description="Show saved assignments and their age. Combine filters to require every match. Epic, milestone and repo match part of a name. Other filters match exact names. All ignore case.")
+    for action in (listing, query):
+        action.add_argument("--active-sprint", action="store_true", help="Jira only: any active sprint")
+        action.add_argument("--sprint", metavar="NAME", help="Jira only: sprint name")
+        action.add_argument("--component", metavar="NAME", help="Jira only: any matching component")
+        action.add_argument("--issue-type", "--type", metavar="NAME", help="issue type, such as Bug")
+        action.add_argument("--priority", metavar="NAME", help="priority, such as High")
+        action.add_argument("--status", metavar="NAME", help="tracker status, such as In Progress")
+        action.add_argument("--fix-version", "--release", metavar="NAME", help="Jira only: any matching fix version")
+    from tugboat.stories import PHASES
+
+    listing.add_argument("--phase", choices=sorted(PHASES), help="workflow phase across tracker statuses")
     listing.add_argument("--epic", metavar="TEXT")
     listing.add_argument("--milestone", metavar="TEXT")
     listing.add_argument("--repo", metavar="TEXT", help="GitHub only: the repo of the issue")
@@ -1062,13 +1122,44 @@ def _stories(args: argparse.Namespace) -> int:
         return EXIT_OK
 
     address = _team_repo_of(args.team_repo)
-    if args.action in ("save", "jql"):
+    if args.action in ("list", "jql"):
+        filters = stories.Filters(**{key: getattr(args, key) for key in stories.Filters._fields})
+    if args.action in ("save", "jql", "inspect", "changes", "sprint", "standup", "release", "fields", "discussion", "progress"):
         working = profile.load(address)
         if working.profile is None:
             raise TugError("this project has no profile yet, so its tracker is not known. `tug init` creates it.")
+        if args.action == "fields":
+            from tugboat import trackercheck
+
+            print(trackercheck.discover(working.profile, _local_json(args.file)))
+            return EXIT_OK
+        if args.action == "progress":
+            from tugboat import teamwork
+
+            print(teamwork.progress(address, working.profile, args.key))
+            return EXIT_OK
+        if args.action in ("changes", "discussion"):
+            from tugboat import storychanges
+
+            compare = storychanges.discussion if args.action == "discussion" else storychanges.compare
+            print(compare(address, working.profile, args.key, _local_json(args.file)))
+            return EXIT_OK
+        if args.action in ("sprint", "standup", "release"):
+            from tugboat import apprepo, storyreport
+
+            repo = apprepo.find_app_repo(".") if args.action == "standup" else None
+            print(storyreport.render(address, working.profile, args.action, _local_json(args.file),
+                                     sprint=getattr(args, "sprint", None), version=getattr(args, "version", None),
+                                     day=getattr(args, "date", None), repo=repo))
+            return EXIT_OK
+        if args.action == "inspect":
+            from tugboat import storyreview
+
+            print(storyreview.inspect(working.profile, args.key, _local_json(args.file)))
+            return EXIT_OK
         tracker = working.profile["tracker"]
         if args.action == "jql":
-            print(stories.jql(tracker))
+            print(stories.jql(tracker, filters, report=args.report, project=args.project))
             return EXIT_OK
         try:
             text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
@@ -1082,17 +1173,28 @@ def _stories(args: argparse.Namespace) -> int:
         scope = "Jira projects" if saved.tracker == "jira" else "repos"
         left = f" {saved.left_out} more are in {scope} that are not in the project profile, and were left out." if saved.left_out else ""
         print(f"Kept {len(saved.stories)} assigned stor{'y' if len(saved.stories) == 1 else 'ies'} of {saved.user}, read just now.{left}")
+        from tugboat.brief import one_line
+
         epics, milestones = stories.epics_and_milestones(saved)
         if epics:
-            print(f"Epics: {', '.join(epics[:20])}")
+            print("Epics: " + ", ".join(one_line(name, 200) for name in epics[:20]))
         if milestones:
-            print(f"Milestones: {', '.join(milestones[:20])}")
+            label = "Fix versions" if saved.tracker == "jira" else "Milestones"
+            print(f"{label}: " + ", ".join(one_line(name, 200) for name in milestones[:20]))
         return EXIT_OK
     saved = stories.load(address)
     if saved is None:
         raise TugError("no assigned stories are kept on this machine yet. The skill `tug-pick-story` reads them from the tracker in an agent session.")
     if args.action == "list":
-        print(stories.render(saved, stories.choose(saved, epic=args.epic, milestone=args.milestone, repo=args.repo, project=args.project)))
+        shown = stories.choose(saved, epic=args.epic, milestone=args.milestone, repo=args.repo, project=args.project, filters=filters, phase=args.phase)
+        print(stories.render(saved, shown))
+        missing = filters.missing_fields(saved)
+        if args.phase and args.phase != "unknown" and any(
+            stories.workflow(item.status, item.details, saved.tracker) == "unknown" for item in saved.stories
+        ):
+            missing.append("workflow phase")
+        if missing:
+            print(f"Some saved issues lack these details: {', '.join(missing)}. Results may be incomplete. Ask tug-pick-story to refresh the list.")
         return EXIT_OK
     found = stories.find(saved, args.key)
     if found is None:
@@ -1185,6 +1287,13 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     from tugboat import formats
 
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    overlap = actions.add_parser("overlap", help="compare planned and changed paths with active claims in this repository")
+    overlap.add_argument("key", metavar="KEY")
+    overlap.add_argument("--session", metavar="ID", help="check for paths touched by another session on this machine")
+    overlap.add_argument("--path", action="append", default=[], metavar="PATH", help="planned repository-relative file, repeatable")
+    trace = actions.add_parser("trace", help="check the branch, candidate commits and recorded pull request for the story key")
+    trace.add_argument("--key", metavar="KEY", help="the held task when there is more than one")
+    trace.add_argument("--pr-file", metavar="FILE", help="optional JSON with url, head_sha and body, or - for standard input")
     start = actions.add_parser("start", help="start the task of a picked story: a claim and the first event, on this machine", description="Start the task of one story from the list the skill `tug-pick-story` kept. Writes a claim and the task's first event on this machine; in a terminal it offers to publish them. Changes nothing in the tracker. Works in this checkout, or on a new branch, or in a new worktree.")
     start.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, owner/name#123 for GitHub")
     start.add_argument("--branch", metavar="NAME", help="make this new branch and work on it. Uncommitted changes come along.")
@@ -1216,9 +1325,26 @@ def _task(args: argparse.Namespace) -> int:
     state = teamcopy.read_state(repo)
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
+    address = parse_team_repo_address(state["team_repo"])
+    if args.action == "overlap":
+        from tugboat import profile, teamwork
+
+        current = profile.load(address).profile
+        if current is None:
+            raise TugError("overlap checks require a project profile")
+        print(teamwork.overlap(repo, address, current, args.key, args.path, session=args.session))
+        return EXIT_OK
+    if args.action == "trace":
+        from tugboat import checkrun, trace
+
+        found = checkrun.held_task(repo, address, args.key)
+        if not found:
+            raise TugError("this machine holds no matching task in this repo")
+        body = _local_json(args.pr_file) if args.pr_file else None
+        print(trace.review(repo, address, found[0], body))
+        return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
-    address = parse_team_repo_address(state["team_repo"])
     if args.action == "release":
         released = taskstart.release(repo, address, args.key, reason=args.reason, next_steps=args.next_steps, login=args.login, session=args.session, surface=args.surface)
         print(f"Released your claim on {args.key} with a handover note. Written on this machine. The tracker was not changed.")
@@ -1548,6 +1674,9 @@ def _analysis(args: argparse.Namespace) -> int:
 
 def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    compare = actions.add_parser("compare", help="compare fresh tracker criteria with the last read and any acceptance report")
+    compare.add_argument("--file", metavar="FILE", default="-", help="the configured criteria field or description, or - for standard input")
+    compare.add_argument("--key", required=True, metavar="KEY", help="the held task whose criteria were read")
     criteria = actions.add_parser("criteria", help="take the acceptance criteria out of the story's text, as the project keeps them", description="Take the acceptance criteria out of the story's text that the agent read from the tracker, from the source the project profile names, each with its tracker text, numbered. Without --file, says where the criteria are kept. A story with no criteria there gives a blocked report at once. Run by the skill `tug-acceptance-report`.")
     criteria.add_argument("--file", metavar="FILE", help="the story's text: its body for a section or a task list, the field's value for a field")
     criteria.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
@@ -1573,7 +1702,7 @@ def _acceptance(args: argparse.Namespace) -> int:
     address = parse_team_repo_address(state["team_repo"])
     working = profile.load(address)
     source = working.profile["tracker"]["criteria_source"] if working.profile else None
-    if args.action == "criteria":
+    if args.action in ("criteria", "compare"):
         found = checkrun.held_task(repo, address, args.key)
         if found is None:
             raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
@@ -1586,10 +1715,18 @@ def _acceptance(args: argparse.Namespace) -> int:
                 read = "the value of that field" if source["kind"] == "field" else "the story's whole text"
                 print(f"This project keeps acceptance criteria in the {where} of each story. Read {read} through the tracker connection, write it to .tugboat/acceptance/story.md, and run `tug acceptance criteria --file .tugboat/acceptance/story.md`.")
             return EXIT_OK
+        if working.profile and task_state.task["tracker"] != working.profile["tracker"]["kind"]:
+            raise TugError("the held task and the configured tracker differ. Check the story key.")
         try:
-            text = Path(args.file).read_text(encoding="utf-8")
+            text = sys.stdin.read(acceptance.MAX_TEXT + 1) if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:
             raise TugError(f"the story's text could not be read: {error}") from error
+        if args.action == "compare":
+            if source is None:
+                raise TugError("choose the acceptance criteria source with tug-criteria-source first")
+            criteria, _ = acceptance.tracker_criteria(task_state.task, source, text)
+            print(acceptance.compare(repo, task_state, criteria))
+            return EXIT_OK
         from tugboat import checkpoint
 
         missing = checkpoint.build(repo, address, task_state, _now).missing
@@ -1598,6 +1735,8 @@ def _acceptance(args: argparse.Namespace) -> int:
             step = "the checks" if "checks" in missing else "the code analysis"
             raise TugError(f"{step} {'have' if step == 'the checks' else 'has'} no result for this commit yet. Run {'`tug checks run`' if step == 'the checks' else 'the skill `tug-analyse-code`'} first; the acceptance report follows.")
         criteria = acceptance.take_criteria(repo, task_state.task, source, text)
+        if source:
+            print(acceptance.compare(repo, task_state, criteria))
         if not criteria:
             said, page = acceptance.record(repo, address, acceptance.judge(repo, None, acceptance.read_pending(repo)), key=args.key)
             print(f"Blocked: {said} The page: {page.relative_to(repo).as_posix()}")
@@ -1794,16 +1933,16 @@ COMMANDS: tuple[Command, ...] = (
     Command("policy", "List and propose the rule suggestions an agent drafted: `tug policy status`, `propose`", _policy, _configure_policy),
     Command("protected", "Say whether a file or folder in this app repo is a protected path, and why", _protected, _configure_protected),
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
-    Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
+    Command("doctor", "Check this machine, the app repository and supplied tracker diagnostics", _doctor, _configure_doctor),
     Command("checks", "Set up or run build and test checks, or review change size", _checks, _configure_checks),
     Command("guardrails", "Run the CI guardrail pack's rule and test checks", _guardrails, _configure_guardrails),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
-    Command("stories", "Keep and show assigned stories. Prepare Jira queries and rich-text comments locally.", _stories, _configure_stories),
+    Command("stories", "Discover tracker fields, filter assignments, compare stories and discussions, and report progress and release readiness.", _stories, _configure_stories),
     Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
-    Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
+    Command("task", "Start, resume, release or trace a story with `tug task`", _task, _configure_task),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
-    Command("acceptance", "Take out the story's acceptance criteria and record the acceptance report: `tug acceptance criteria`, `record`", _acceptance, _configure_acceptance),
+    Command("acceptance", "Compare acceptance criteria and record evidence with `tug acceptance compare`, `criteria` and `record`", _acceptance, _configure_acceptance),
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),

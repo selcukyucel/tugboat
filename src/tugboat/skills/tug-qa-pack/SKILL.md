@@ -9,7 +9,9 @@ QA reads the pack to test the story. Write it for a tester who has not seen the 
 
 ## Steps
 
-1. Run `tug qa-pack prepare`. It prints the commit, the changed files, each acceptance criterion as the acceptance report judged it, and the results of the checks and the analysis.
+1. Read the task's latest criteria from the configured tracker source as in `tug-acceptance-report`. Run `tug acceptance compare --key <key>` with the field or description on standard input. Show changes. If the read fails, report the comparison as unverified. Never supply empty criteria for a failed read.
+
+   Run `tug qa-pack prepare`. It prints the commit, the changed files, each acceptance criterion as the acceptance report judged it, and the results of the checks and the analysis.
    - If it says there is no acceptance report, or that it no longer counts for this commit, run the skill `tug-acceptance-report` first, then this step again.
    - If tracked files have uncommitted changes, tell the developer: the pack describes a commit. Stop until they commit.
 

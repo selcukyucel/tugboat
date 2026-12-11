@@ -260,7 +260,7 @@ RULES = (
 )
 
 
-def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, at: datetime | None = None, limit: int = BRIEF_MAX) -> str:
+def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, observed: taskstate.CriteriaRead | None = None, at: datetime | None = None, limit: int = BRIEF_MAX) -> str:
     """The brief as text. Never longer than `limit`."""
     if not shown:
         return NO_TASK
@@ -271,7 +271,13 @@ def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, at: d
     must = ["\n".join([title, "", *_head(main, now)]), "\n".join(RULES)]
     from tugboat import pullrequest
 
-    wanted = ["\n".join(_results(main.state)), "\n".join(pullrequest.lines(pullrequest.latest(main.state), now.commit, when=when)), "\n".join(_records(main.state, counts))]
+    results = _results(main.state)
+    if observed:
+        # A QA pack has a report but no task event. It does not appear in the check results.
+        pack = next((item.record for item in reversed(main.state.history) if item.record.get("report") == records.QA_PACK), None)
+        if pack and _moment(observed.at) >= _moment(pack["at"]) and taskstate.criteria_digest(c["text"] for c in pack["criteria"]) != observed.digest:
+            results.append("qa-pack: stale, because an acceptance criterion changed. Prepare a new QA pack before handoff.")
+    wanted = ["\n".join(results), "\n".join(pullrequest.lines(pullrequest.latest(main.state), now.commit, when=when)), "\n".join(_records(main.state, counts))]
     if others:
         lines = [f"Other tasks in this repo ({len(others)}):"]
         for item in others[:MAX_OTHER_TASKS]:
@@ -393,14 +399,18 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
     if not shown:
         return NO_TASK
     main = recordstore.task_path(shown[0].state.task)
+    from tugboat import acceptance
+
+    observed = acceptance.observation(repo, shown[0].state.task)
     judged = taskstate.compute(
         by_task[main],
         shown[0].state.task,
         now.repo,
+        observed=observed,
         commit=now.commit,
         team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, shown[0].state.task["key"]),
         same_content=taskstate.same_content_in(repo),
     )
     assert judged is not None  # the same records gave a state a moment ago
-    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), at=at)
+    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), observed=observed, at=at)

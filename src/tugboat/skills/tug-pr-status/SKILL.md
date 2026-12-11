@@ -28,7 +28,9 @@ The developer opens the pull request. You read it and record what you read. You 
 
    Tugboat turns GitHub's words into passed, failed, blocked, or untested, and binds them to the head commit; checks that could not be read count as blocked. If it refuses, show its message.
 
-5. Run `tug pr show` and tell the developer what it says, as it says it: which checks failed or did not finish, and whether this checkout is at the pull request's head.
+5. Run `tug task trace --key <key>` for the linked task. If the connection supplied the pull request description, add `--pr-file -`. Supply JSON with `url`, `head_sha` and `body` on standard input. Use the exact URL and commit from step 4. Never store the body in the report. Show reference warnings. Do not change the branch, commits or pull request.
+
+6. Run `tug pr show` and tell the developer what it says, as it says it: which checks failed or did not finish, and whether this checkout is at the pull request's head.
 
 ## Limits
 

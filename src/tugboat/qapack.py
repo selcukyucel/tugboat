@@ -62,7 +62,7 @@ def _ask(repo: Path, *args: str) -> str | None:
 
 def facts(repo: Path, address, key: str | None, default_branch: str | None) -> Facts:  # noqa: ANN001
     """The candidate's facts. Raises TugError when no pack can be made for it."""
-    from tugboat import analysis, checkrun, paths, taskstate
+    from tugboat import acceptance, analysis, checkrun, paths, taskstate
 
     found = checkrun.held_task(repo, address, key)
     if found is None:
@@ -72,7 +72,7 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
         raise TugError("tracked files have changes that are not committed. A pack describes a commit: commit first, then make it.")
     commit = git("rev-parse", "HEAD", cwd=repo)
     state = taskstate.compute(
-        held.history, held.task, now.repo, commit=commit, team_repo_revision=now.team_repo_revision,
+        held.history, held.task, now.repo, observed=acceptance.observation(repo, held.task), commit=commit, team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, held.task["key"]), same_content=taskstate.same_content_in(repo),
     ) or held  # fmt: skip
     accepted = next((result for result in state.results if result.name == ACCEPTANCE_RESULT and result.kind == records.ACCEPTANCE), None)

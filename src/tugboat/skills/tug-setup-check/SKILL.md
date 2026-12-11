@@ -1,6 +1,6 @@
 ---
 name: tug-setup-check
-description: Checks from inside this session that Tugboat really works in this agent tool. It shows whether the hooks run here, and whether the tracker connection and the GitHub connection answer. Use it when the developer asks to check the setup, after `tug init`, or when no Tugboat sync report appeared at the start of a session.
+description: Checks from inside this session that Tugboat really works in this agent tool. Checks hooks, tracker permissions, search and GitHub access. Discovers custom fields during setup or on request. Use it when the developer asks to check the setup, after `tug init`, or when no Tugboat sync report appeared at the start of a session.
 ---
 
 # Check the setup from inside this session
@@ -8,6 +8,9 @@ description: Checks from inside this session that Tugboat really works in this a
 `tug doctor` reads files, so it knows what is configured on disk. It cannot see whether this agent tool really runs Tugboat's hooks. An agent tool can skip them and show no error: Copilot CLI does in a folder it does not trust, and VS Code does in a workspace it does not trust.
 
 This skill finds out, from inside the session. You report what you see. You repair nothing.
+
+For a field discovery request, use only the field discovery section.
+For tracker diagnostics, use only the tracker diagnostics section.
 
 ## Steps
 
@@ -41,10 +44,54 @@ This skill finds out, from inside the session. You report what you see. You repa
 
 5. **Run `tug doctor`** and read its two parts: "On disk" and "Observed in a session".
 
-6. **Tell the developer** what both commands printed, starting with anything that failed and the repair each line names. Give the lines as they are. Do not change a setting, trust a folder, or install anything yourself.
+6. Run the tracker diagnostics below for a configured tracker.
+
+7. **Tell the developer** what the commands printed, starting with anything that failed and the repair each line names. Give the lines as they are. Do not change a setting, trust a folder, or install anything yourself.
 
 ## What the results mean
 
 - **"Hooks: NOT RUNNING"** means that in this agent tool nothing syncs at the start of a session and no action is checked, although the files are in place. The line names the usual cause and the repair. The developer makes that change, and you run this skill again in a new session.
 - **A connection that is `failed` or `none`** does not stop the work. Without the tracker connection you cannot read a story or its acceptance criteria yourself: the developer pastes them.
 - A result is kept for this agent tool only. Each agent tool the team uses needs its own run.
+
+## Field discovery
+
+1. Run `tug profile show`.
+2. Use the configured connection to read field metadata for one configured Jira project or GitHub issue repository.
+3. Run `tug stories fields` with metadata on standard input.
+
+```json
+{"tracker":"jira","scope":"SHOP","complete":true,"fields":[
+ {"id":"customfield_10042","name":"Acceptance Criteria"},
+ {"id":"customfield_10020","name":"Team cycle","schema":"com.pyxis.greenhopper.jira:gh-sprint"},
+ {"id":"customfield_10016","name":"Story point estimate"}]}
+```
+
+4. Show ambiguous names and missing fields. Use stable IDs to distinguish candidates.
+5. Use `tug-criteria-source` when the developer requests an acceptance field change.
+
+For GitHub, use `github-projects` and a configured `owner/repository` scope. Use project field IDs.
+Use the custom field schema identifier when available. Send no issue values, credentials or other data.
+Use `complete: false` for partial lists. Suggestions do not change the project profile.
+
+## Tracker diagnostics
+
+1. Run `tug profile show`.
+2. Verify the signed-in account through the configured tracker connection.
+3. Check issue access in each configured project or repository. For unrestricted Jira, test only the relevant projects.
+4. Test a read-only issue search in each scope. For Jira, run `tug stories jql --project SHOP` with the configured project key. Use its exact query.
+5. Run field discovery for each accessible scope. Reuse the same metadata for the diagnostics.
+6. Run `tug doctor tracker` with the results on standard input.
+
+```json
+{"tracker":"jira","connection":"ok","scopes":[
+ {"scope":"SHOP","access":"ok","search":"ok","fields_access":"ok","complete":true,
+  "fields":[{"id":"customfield_10042","name":"Acceptance Criteria"}]}]}
+```
+
+7. Report failures and unverified checks separately. Show the suggested remedies.
+
+Use `ok` only for a successful operation, `denied` for an explicit permission denial, `failed` for other errors and `unknown` for untested access.
+An empty search can verify the search operation. It cannot establish issue access.
+Omit `fields` and `complete` when field access is unavailable. Supply an empty scope list if the connection fails.
+Use only the configured connections. Never request more permissions, post a comment or modify an issue to test access.
