@@ -51,9 +51,19 @@ class DependencyWorkflowTests(unittest.TestCase):
         self.assertIn("--github", self.text)
 
     def test_it_runs_the_released_tool_and_takes_the_commits_from_the_environment(self):
-        self.assertRegex(self.text, r"selcukyucel/tugboat@v\d+\.\d+\.\d+ tug deps verify")
+        self.assertRegex(self.text, r"--spec 'git\+https://github\.com/selcukyucel/tugboat@v\d+\.\d+\.\d+' tug deps verify")
         script = self.text[self.text.index("run: |") :]
         self.assertNotIn("${{", script)
+
+    def test_checkout_failures_reach_the_advisory_step(self):
+        app, rest = self.text.split("      - name: Get the team's tech radar\n")
+        radar, verify = rest.split("      - name: Verify the added dependencies\n")
+        self.assertIn("continue-on-error: true", app)
+        self.assertIn("continue-on-error: true", radar)
+        self.assertIn("APP_OUTCOME: ${{ steps.app.outcome }}", verify)
+        self.assertIn("RADAR_OUTCOME: ${{ steps.radar.outcome }}", verify)
+        self.assertIn('--no-radar-reason "The team radar checkout failed', verify)
+        self.assertIn("if ! pipx run ", verify)
 
 
 class CallerWorkflowTests(InitCase):

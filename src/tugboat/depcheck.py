@@ -19,12 +19,14 @@ an untested result, never a pass.
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import subprocess
 import tomllib
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
@@ -115,7 +117,7 @@ def fetch(url: str) -> tuple[int, str] | None:
             return response.status, response.read(2 * 1024 * 1024).decode("utf-8", "replace")
     except urllib.error.HTTPError as error:
         return error.code, ""
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (OSError, http.client.HTTPException):
         return None
 
 
@@ -130,44 +132,71 @@ def git_tags(url: str) -> list[str] | None:
     return [line.split("refs/tags/", 1)[1].removesuffix("^{}") for line in done.stdout.splitlines() if "refs/tags/" in line]
 
 
+def _maven_versions(body: str) -> set[str]:
+    try:
+        metadata = ET.fromstring(body)
+    except ET.ParseError:
+        return set()
+    if metadata.tag.rsplit("}", 1)[-1] != "metadata":
+        return set()
+    return {entry.text for entry in metadata.findall("{*}versioning/{*}versions/{*}version") if entry.text}
+
+
+def _maven_exists(dependency: radar.Dependency, get: Fetch) -> tuple[str, str | None]:
+    group, artifact = dependency.name.split(":", 1)
+    group_path = group.replace(".", "/")
+    known, incomplete = False, False
+    for base in MAVEN_REPOSITORIES:
+        status, body = get(f"{base}/{group_path}/{artifact}/maven-metadata.xml") or (0, "")
+        if status == 404:
+            continue
+        versions = _maven_versions(body) if status == 200 else set()
+        if not versions:
+            incomplete = True
+            continue
+        known = True
+        # A later repository can have a version that is missing from the first one.
+        if not dependency.version or dependency.version in versions:
+            return PASSED, None
+    if incomplete:
+        return UNTESTED, "one or more Maven repositories did not return usable results"
+    if known:
+        return FAILED, f"version {dependency.version} is not in the registry"
+    return FAILED, "it is in no Maven repository that the check knows"
+
+
+def _cocoapods_exists(dependency: radar.Dependency, get: Fetch) -> tuple[str, str | None]:
+    status, body = get(f"https://trunk.cocoapods.org/api/v1/pods/{dependency.name}") or (0, "")
+    if status == 404:
+        return FAILED, "the pod is not in the CocoaPods registry"
+    if status != 200:
+        return UNTESTED, "the CocoaPods registry did not return a usable response"
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        payload = None
+    versions = payload.get("versions") if isinstance(payload, dict) else None
+    if not isinstance(versions, list) or not versions or any(
+        not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]
+        for item in versions
+    ):
+        return UNTESTED, "the CocoaPods registry did not return a usable version list"
+    if dependency.version and all(item["name"] != dependency.version for item in versions):
+        return FAILED, f"version {dependency.version} of the pod is not in the registry"
+    return PASSED, None
+
+
 def _exists(dependency: radar.Dependency, get: Fetch, tags: Callable[[str], list[str] | None]) -> tuple[str, str | None]:
-    version = dependency.version
     if dependency.ecosystem == "maven":
-        group, artifact = dependency.name.split(":", 1)
-        reached, known = False, False
-        for base in MAVEN_REPOSITORIES:
-            answer = get(f"{base}/{group.replace('.', '/')}/{artifact}/maven-metadata.xml")
-            if answer is None:
-                continue
-            reached = True
-            status, body = answer
-            if status == 200:
-                known = True
-                # One repository can hold old versions of a library that another publishes now, such as the Android Gradle plugin.
-                if not version or f"<version>{version}</version>" in body:
-                    return PASSED, None
-        if known:
-            return FAILED, f"version {version} is not in the registry"
-        return (FAILED, "it is in no Maven repository that the check knows") if reached else (UNTESTED, "no Maven repository could be reached")
+        return _maven_exists(dependency, get)
     if dependency.ecosystem == "cocoapods":
-        answer = get(f"https://trunk.cocoapods.org/api/v1/pods/{dependency.name}")
-        if answer is None:
-            return UNTESTED, "the CocoaPods registry could not be reached"
-        status, body = answer
-        if status != 200:
-            return FAILED, "the pod is not in the CocoaPods registry"
-        try:
-            known = {item.get("name") for item in json.loads(body).get("versions", []) if isinstance(item, dict)}
-        except (ValueError, AttributeError):
-            known = set()
-        if version and known and version not in known:
-            return FAILED, f"version {version} of the pod is not in the registry"
-        return PASSED, None
+        return _cocoapods_exists(dependency, get)
     if not dependency.location:
         return UNTESTED, "the package has no repository address"
     found = tags(dependency.location)
     if found is None:
         return UNTESTED, "the package's repository could not be reached"
+    version = dependency.version
     if version and version not in found and f"v{version}" not in found:
         return FAILED, f"the repository has no tag {version}"
     return PASSED, None

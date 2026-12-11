@@ -1266,10 +1266,20 @@ def _deps(args: argparse.Namespace) -> int:
     from tugboat.gitrun import GitError
     from tugboat.strict_json import read_json_file
 
+    def write_summary(lines: list[str]) -> None:
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            try:
+                with open(summary, "a", encoding="utf-8") as handle:
+                    handle.write("## Dependency verification\n\n" + "\n".join(lines) + "\n")
+            except OSError:
+                print("::warning title=Dependency verification::The workflow summary could not be written.")
+
     def advisory_stop(message: str) -> int:
         # In CI the check never fails the pull request: a check that cannot run says so, as a warning.
         if args.github:
             print(f"::warning title=Dependency verification::{message}")
+            write_summary([f"Untested: {message}"])
             return EXIT_OK
         raise TugError(message)
 
@@ -1298,10 +1308,7 @@ def _deps(args: argparse.Namespace) -> int:
     if args.github:
         for line in depcheck.annotations(checks, entries is not None):
             print(line)
-        summary = os.environ.get("GITHUB_STEP_SUMMARY")
-        if summary:
-            with open(summary, "a", encoding="utf-8") as handle:
-                handle.write("## Dependency verification\n\n" + "\n".join(lines) + "\n")
+        write_summary(lines)
     return EXIT_OK
 
 

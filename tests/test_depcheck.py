@@ -93,7 +93,7 @@ class VerifyTests(RepoCase):
         self.assertEqual(checks["swift-collections"].pinned, "failed")
 
     def test_a_version_the_registry_does_not_have_fails(self):
-        get = registry({"com/squareup/okhttp3/okhttp/": (200, "<version>4.11.0</version>")})
+        get = registry({"com/squareup/okhttp3/okhttp/": (200, METADATA.replace("4.12.0", "4.11.0"))})
         check = next(c for c in self.verify(get) if c.dependency.name == "com.squareup.okhttp3:okhttp")
         self.assertEqual((check.exists, check.note), ("failed", "version 4.12.0 is not in the registry"))
         check = next(c for c in self.verify(get, tags=lambda url: ["5.8.0"]) if c.dependency.name == "alamofire")
@@ -101,16 +101,42 @@ class VerifyTests(RepoCase):
 
     def test_a_version_in_a_later_repository_passes(self):
         # Maven Central keeps old versions of the Android Gradle plugin. Google's repository has the new ones.
-        get = registry({"repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/": (200, "<version>3.0.0</version>"),
-                        "dl.google.com/dl/android/maven2/com/squareup/okhttp3/okhttp/": (200, METADATA)})
+        metadata = METADATA.replace("<metadata>", '<metadata xmlns="https://maven.apache.org/METADATA/1.1.0">')
+        get = registry({"repo1.maven.org/maven2/com/squareup/okhttp3/okhttp/": (200, METADATA.replace("4.12.0", "3.0.0")),
+                        "dl.google.com/dl/android/maven2/com/squareup/okhttp3/okhttp/": (200, metadata)})
         check = next(c for c in self.verify(get) if c.dependency.name == "com.squareup.okhttp3:okhttp")
         self.assertEqual(check.exists, "passed")
 
     def test_a_registry_that_cannot_be_reached_gives_untested_never_passed(self):
         checks = self.verify(lambda url: None, tags=lambda url: None)
         self.assertEqual({c.exists for c in checks}, {"untested"})
-        lines = depcheck.report(checks, False, None)
-        self.assertIn("untested (no Maven repository could be reached)", "\n".join(lines))
+
+    def test_a_maven_version_is_untested_when_another_repository_is_unavailable(self):
+        get = registry({"repo1.maven.org": (200, METADATA.replace("4.12.0", "4.11.0")),
+                        "dl.google.com": (503, "")})
+        check = next(c for c in self.verify(get) if c.dependency.name == "com.squareup.okhttp3:okhttp")
+        self.assertEqual(check.exists, "untested")
+        self.assertEqual(depcheck.findings([check], False), [])
+
+    def test_a_maven_response_without_version_metadata_does_not_pass(self):
+        dependency = radar.Dependency("maven", "group:artifact", "1.2.3", "build.gradle")
+        get = registry({"repo1.maven.org": (200, "<html><version>1.2.3</version></html>")})
+        actual, _ = depcheck._exists(dependency, get, lambda url: [])
+        self.assertEqual(actual, "untested")
+
+    def test_cocoapods_needs_a_definitive_registry_response(self):
+        dependency = radar.Dependency("cocoapods", "Example", "1.2.3", "Podfile.lock")
+        for answer, expected in (
+            ((200, '{"versions":[{"name":"1.2.3"}]}'), "passed"),
+            ((200, '{"versions":[{"name":"1.2.2"}]}'), "failed"),
+            ((404, ""), "failed"),
+            ((429, ""), "untested"),
+            ((200, "maintenance page"), "untested"),
+            ((200, '{"versions":null}'), "untested"),
+        ):
+            with self.subTest(answer=answer):
+                actual, _ = depcheck._exists(dependency, lambda url: answer, lambda url: [])
+                self.assertEqual(actual, expected)
 
     def test_findings_name_typing_errors_hold_and_what_the_radar_does_not_name(self):
         get = registry({"com/squareup/okhttp3/okhttp/": (200, METADATA)})
@@ -157,9 +183,11 @@ class CommandTests(RepoCase):
         self.assertIn("radar not checked", out)
 
     def test_a_base_that_cannot_be_read_is_a_warning_in_ci(self):
-        code, out = self.run_cli("--base", "0" * 40, "--github", env={"GITHUB_STEP_SUMMARY": ""})
+        summary = self.repo / "summary.md"
+        code, out = self.run_cli("--base", "0" * 40, "--github", env={"GITHUB_STEP_SUMMARY": str(summary)})
         self.assertEqual(code, 0)
         self.assertIn("::warning title=Dependency verification::the dependencies could not be read", out)
+        self.assertIn("Untested: the dependencies could not be read", summary.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

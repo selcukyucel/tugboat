@@ -35,14 +35,19 @@ jobs:
     env:
       HAS_TEAM_TOKEN: ${{ secrets.TEAM_REPO_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Get the pull request commits
+        id: app
+        uses: actions/checkout@v7
+        continue-on-error: true
         with:
           path: app
           fetch-depth: 0
           persist-credentials: false
       - name: Get the team's tech radar
-        if: env.HAS_TEAM_TOKEN == 'true'
+        id: radar
+        if: steps.app.outcome == 'success' && env.HAS_TEAM_TOKEN == 'true'
         uses: actions/checkout@v7
+        continue-on-error: true
         with:
           repository: ${{ inputs.team_repo }}
           token: ${{ secrets.TEAM_REPO_TOKEN }}
@@ -53,17 +58,32 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          APP_OUTCOME: ${{ steps.app.outcome }}
+          RADAR_OUTCOME: ${{ steps.radar.outcome }}
         run: |
+          report_untested() {
+            echo "::warning title=Dependency verification::$1"
+            printf '## Dependency verification\n\nUntested: %s\n' "$1" >> "${GITHUB_STEP_SUMMARY}" || true
+          }
+          if [ "${APP_OUTCOME}" != 'success' ]; then
+            report_untested 'The pull request commits could not be checked out.'
+            exit 0
+          fi
           if [ -z "${BASE}" ] || [ -z "${HEAD}" ]; then
-            echo "This workflow checks the dependencies a pull request adds. It was started by something else, so it has nothing to check."
+            report_untested 'The pull request base or head commit is unavailable.'
             exit 0
           fi
           set -- --repo app --base "${BASE}" --head "${HEAD}" --github
-          if [ -f team/radar/radar.json ]; then
-            set -- "$@" --radar team/radar/radar.json
-          elif [ "${HAS_TEAM_TOKEN}" != "true" ]; then
+          if [ "${HAS_TEAM_TOKEN}" != "true" ]; then
             set -- "$@" --no-radar-reason "The secret TEAM_REPO_TOKEN is not set, so the team's tech radar was not read."
+          elif [ "${RADAR_OUTCOME}" != 'success' ]; then
+            echo '::warning title=Dependency verification::The team radar checkout failed. Dependency checks will run without it.'
+            set -- "$@" --no-radar-reason "The team radar checkout failed, so the radar was not checked."
+          elif [ -f team/radar/radar.json ]; then
+            set -- "$@" --radar team/radar/radar.json
           else
             set -- "$@" --no-radar-reason "The team repo has no radar/radar.json."
           fi
-          pipx run --spec git+https://github.com/selcukyucel/tugboat@{{TUG_TAG}} tug deps verify "$@"
+          if ! pipx run --spec 'git+https://github.com/selcukyucel/tugboat@{{TUG_TAG}}' tug deps verify "$@"; then
+            report_untested 'The dependency verification command could not finish.'
+          fi

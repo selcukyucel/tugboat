@@ -730,7 +730,7 @@ It has the same two parts as the secret scan.
 | The check | The team repo, `.github/workflows/dependency-verification.yml` | A reusable workflow. It runs `tug deps verify` from the Tugboat release the starter layout names. |
 | The caller | Each app repo, `.github/workflows/tugboat-dependency-verification.yml` | A few lines that call the check for every pull request. `tug init` writes it, and removes it under the same rules as the scan's caller. |
 
-**The radar needs a token.** The radar is in the team repo, which is private as a rule, and a workflow's own token cannot read another private repo. Make a fine-grained token with read access to the contents of the team repo only. Save it as the secret `TEAM_REPO_TOKEN` in each app repo, or once in the organisation. The caller passes that one secret to the check, and no other. Without it the check still runs, and the report says that the radar was not read.
+**The radar needs a token.** The radar is in the team repo, which is private as a rule, and a workflow's own token cannot read another private repo. Make a fine-grained token with read access to the contents of the team repo only. Save it as the secret `TEAM_REPO_TOKEN` in each app repo, or once in the organisation. The caller passes that one secret to the check, and no other. If the token is missing or the radar checkout fails, package checks still run. The report marks the radar as untested.
 
 In a team repo made before Tugboat 0.57.0, add `.github/workflows/dependency-verification.yml` from the starter layout (`tug team new` into an empty folder writes it). `tug team check` warns while the profile selects the check and the file is not there.
 
