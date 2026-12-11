@@ -158,6 +158,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, filtered by epic, milestone, or repo | Works. Run by the skill `tug-pick-story`. |
+| `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
 | `tug update` | Updates `tug` to the newest release | Works |
@@ -897,6 +898,12 @@ Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 202
 3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
 ```
 
+### Inversion report
+
+For a risky story, use `tug-inversion-report` during planning, after you agree on the outcome. The skill records how the outcome or an existing criterion could fail. Each scenario names the condition, the observable failure, and a way to check it within the agreed scope.
+
+The skill sends the draft to `tug inversion KEY`. Tugboat uses the story's saved title and link and writes one HTML file under `.tugboat/reports/inversion/`. It prints the path. You can run it before starting the task. The report stays in the app repo's local Tugboat folder.
+
 ### Posting a comment to the tracker
 
 A comment is the only thing an agent writes to the tracker, and the developer confirms each one. The built-in skill `tug-post-comment` is the one way the other steps post: a story's gap list, a QA handoff.
@@ -1295,7 +1302,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 
@@ -1461,7 +1468,7 @@ The task brief is background information. A greeting, incomplete setup, or an ex
 The instruction file, `.claude/rules/tugboat.md`, gives the agent these steps for requested development work:
 
 1. Pick a story (`tug-pick-story`; `tug-story-ready` checks it), when the developer asks.
-2. Start the task (`tug task start`), and plan with the developer.
+2. Start the task (`tug task start`), and plan with the developer. For a risky story, make an inversion report before editing code.
 3. Write the change, and commit it on the task's branch.
 4. Run the checks (`tug checks run`).
 5. The code analysis (`tug-analyse-code`), without being asked.

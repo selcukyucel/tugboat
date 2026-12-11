@@ -36,7 +36,7 @@ The developer picks the story. You read the list from the tracker, keep it with 
 
 7. When the developer names a story, run `tug stories show <key>` and tell them the key and the title.
 
-8. Offer to check first whether the story is ready, with the skill `tug-story-ready`. Run it when the developer wants it; it reads only. Then ask whether to start the story, and where: in this checkout, on a new branch, or in a new worktree. Wait for the answer. Then run one of:
+8. Offer to check first whether the story is ready, with the skill `tug-story-ready`. Run it when the developer wants it; it reads only. If the developer asks for an inversion report before starting, use `tug-inversion-report` once you agree on the outcome. Then ask whether to start the story, and where: in this checkout, on a new branch, or in a new worktree. Wait for the answer. Then run one of:
 
    ```sh
    tug task start <key>

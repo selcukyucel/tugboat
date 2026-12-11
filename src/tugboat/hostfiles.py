@@ -145,7 +145,7 @@ For an existing task, use `tug task resume KEY` after the user requests that wor
 Do the steps in this order. Do not skip one, and do not start the next before the one before it has a result. Each step that changes nothing waits for the developer only where it says so.
 
 1. **Pick a story**, when the developer asks for their stories or what to work on: the skill `tug-pick-story`. The developer picks. Before work starts, the skill `tug-story-ready` checks the story when it is there.
-2. **Start the task**: `tug task start KEY`, in this checkout, on a new branch, or in a new worktree, as the developer says. Then plan the work with the developer.
+2. **Start the task**: `tug task start KEY`, in this checkout, on a new branch, or in a new worktree, as the developer says. Then plan the work with the developer. For a risky story, use `tug-inversion-report` once the developer agrees on the outcome, before editing code.
 3. **Write the change**, and commit it on the task's branch. Never on a shared branch.
 4. **Run the checks**: `tug checks run`. It records the results for the task this machine holds, when no tracked file has an uncommitted change. A test run can take many minutes: run it in the background when your tool allows. Report each result as it is: passed, failed, blocked, or untested. Blocked and untested are never a pass. Show the developer any change-size warning and its suggested split.
 5. **The code analysis**: after `tug checks run` has finished, run the skill `tug-analyse-code` without waiting to be asked. It has the reviewer agent analyse the change in a context of its own. Do not review the change yourself in its place.

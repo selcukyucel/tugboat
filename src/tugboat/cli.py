@@ -1071,6 +1071,40 @@ def _stories(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_inversion(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("key", metavar="KEY", help="a saved story key, such as SHOP-123 or owner/name#123")
+    parser.add_argument("--file", metavar="FILE", default="-", help="the report draft as JSON, or - for standard input (the default)")
+
+
+def _inversion(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, inversion, stories, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+    from tugboat.strict_json import MAX_BYTES, parse_json, read_json_file
+
+    repo = apprepo.find_app_repo(".")
+    state = teamcopy.read_state(repo)
+    if state is None:
+        raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    saved = stories.load(parse_team_repo_address(state["team_repo"]))
+    story = stories.find(saved, args.key) if saved else None
+    if story is None:
+        raise TugError("the story is not in the saved list. Use `tug-pick-story` to refresh it, then run `tug stories show KEY`.")
+    try:
+        if args.file == "-":
+            text = sys.stdin.read(MAX_BYTES + 1)
+            if len(text.encode("utf-8")) > MAX_BYTES:
+                raise DataError(f"the draft is larger than {MAX_BYTES} bytes")
+            draft = parse_json(text)
+        else:
+            draft = read_json_file(args.file)
+        page = inversion.write(repo, story, draft)
+    except (DataError, OSError, UnicodeError) as error:
+        raise TugError(f"the inversion report was not written: {error}") from error
+    print(f"Inversion report for {story.task['key']}: {page.relative_to(repo.resolve()).as_posix()}")
+    return EXIT_OK
+
+
 def _configure_task(parser: argparse.ArgumentParser) -> None:
     from tugboat import formats
 
@@ -1689,6 +1723,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("guardrails", "Run the CI guardrail pack's rule and test checks", _guardrails, _configure_guardrails),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
+    Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
     Command("acceptance", "Take out the story's acceptance criteria and record the acceptance report: `tug acceptance criteria`, `record`", _acceptance, _configure_acceptance),
