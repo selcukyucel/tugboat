@@ -1071,6 +1071,52 @@ def _stories(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_change_log(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    collect = actions.add_parser("collect", help="read published releases and included changes from GitHub as JSON")
+    collect.add_argument("--since", metavar="YYYY-MM-DD", help="first UTC publication date (default: 29 days before --until)")
+    collect.add_argument("--until", metavar="YYYY-MM-DD", help="last UTC publication date (default: today)")
+    render = actions.add_parser("render", help="format the GitHub data and verified tracker stories as Markdown")
+    render.add_argument("--file", metavar="FILE", default="-", help="the JSON from collect, or - for standard input (the default)")
+    render.add_argument("--stories", metavar="FILE", help="verified tracker stories as a JSON list with key, title, and url")
+
+
+def _change_log(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, changelog, detect, profile, signing, teamcopy
+    from tugboat.address import parse_team_repo_address
+    from tugboat.errors import DataError
+    from tugboat.strict_json import MAX_BYTES, parse_json, pretty_json, read_json_file
+
+    if args.action == "collect":
+        since, until = changelog.dates(args.since, args.until)
+        repo = apprepo.find_app_repo(".")
+        state = teamcopy.read_state(repo)
+        if state is None:
+            raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+        remote = detect.remote_address(repo)
+        if remote is None:
+            raise TugError("this app repo has no GitHub remote that Tugboat can read.")
+        working = profile.load(parse_team_repo_address(state["team_repo"]))
+        if working.profile is None:
+            raise TugError("the project profile is unavailable, so the tracker is unknown.")
+        tracker = working.profile["tracker"]["kind"]
+        text = pretty_json(changelog.collect(signing.gh_program(), remote, tracker, since, until))
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise DataError("the change log is too large. Use a shorter date range.")
+        print(text, end="")
+        return EXIT_OK
+    if args.file == "-":
+        text = sys.stdin.read(MAX_BYTES + 1)
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise DataError("the change log input is too large")
+        given = parse_json(text)
+    else:
+        given = read_json_file(args.file)
+    verified = read_json_file(args.stories) if args.stories else []
+    print(changelog.render(given, verified), end="")
+    return EXIT_OK
+
+
 def _configure_inversion(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("key", metavar="KEY", help="a saved story key, such as SHOP-123 or owner/name#123")
     parser.add_argument("--file", metavar="FILE", default="-", help="the report draft as JSON, or - for standard input (the default)")
@@ -1723,6 +1769,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("guardrails", "Run the CI guardrail pack's rule and test checks", _guardrails, _configure_guardrails),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
+    Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),

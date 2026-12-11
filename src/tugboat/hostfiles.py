@@ -118,6 +118,7 @@ Keep proposals separate from agreed decisions. A question such as "Could we simp
 Save a document when the user requests it. Apply the rules for that change without automatically starting the development loop.
 Keep applicable access, privacy, and tool permissions active for every request.
 Apply these rules to each request. A chat can move between discussion and development without a mode selection.
+When the developer asks what shipped or when, use `tug-change-log` to read the release history.
 
 ## At the start of a session
 

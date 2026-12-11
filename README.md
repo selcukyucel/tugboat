@@ -898,6 +898,20 @@ Assigned stories of pat-dev in GitHub Projects, read 3 hours ago (3 December 202
 3. acme/shop-android#12 - Fee row on Android [milestone: 2.9] [status: open]
 ```
 
+### Change log
+
+Ask for a change log when you want to see what shipped. `tug-change-log` uses the current app repo and the project's tracker. The default range covers the last 30 calendar days in UTC.
+
+The log lists stable GitHub releases by publication date. It checks changes between each release tag and the preceding stable release tag. When GitHub cannot verify that comparison, the log marks the included changes as unverified. GitHub publication and app store rollout have separate dates. [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
+
+For a terminal report, run this command with a signed-in GitHub CLI.
+
+```sh
+tug change-log collect --since 2026-12-01 --until 2026-12-11 | tug change-log render
+```
+
+The skill looks up story references from included commits. When a commit title names a pull request, Tugboat verifies its merge commit before it uses that pull request for references. The skill passes the tracker results to `tug change-log render --stories FILE`. The log marks any remaining references as unverified.
+
 ### Inversion report
 
 For a risky story, use `tug-inversion-report` during planning, after you agree on the outcome. The skill records how the outcome or an existing criterion could fail. Each scenario names the condition, the observable failure, and a way to check it within the agreed scope.
@@ -1302,7 +1316,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 
