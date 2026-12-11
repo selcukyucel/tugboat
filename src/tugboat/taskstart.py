@@ -44,7 +44,7 @@ class Started(NamedTuple):
     workspace: Path  # where the work happens: the repo, or the new worktree
     branch: str | None
     commit: str
-    written: tuple[Stored, ...]  # the claim and the first event. Empty when this machine had started the task already.
+    written: tuple[Stored, ...]  # claim and first event, or a resume event linking another chat to existing work
     others: tuple[taskstate.Claim, ...]  # claims of other machines on the same story and repo
     earlier: TaskStateSummary | None  # set when the task was started before
 
@@ -129,6 +129,37 @@ def _base_record(kind: str, task: dict[str, Any], repo: str, platform: str, auth
     }
 
 
+def _resume_record(
+    state: taskstate.TaskState,
+    *,
+    author: str,
+    machine: str,
+    contract: int,
+    moment: datetime,
+    branch: str | None,
+    commit: str,
+    session: str | None,
+    surface: str | None,
+    revision: str,
+) -> dict[str, Any]:
+    """Link an explicit task resume to its chat without resetting the work's state."""
+    next_action = state.next_action or FIRST_ACTION
+    if state.handover is not None:
+        next_action = brief.one_line(state.handover["next_steps"], 500)
+    return {
+        **_base_record(records.EVENT, state.task, state.repo, state.platform, author, machine, moment, contract=contract),
+        "branch": branch,
+        "commit": commit,
+        "session": session,
+        "surface": surface,
+        "team_repo_revision": revision,
+        "step": records.RESUMED,
+        "results": [],
+        "next_action": next_action,
+        "agent": {"produced": False, "files": []},
+    }
+
+
 def start(
     repo: Path,
     address: TeamRepoAddress,
@@ -184,7 +215,14 @@ def start(
         raise TugError("this repo has no commit yet, so a task cannot say where it starts.")
     current_branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
     if earlier is not None:
-        return Started(workspace, current_branch, commit, (), others, earlier)
+        written = ()
+        if session is not None:
+            event = _resume_record(
+                loaded.state, author=author, machine=machine, contract=contract, moment=datetime.now(timezone.utc),
+                branch=current_branch, commit=commit, session=session, surface=surface, revision=state_of_app["revision"],
+            )
+            written = (recordcheck.write(address, event),)
+        return Started(workspace, current_branch, commit, written, others, earlier)
 
     moment = datetime.now(timezone.utc)
     claim = _base_record(records.CLAIM, story.task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
@@ -213,7 +251,8 @@ def render(key: str, started: Started, repo: Path) -> list[str]:
     where = "this checkout" if started.workspace == repo else f"the new worktree {started.workspace}"
     branch = started.branch or "no branch (detached)"
     if started.earlier is not None:
-        lines.append(f"This machine started {key} before; its last step was {started.earlier.step or 'none'}, on {brief.when(started.earlier.last_at)}. Nothing new was written. `tug status` shows where it stopped.")
+        saved = "A resume event links this chat to the task." if started.written else "Nothing new was written."
+        lines.append(f"This machine started {key} before; its last step was {started.earlier.step or 'none'}, on {brief.when(started.earlier.last_at)}. {saved} `tug status` shows where it stopped.")
     else:
         lines.append(f"Started {key} in {where}, on {branch} at {started.commit[:12]}.")
         lines.append(f"Written on this machine: a claim and the task's first event ({len(started.written)} records). The tracker was not changed.")
@@ -402,25 +441,18 @@ def resume(
         raise TugError("this repo has no commit yet.")
     branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
     written: tuple[Stored, ...] = ()
-    if not holds or state.handover is not None:
+    new_claim = not holds or state.handover is not None
+    if new_claim or session is not None:
         moment = datetime.now(timezone.utc)
-        next_action = state.next_action or FIRST_ACTION
-        if state.handover is not None:
-            next_action = brief.one_line(state.handover["next_steps"], 500)
-        claim = _base_record(records.CLAIM, task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
-        event = {
-            **_base_record(records.EVENT, task, remote.slug, entry["platform"], author, machine, moment, contract=contract),
-            "branch": branch,
-            "commit": commit,
-            "session": session,
-            "surface": surface,
-            "team_repo_revision": state_of_app["revision"],
-            "step": records.RESUMED,
-            "results": [],
-            "next_action": next_action,
-            "agent": {"produced": False, "files": []},
-        }
-        written = (recordcheck.write(address, claim), recordcheck.write(address, event))
+        event = _resume_record(
+            state, author=author, machine=machine, contract=contract, moment=moment,
+            branch=branch, commit=commit, session=session, surface=surface, revision=state_of_app["revision"],
+        )
+        if new_claim:
+            claim = _base_record(records.CLAIM, task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
+            written = (recordcheck.write(address, claim),)
+        written += (recordcheck.write(address, event),)
+    if new_claim:
         from tugboat import agentlines
 
         agentlines.clear(workspace)  # this machine's lines are counted from here
@@ -434,7 +466,8 @@ def render_resume(key: str, done: Resumed, repo: Path) -> list[str]:
         lines.append(f"{key} was released by {note['author']} on {brief.when(note['at'])}. Reason: {brief.one_line(note['reason'], 300)}")
         lines.append(f"Their next steps: {brief.one_line(note['next_steps'], 600)}")
     if done.written:
-        lines.append(f"Resumed {key} at the step {done.step or 'none'}. Written on this machine: a claim and a \"resumed\" event. The tracker was not changed.")
+        saved = 'a claim and a "resumed" event' if len(done.written) == 2 else 'a "resumed" event linking this chat to the task'
+        lines.append(f"Resumed {key} at the step {done.step or 'none'}. Written on this machine: {saved}. The tracker was not changed.")
     else:
         lines.append(f"This machine holds {key} already, at the step {done.step or 'none'}. Nothing new was written.")
     if done.moved:

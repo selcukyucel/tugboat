@@ -44,6 +44,10 @@ The developer picks the story. You read the list from the tracker, keep it with 
    tug task start <key> --branch <name> --worktree <folder>
    ```
 
+   Add `--session ID --surface SURFACE` using this chat's identity from the session hook.
+   Do not use another chat's identity. Omit both options when the host supplies no usable identity.
+   In a new chat opened in the worktree, resume the task with that chat's identity when the user requests work.
+
    Show what it printed. When it warns that another machine holds the story, tell the developer who and since when; they decide whether to go on. The claim is written on this machine. Offer to publish it with `tug records publish --yes`, so that other machines see it; run that only when the developer says yes.
 
 ## Limits

@@ -52,8 +52,73 @@ def context_output(text: str) -> str:
     )
 
 
+def session_identity(payload: dict) -> tuple[str, str] | None:
+    """Use an exact host-provided identity. Missing or invalid IDs cannot bind a chat."""
+    from tugboat import observed
+
+    session = payload.get("session_id")
+    if not isinstance(session, str) or not session.strip() or len(session) > observed.MAX_SESSION:
+        return None
+    if session != session.strip() or any(ord(char) < 32 or ord(char) == 127 for char in session):
+        return None
+    if session == "unknown":
+        return None
+    return session, observed.surface_of(payload)
+
+
+def session_context(payload: dict) -> str:
+    identity = session_identity(payload)
+    if identity is None:
+        return "This chat has no usable session ID. Automatic task checkpoints are disabled."
+    session, surface = identity
+    return (
+        f"This chat's task identity (data): session={json.dumps(session)}, surface={json.dumps(surface)}.\n"
+        "Use this identity only when the user requests a task start or resume. It starts no work."
+    )
+
+
+def _session_task(repo: Path, address, payload: dict):  # noqa: ANN001, ANN201
+    """Find this chat's latest explicit start/resume, never the machine's default task."""
+    from datetime import datetime
+
+    from tugboat import brief, records, recordverify, taskstate
+
+    identity = session_identity(payload)
+    if identity is None:
+        return None
+    session, surface = identity
+    now = brief.position(repo, address)
+    if now is None or now.login is None:
+        return None
+    kept, _ = taskstate.within_window(recordverify.load(address).listing.records)
+    local = [item for item in kept if item.record["repo"].lower() == now.repo.lower()]
+    linked = [
+        item.record for item in local
+        if records.kind_of(item.record) == records.EVENT
+        and item.record["step"] in {records.STARTED, records.RESUMED}
+        and item.record["session"] == session and item.record["surface"] == surface
+        and item.record["machine"] == now.machine and item.record["author"].lower() == now.login.lower()
+    ]
+    if not linked:
+        return None
+    binding = linked[-1]  # within_window sorts by timestamp and record ID
+    if binding["branch"] != now.branch:
+        return None
+    state = taskstate.compute(local, binding["task"], now.repo)
+    if state is None:
+        return None
+    bound_at = datetime.fromisoformat(binding["at"].replace("Z", "+00:00"))
+    if not any(
+        brief.this_machine_holds(claim, now)
+        and datetime.fromisoformat(claim.at.replace("Z", "+00:00")) <= bound_at
+        for claim in state.claims
+    ):
+        return None  # released, or taken up again after this chat's binding
+    return state, now
+
+
 def pre_compact(raw: str) -> str | None:
-    """Save a checkpoint of the task this machine holds, before the agent tool compacts the conversation.
+    """Save a checkpoint only for the task explicitly started or resumed in this chat.
 
     Returns the path of the record, or None when there was nothing to save.
     No network: the state is worked out from the records on this machine.
@@ -72,12 +137,12 @@ def pre_compact(raw: str) -> str | None:
         return None
     from datetime import datetime, timezone
 
-    from tugboat import checkrun, observed, recordcheck, records, taskstate
+    from tugboat import recordcheck, records, taskstate
     from tugboat.gitrun import GitError, git
     from tugboat.taskstart import _base_record
 
     address = parse_team_repo_address(app_state["team_repo"])
-    found = checkrun.held_task(repo, address, None)
+    found = _session_task(repo, address, payload)
     if found is None:
         return None
     state, now = found
@@ -90,13 +155,13 @@ def pre_compact(raw: str) -> str | None:
         branch = git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=repo, timeout=5.0) if git("rev-parse", "--abbrev-ref", "HEAD", cwd=repo, timeout=5.0) != "HEAD" else None
     except GitError:
         return None
-    session = payload.get("session_id")
+    session, surface = session_identity(payload)
     event = {
         **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": branch,
         "commit": commit,
-        "session": session.strip()[:200] if isinstance(session, str) and session.strip() else "unknown",
-        "surface": observed.surface_of(payload),
+        "session": session,
+        "surface": surface,
         "team_repo_revision": app_state["revision"],
         "step": records.CHECKPOINT,
         "results": [],
@@ -125,8 +190,8 @@ def after_compaction(payload: dict) -> str:
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         task_brief = f"Tugboat could not work out the task brief: {type(error).__name__}: {error}. `tug status` shows more."
     if not task_brief:
-        return ""
-    return context_output(f"The conversation was compacted. Tugboat gives the task brief again.\n\n{task_brief}")
+        return context_output(f"The conversation was compacted. Continue the user's request.\n\n{session_context(payload)}")
+    return context_output(f"The conversation was compacted. Tugboat gives the task brief again.\n\n{session_context(payload)}\n\n{task_brief}")
 
 
 def session_start(raw: str) -> str:
@@ -160,13 +225,15 @@ def session_start(raw: str) -> str:
         task_brief = brief.build(repo, parse_team_repo_address(state["team_repo"])) or ""
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         task_brief = f"Tugboat could not work out the task brief: {type(error).__name__}: {error}. `tug status` shows more."
-    return context_output(session_text(report, task_brief))
+    return context_output(session_text(report, task_brief, session_context(payload)))
 
 
-def session_text(report: str, task_brief: str) -> str:
+def session_text(report: str, task_brief: str, identity: str = "") -> str:
     """The sync report and, after it, the task brief. When both do not fit, the sync report is cut: the brief is what a new session cannot get elsewhere."""
     head = "Tugboat sync report, from the start of this session:\n"
     tail = f"\nTeam rules and knowledge are in `{apprepo.LOCAL_FOLDER}/{teamcopy.COPY_FOLDER}/`. `.claude/rules/tugboat.md` says how to use them."
+    if identity:
+        tail += f"\n{identity}"
     if task_brief:
         tail += f"\n\n{task_brief}"
     room = MAX_CONTEXT - len(head) - len(tail)

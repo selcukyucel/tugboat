@@ -303,6 +303,19 @@ class SessionStartHookTests(HostCase):
         self.assertIn("Tugboat could not sync at session start: RuntimeError: boom", text)
         self.assertIn("Work continues.", text)
 
+    def test_the_hook_supplies_only_this_chats_identity_without_binding_a_task(self):
+        appsync.run(self.app, self.address)
+        for source in ("startup", "compact"):
+            with self.subTest(source=source), mock.patch("tugboat.hook.parse_team_repo_address", return_value=self.address):
+                text = json.loads(hook.session_start(self.payload(
+                    session_id="chat-17", transcript_path="/tmp/chat-17.jsonl", source=source,
+                )))["additionalContext"]
+                self.assertIn('session="chat-17", surface="claude-code"', text)
+                self.assertIn("It starts no work.", text)
+        with mock.patch("tugboat.hook.parse_team_repo_address", return_value=self.address):
+            text = json.loads(hook.session_start(self.payload()))["additionalContext"]
+        self.assertIn("This chat has no usable session ID. Automatic task checkpoints are disabled.", text)
+
     def test_with_the_network_off_the_report_says_so_and_the_session_goes_on(self):
         appsync.run(self.app, self.address)
         os.rename(self.remote, self.tmp / "unplugged.git")

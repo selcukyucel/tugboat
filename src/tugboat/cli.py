@@ -1104,7 +1104,7 @@ def _task(args: argparse.Namespace) -> int:
         if done.workspace != repo:
             print(taskstart.set_up_worktree(done.workspace, address))
             print(f"Open the new worktree in your agent tool to work there: {done.workspace}")
-        return _offer_publish(address, "the claim") if done.written else EXIT_OK
+        return _offer_publish(address, "the claim" if len(done.written) == 2 else "the resume event") if done.written else EXIT_OK
     started = taskstart.start(repo, address, args.key, login=args.login, branch=args.branch, worktree=args.worktree, base=args.base, session=args.session, surface=args.surface)
     for line in taskstart.render(args.key, started, repo):
         print(line)
@@ -1113,7 +1113,7 @@ def _task(args: argparse.Namespace) -> int:
         print(f"Open the new worktree in your agent tool to work there: {started.workspace}")
     if not started.written:
         return EXIT_OK
-    return _offer_publish(address, "the claim")
+    return _offer_publish(address, "the claim" if len(started.written) == 2 else "the resume event")
 
 
 def _offer_publish(address, what: str) -> int:  # noqa: ANN001 - the address type is imported late
