@@ -311,7 +311,8 @@ def _configure_capture(parser: argparse.ArgumentParser) -> None:
     accept.add_argument("names", nargs="+", metavar="NAME", help="a draft, named by its path under knowledge/, such as auth/token-refresh.md")
     drop = actions.add_parser("drop", help="remove drafts the developer does not want", description="Remove drafts and remember their content, so the same proposal is not offered again.")
     drop.add_argument("names", nargs="+", metavar="NAME", help="a draft, named by its path under knowledge/")
-    propose = actions.add_parser("propose", help="open one pull request with the accepted drafts", description="Open one pull request in the team repo with every accepted draft. Nothing is merged: a person reviews and merges it in GitHub.")
+    propose = actions.add_parser("propose", help="open one pull request with accepted drafts", description="Open one pull request in the team repo. Pass --note to include one accepted draft. By default, include all accepted drafts. A person reviews and merges it in GitHub.")
+    propose.add_argument("--note", metavar="NAME", help="include only this accepted draft, named by its path under knowledge/")
     propose.add_argument("--task", metavar="TEXT", help="the task the notes come from, such as a story key. It goes into the pull request.")
     propose.add_argument("--yes", action="store_true", help="open the pull request without being asked")
 
@@ -339,9 +340,7 @@ def _capture(args: argparse.Namespace) -> int:
         return EXIT_OK
     address = parse_team_repo_address(state["team_repo"])
     if not args.yes:
-        ready = [draft for draft in capture.scan(repo, github) if draft.status == capture.ACCEPTED]
-        if not ready:
-            raise TugError("no draft is accepted, so there is nothing to propose. `tug capture status` lists the drafts.")
+        ready = capture.ready_to_propose(capture.scan(repo, github), args.note)
         print(f"This opens one pull request in {address.slug} with {len(ready)} note{'' if len(ready) == 1 else 's'}:")
         for draft in ready:
             print(f"  {draft.team_path}")
@@ -349,10 +348,13 @@ def _capture(args: argparse.Namespace) -> int:
             raise TugError("a pull request needs a person to confirm it. Run this in a terminal, or pass --yes. Nothing was proposed.")
         if input("Open this pull request? [y/N] ").strip().lower() not in {"y", "yes"}:
             raise TugError("stopped. Nothing was proposed.")
-    outcome = capture.propose(repo, github, address, task=args.task)
+    outcome = capture.propose(repo, github, address, task=args.task, name=args.note)
     print(teampr.render(outcome.proposal))
     if outcome.left:
-        print(f"{len(outcome.left)} draft{'' if len(outcome.left) == 1 else 's'} stayed in {capture.DRAFTS}/, because {'it was' if len(outcome.left) == 1 else 'they were'} not accepted: {', '.join(draft.name for draft in outcome.left)}.")
+        if args.note is None:
+            print(f"{len(outcome.left)} draft{'' if len(outcome.left) == 1 else 's'} stayed in {capture.DRAFTS}/, because {'it was' if len(outcome.left) == 1 else 'they were'} not accepted: {', '.join(draft.name for draft in outcome.left)}.")
+        else:
+            print(f"Drafts still in {capture.DRAFTS}/: {', '.join(draft.name for draft in outcome.left)}.")
     return EXIT_OK
 
 

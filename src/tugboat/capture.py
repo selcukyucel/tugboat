@@ -63,7 +63,7 @@ class Draft(NamedTuple):
 class Outcome(NamedTuple):
     proposal: teampr.Proposal
     notes: tuple[Draft, ...]  # what went into the pull request
-    left: tuple[Draft, ...]  # drafts that were not accepted, and stay
+    left: tuple[Draft, ...]  # drafts kept for a later proposal or decision
 
 
 def today() -> date:
@@ -270,14 +270,24 @@ def drop(repo: Path, github: str | None, names: list[str]) -> list[Draft]:
     return picked
 
 
-def propose(repo: Path, github: str | None, address: TeamRepoAddress, *, task: str | None = None) -> Outcome:
-    """Open one pull request in the team repo with every accepted draft."""
-    drafts = scan(repo, github)
+def ready_to_propose(drafts: list[Draft], name: str | None) -> list[Draft]:
+    if name is not None:
+        draft, = _pick(drafts, [name])
+        if draft.status != ACCEPTED:
+            raise TugError(f"{draft.name} is not accepted as it is now. Review and accept it before proposing it.")
+        return [draft]
     notes = [draft for draft in drafts if draft.status == ACCEPTED]
-    changed = [draft.name for draft in drafts if draft.status == CHANGED]
     if not notes:
+        changed = [draft.name for draft in drafts if draft.status == CHANGED]
         hint = f" {', '.join(changed)} changed after it was accepted: accept it again." if changed else ""
         raise TugError(f"no draft is accepted, so there is nothing to propose.{hint} `tug capture status` lists the drafts.")
+    return notes
+
+
+def propose(repo: Path, github: str | None, address: TeamRepoAddress, *, task: str | None = None, name: str | None = None) -> Outcome:
+    """Open one team repo pull request with the chosen note or all accepted drafts."""
+    drafts = scan(repo, github)
+    notes = ready_to_propose(drafts, name)
     label = None
     if task is not None:
         label = require_text(task, "the task", 100)
@@ -302,7 +312,7 @@ def propose(repo: Path, github: str | None, address: TeamRepoAddress, *, task: s
         state["accepted"].pop(draft.name, None)
         _remove(repo, draft)
     _write_state(repo, state)
-    return Outcome(proposal, tuple(notes), tuple(draft for draft in drafts if draft.status != ACCEPTED))
+    return Outcome(proposal, tuple(notes), tuple(draft for draft in drafts if draft not in notes))
 
 
 # ------------------------------------------------------------------ report

@@ -444,11 +444,17 @@ tug capture propose --task SHOP-123
 - **Accepted means accepted as it is.** A draft that is edited after it was accepted must be accepted again. It does not go into a pull request before that.
 - **A dropped note does not come back.** Dropping removes the draft and remembers what it said: its title, its paths, and its text. A new draft with the same content is marked "dropped before" and is not offered again. Another file name, owner, date, or line breaks do not make it new. Other content does.
 - **The dropped list is shown to the agent**, so it does not write the same note again in other words. The tool cannot check a rewording. The agent is told not to do it.
-- **One pull request.** All accepted drafts go into one pull request. `--task` puts the task's name into it.
+- **One pull request.** The default includes all accepted drafts. Use `--note NAME` to include one accepted draft. Use `--task` to include the task's name.
 - **A draft with the path of a note that is in the team repo** is proposed as a change to that note. A draft with the same content as the team repo's note is not proposed.
 - Without `--yes`, `tug capture propose` asks a person in a terminal before it opens the pull request.
 
 The decisions are kept in `.tugboat/capture.json` in the app repo, on that machine. Another machine does not know what was dropped here.
+
+## Bug learning loop
+
+After you close the checkpoint for a production bug fix, `tug-bug-learning` drafts a blameless note. You can also ask for it after a completed fix. The note records the production symptom, the evidence, and the test, review check, or signal that could have caught the bug.
+
+Choose a knowledge note for a lesson about specific code. Choose a rule suggestion for a preventive check that applies to future changes. Review the full draft before you approve its team repo pull request. A person reviews and merges the pull request. The bug fix keeps its original review results.
 
 ## Decision records
 
@@ -1289,7 +1295,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-capture-notes`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 

@@ -147,6 +147,33 @@ class DecideTests(CaptureCase):
         _, out, _ = self.tug(self.ios, "notes", "Sources/Auth/Login.swift")
         self.assertIn("- How login tokens are refreshed: .tugboat/team/knowledge/auth/token-refresh.md", out)
 
+    def test_a_bug_note_is_proposed_without_other_accepted_drafts(self):
+        name = "bugs/empty-cart.md"
+        self.write(name, draft("Check fees for empty carts", ["Sources/Checkout/**"], body=(
+            "## Production symptom\n\nOpening an empty cart caused a crash.\n\n"
+            "## Cause and fix\n\nThe fee calculation divided by zero. The fix checks the item count first.\n\n"
+            "## Evidence\n\nSHOP-123 and the empty cart test.\n\n"
+            "## What could have caught it\n\nA test that calculates fees on an empty cart.\n"
+        )))
+        self.assertEqual(self.capture("accept", "auth/token-refresh.md")[0], 0)
+        before = self.proposals()
+        code, _, err = self.capture("propose", "--note", name, "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("is not accepted as it is now", err)
+        self.assertEqual(self.proposals(), before)
+        self.assertEqual(self.capture("accept", name)[0], 0)
+        code, preview, err = self.capture("propose", "--note", name)
+        self.assertEqual(code, 1)
+        self.assertIn(f"with 1 note:\n  knowledge/{name}", preview)
+        self.assertIn("a pull request needs a person to confirm it", err)
+        code, out, err = self.capture("propose", "--note", name, "--task", "SHOP-123", "--yes")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(self.proposed_files(), [f"knowledge/{name}"])
+        message = self.git(self.remote, "log", "-1", "--format=%B", self.notes_branch())
+        self.assertIn("Task: SHOP-123", message)
+        self.assertTrue(self.lines()["auth/token-refresh.md"].startswith("accepted."))
+        self.assertNotIn(name, self.lines())
+
     def test_a_dropped_note_does_not_come_back_unless_its_content_changes(self):
         code, out, err = self.capture("drop", "checkout/tax.md")
         self.assertEqual((code, err), (0, ""))
@@ -239,7 +266,7 @@ class AgentTests(CaptureCase):
     def test_the_agent_gets_the_skill_and_is_told_not_to_stop_the_work_for_a_note(self):
         text = (self.ios / ".claude/rules/tugboat.md").read_text(encoding="utf-8")
         self.assertIn("Do not stop the work to write a note. When the developer asks to capture what was learned, use the skill `tug-capture-notes`", text)
-        self.assertIn("The exceptions are `.tugboat/capture/`, where the skills `tug-capture-notes` and `tug-decision-record` keep drafts, `.tugboat/analysis/review.json`", text)
+        self.assertIn("The exceptions are `.tugboat/capture/` for knowledge, rule, and decision drafts, `.tugboat/analysis/review.json`", text)
         skill = (self.ios / ".claude/skills/tug-capture-notes/SKILL.md").read_text(encoding="utf-8")
         fields, body = frontmatter.parse(skill)
         self.assertEqual(formats.validate_skill_header(fields)["name"], "tug-capture-notes")
@@ -251,6 +278,18 @@ class AgentTests(CaptureCase):
         skill = (self.ios / ".claude/skills/tug-capture-notes/SKILL.md").read_text(encoding="utf-8")
         example = textwrap.dedent(skill.split("```\n")[1])
         formats.validate_note(*frontmatter.parse(example))
+
+    def test_the_checkpoint_offers_the_bug_learning_skill_after_a_production_fix(self):
+        instructions = (self.ios / ".claude/rules/tugboat.md").read_text(encoding="utf-8")
+        checkpoint = (self.ios / ".claude/skills/tug-checkpoint/SKILL.md").read_text(encoding="utf-8")
+        skill = (self.ios / ".claude/skills/tug-bug-learning/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("After `leave-unchanged` for a completed production bug fix, use `tug-bug-learning`.", instructions)
+        self.assertIn("After `leave-unchanged` for a completed, confirmed production bug fix, use `tug-bug-learning`.", checkpoint)
+        header, body = frontmatter.parse(skill)
+        self.assertEqual(formats.validate_skill_header(header)["name"], "tug-bug-learning")
+        for expected in ("**Production symptom.**", "**Cause and fix.**", "**Evidence.**", "**What could have caught it.**",
+                         "separate approval of this pull request", "tug capture propose --note <name>", "tug policy propose <name>"):
+            self.assertIn(expected, body)
 
 
 if __name__ == "__main__":

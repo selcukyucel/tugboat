@@ -47,6 +47,7 @@ class Suggestion(NamedTuple):
     check: str | None
     scope: str
     mode: str
+    task: str | None = None  # the source task recorded in the draft
 
 
 class Draft(NamedTuple):
@@ -69,8 +70,11 @@ def _text(value: object, label: str, maximum: int) -> str:
 
 def validate(data: object, name: str) -> Suggestion:
     item = require_object(data, "the suggestion")
-    require_exact_fields(item, required=frozenset({"title", "rule", "fact", "evidence", "scope", "mode"}), optional=frozenset({"check"}), label="the suggestion")
+    require_exact_fields(item, required=frozenset({"title", "rule", "fact", "evidence", "scope", "mode"}), optional=frozenset({"check", "task"}), label="the suggestion")
     check = item.get("check")
+    task = _text(item["task"], "task", 200) if "task" in item else None
+    if task is not None and ("\n" in task or "`" in task):
+        raise DataError("task must be one line without backticks")
     return Suggestion(
         name=name,
         title=_text(item["title"], "title", 150).replace("\n", " "),
@@ -80,6 +84,7 @@ def validate(data: object, name: str) -> Suggestion:
         check=None if check is None else _text(check, "check", 2000),
         scope=require_choice(item["scope"], "scope", frozenset(formats.RULE_SCOPES_V1)),
         mode=require_choice(item["mode"], "mode", formats.RULE_MODES),
+        task=task,
     )
 
 
@@ -156,6 +161,7 @@ def propose(repo: Path, address, name: str, task: str | None):  # noqa: ANN001, 
     if draft.suggestion is None:
         raise TugError(f"{name} is not valid, so it cannot be proposed: {draft.problem}. Nothing was proposed.")
     suggestion = draft.suggestion
+    task = suggestion.task or task
     rule_id = next_id(repo, suggestion.scope)
     text = rule_file(suggestion, rule_id, task)
     proposal = teampr.propose(
@@ -184,5 +190,7 @@ def render_status(repo: Path, drafts: list[Draft]) -> str:
             f"    Evidence: {' '.join(item.evidence.split())[:300]}",
             f"    Proposed rule: {' '.join(item.rule.split())[:300]}",
         ]
+        if item.task:
+            lines.append(f"    Source task: {item.task}")
     lines.append("`tug policy propose NAME` opens the pull request, after the developer says yes.")
     return "\n".join(lines)

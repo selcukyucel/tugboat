@@ -29,6 +29,7 @@ class FormatTests(unittest.TestCase):
             ("no scope", {"scope": ...}, "missing fields: scope"),
             ("another scope", {"scope": "backend"}, "scope"),
             ("a secret", {"evidence": f"The token {GITHUB_TOKEN} leaked."}, "evidence holds what looks like a secret"),
+            ("a multiline source task", {"task": "SHOP-123\nSHOP-124"}, "task must be one line"),
         ):
             with self.subTest(name=name):
                 given = {key: value for key, value in {**SUGGESTION, **change}.items() if value is not ...}
@@ -78,6 +79,23 @@ class ProposeTests(StartCase):
             self.assertIn(heading, message)
         self.assertFalse((suggestions.folder(self.ios) / "zero-count.json").exists())
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")
+
+    def test_a_bug_rule_keeps_its_source_task_after_the_developer_switches_tasks(self):
+        source = "acme/shop-ios#123"
+        draft = suggestions.folder(self.ios) / "zero-count.json"
+        draft.write_text(json.dumps({**SUGGESTION, "task": source}), encoding="utf-8")
+        self.assertIn(f"Source task: {source}", self.policy("status")[1])
+        before = self.proposals()
+        self.assertEqual(self.policy("propose", "zero-count")[0], 1)
+        self.assertEqual(self.proposals(), before)
+        code, out, err = self.policy("propose", "zero-count", "--yes")
+        self.assertEqual((code, err), (0, ""), out)
+        branch = self.proposals()[-1]
+        rule = self.git(self.remote, "show", f"{branch}:policies/ios/IOS-005.md")
+        self.assertEqual(rules.origin_of(rule), source)
+        self.assertIn("Look for a guard before each division by a count.", rule)
+        message = self.git(self.remote, "log", "-1", "--format=%B", branch)
+        self.assertIn(f"It was suggested in the task `{source}`", message)
 
     def test_the_current_task_is_still_assessed_with_the_old_rules(self):
         (self.ios / "Shop/Fee.swift").write_text("let fee = 1\n", encoding="utf-8")
