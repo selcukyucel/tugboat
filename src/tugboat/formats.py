@@ -22,6 +22,7 @@ from typing import Any
 
 from tugboat import secretscan
 from tugboat.errors import DataError
+from tugboat.strict_json import parse_json
 from tugboat.validate import (
     require_choice,
     require_exact_fields,
@@ -367,10 +368,11 @@ _FENCED_CODE = re.compile(
     re.M | re.S,
 )
 _CHANGE_SIZE_SECTION = re.compile(r"^## Change-size limit[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
+_FORBIDDEN_PATHS_SECTION = re.compile(r"^## Forbidden added paths[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
 
 
 def _change_size_limit(body: str, mode: str) -> int | None:
-    sections = _CHANGE_SIZE_SECTION.findall(_FENCED_CODE.sub("\n", body))
+    sections = _CHANGE_SIZE_SECTION.findall(body)
     if not sections:
         return None
     limit = sections[0].strip()
@@ -379,6 +381,21 @@ def _change_size_limit(body: str, mode: str) -> int | None:
     if mode != "advisory":
         raise DataError("a rule with a 'Change-size limit' section must be advisory")
     return int(limit)
+
+
+def _forbidden_added_paths(body: str) -> list[str]:
+    sections = _FORBIDDEN_PATHS_SECTION.findall(body)
+    if not sections:
+        return []
+    label = "rule 'Forbidden added paths'"
+    if len(sections) != 1:
+        raise DataError(f"{label} may appear only once")
+    try:
+        raw = parse_json(sections[0])
+    except DataError as error:
+        raise DataError(f"{label} must contain a JSON array of path patterns: {error}") from error
+    patterns = [validate_glob(item, label) for item in require_list(raw, label, minimum=1, maximum=50)]
+    return require_unique(patterns, label)
 
 
 def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) -> dict[str, Any]:
@@ -391,6 +408,7 @@ def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) ->
         raise DataError(f"rule id {rule_id} does not match scope '{scope}', whose IDs start with {RULE_SCOPES[scope]}-")
     mode = require_choice(fields["mode"], "rule mode", RULE_MODES)
     text = _body(body, label)
+    sections = _FENCED_CODE.sub("\n", text)
     return {
         "id": rule_id,
         "title": require_text(fields["title"], "rule title", 150),
@@ -398,7 +416,8 @@ def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) ->
         "mode": mode,
         "status": require_choice(fields["status"], "rule status", RULE_STATUSES),
         "text": text,
-        "change_size_limit": _change_size_limit(text, mode),
+        "change_size_limit": _change_size_limit(sections, mode),
+        "forbidden_added_paths": _forbidden_added_paths(sections),
     }
 
 

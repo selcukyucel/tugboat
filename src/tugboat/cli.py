@@ -1297,6 +1297,40 @@ def _deps(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_guardrails(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    check = actions.add_parser("check", help="check the committed change against approved team rules")
+    check.add_argument("--repo", metavar="PATH", default=".", help="the app repo checked out at the pull request head")
+    check.add_argument("--base", metavar="REF", required=True, help="the pull request base branch or commit")
+    check.add_argument("--app", metavar="OWNER/REPO", required=True, help="the app repo's name in the team profile")
+    check.add_argument("--team", metavar="PATH", help="a checkout of the approved team repo")
+    test = actions.add_parser("test", help="run the app's test step and report its result as advisory")
+    test.add_argument("--repo", metavar="PATH", default=".", help="the app repo checked out at the pull request head")
+    for action in (check, test):
+        action.add_argument("--github", action="store_true", help="write GitHub Actions annotations and summary")
+
+
+def _guardrails(args: argparse.Namespace) -> int:
+    from tugboat import guardrails, records
+
+    repo = Path(args.repo).resolve()
+    if args.action == "test":
+        guardrails.report("Guardrail pack tests", guardrails.run_tests(repo), github=args.github)
+        return EXIT_OK
+
+    build, problem = guardrails.test_profile(repo)
+    if args.github and build is not None:
+        guardrails.set_test_outputs(build)
+    team = Path(args.team).resolve() if args.team else None
+    revision, results = guardrails.policy(repo, team, args.app, args.base)
+    if problem:
+        results.append(guardrails.Result("Project tests", records.UNTESTED, problem))
+    guardrails.report("Guardrail pack policy", results, revision=revision, github=args.github)
+    if any(item.required and item.status == records.FAILED for item in results):
+        return guardrails.REQUIRED_RULE_FAILED
+    return EXIT_OK
+
+
 def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
@@ -1631,6 +1665,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("status", "Print the task brief: where the work on this repo's task stopped", _status),
     Command("doctor", "Check that this machine and this app repo are ready, from what is on disk", _doctor, _configure_doctor),
     Command("checks", "Set up or run build and test checks, or review change size", _checks, _configure_checks),
+    Command("guardrails", "Run the CI guardrail pack's rule and test checks", _guardrails, _configure_guardrails),
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Keep and show the developer's assigned stories, as the agent read them from the tracker: `tug stories save`, `list`, `show`", _stories, _configure_stories),
     Command("task", "Start the task of a picked story: `tug task start KEY`", _task, _configure_task),

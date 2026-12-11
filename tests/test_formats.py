@@ -209,6 +209,19 @@ class ContractTwoFormatTests(Cases):
 
 
 class MarkdownFormatTests(Cases):
+    def test_a_rule_can_list_paths_that_the_ci_guardrail_forbids_adding(self):
+        body = '## Forbidden added paths\n\n["**/src/**/*.java"]'
+        parsed = formats.validate_rule(changed(RULE, mode="required"), body)
+        self.assertEqual(parsed["forbidden_added_paths"], ["**/src/**/*.java"])
+        self.assertEqual(formats.validate_rule(RULE, f"```markdown\n{body}\n```")["forbidden_added_paths"], [])
+        self.refuse(
+            formats.validate_rule,
+            {
+                "outside repo": ((RULE, body.replace("**/src/**/*.java", "../outside")), "relative pattern"),
+                "duplicate section": ((RULE, f"{body}\n\n{body}"), "may appear only once"),
+            },
+        )
+
     def test_a_change_size_limit_is_optional_positive_and_advisory(self):
         body = "Keep changes small.\n\n## Change-size limit\n\n500\n\n## Why\n\nReview is easier."
         for contract in (1, 2):

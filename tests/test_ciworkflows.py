@@ -7,6 +7,7 @@ from test_init import FIRST, TEAM, InitCase
 
 CALLER = ".github/workflows/tugboat-secret-scan.yml"
 DEPS_CALLER = ".github/workflows/tugboat-dependency-verification.yml"
+GUARDRAILS_CALLER = ".github/workflows/tugboat-guardrail-pack.yml"
 OPTIONS = ("--yes", "--team-repo", TEAM, "--tracker", "github-projects", "--approval", "owner")
 
 
@@ -130,10 +131,25 @@ class CallerWorkflowTests(InitCase):
         self.assertIn("It is not what Tugboat writes, so it was left alone.", out)
         self.assertIn("# pinned by the CI owner", self.caller(self.ios).read_text(encoding="utf-8"))
 
-    def test_the_guardrail_pack_is_saved_as_a_choice_only(self):
+    def test_selecting_guardrails_writes_and_deselecting_removes_its_caller(self):
         out = self.ok(self.ios, *OPTIONS, "--ci", "guardrail-pack")
-        self.assertFalse((self.ios / ".github").exists())
-        self.assertIn("Note: the CI check (Guardrail pack) is saved as a choice. Its workflow is not built yet.", out)
+        caller = self.ios / GUARDRAILS_CALLER
+        self.assertIn(f"CI guardrail pack: wrote {GUARDRAILS_CALLER}", out)
+        self.assertEqual(self.status(self.ios), "?? .github/")
+        text = caller.read_text(encoding="utf-8")
+        self.assertIn("uses: acme/team/.github/workflows/guardrail-pack.yml@main", text)
+        self.assertIn("TEAM_REPO_TOKEN: ${{ secrets.TEAM_REPO_TOKEN }}", text)
+        workflow = team_repo.starter_layout()[".github/workflows/guardrail-pack.yml"]
+        policy, tests = workflow.split("\n  tests:\n")
+        self.assertIn("ref: main", policy)
+        self.assertIn("/policies/", policy)
+        self.assertIn("4) exit 1", policy)
+        self.assertIn("guardrails test", tests)
+        self.assertNotIn("TEAM_REPO_TOKEN", tests)
+        self.assertIn("persist-credentials: false", tests)
+        self.merge()
+        self.ok(self.ios, "--yes", "--ci", "none")
+        self.assertFalse(caller.exists())
 
     def test_dependency_verification_gets_its_own_caller_next_to_the_scan(self):
         out = self.ok(self.ios, *OPTIONS, "--ci", "secret-scan,dependency-verification")

@@ -1,6 +1,6 @@
 """The optional CI checks: the workflow files `tug init` puts into an app repo.
 
-Two are built: the secret scan and the dependency verification. Each check
+The secret scan, dependency verification, and guardrail pack each have a caller. Each check
 itself is a reusable workflow in the team repo, such as
 `.github/workflows/secret-scan.yml`. An app repo gets a short workflow that
 calls it for every pull request.
@@ -25,6 +25,7 @@ from tugboat.gitrun import GitError, git
 
 SECRET_SCAN = "secret-scan"
 DEPENDENCY_VERIFICATION = "dependency-verification"
+GUARDRAIL_PACK = "guardrail-pack"
 ABSENT, OURS, CHANGED = "absent", "ours", "changed"
 
 
@@ -43,10 +44,13 @@ FEATURES = {
         DEPENDENCY_VERIFICATION, "CI dependency verification", ".github/workflows/tugboat-dependency-verification.yml",
         ".github/workflows/dependency-verification.yml", "dependency-verification", True,
     ),
+    GUARDRAIL_PACK: Feature(
+        GUARDRAIL_PACK, "CI guardrail pack", ".github/workflows/tugboat-guardrail-pack.yml",
+        ".github/workflows/guardrail-pack.yml", "guardrail-pack", True,
+    ),
 }
 CALLER = FEATURES[SECRET_SCAN].caller
 REUSABLE = FEATURES[SECRET_SCAN].reusable
-BUILT = frozenset(FEATURES)  # the CI features that have a workflow. The others are a saved choice only.
 
 
 class Change(NamedTuple):
@@ -73,12 +77,16 @@ jobs:
   {feature.job}:
     uses: {address.owner}/{address.name}/{feature.reusable}@{sync.BRANCH}
 """
-    return f"""# Tugboat wrote this file with `tug init`, because the project uses the CI dependency verification.
+    name, data, unavailable = {
+        DEPENDENCY_VERIFICATION: ("dependency verification", "tech radar", "the radar is not read"),
+        GUARDRAIL_PACK: ("guardrail pack", "engineering rules", "the rules are not read"),
+    }[key]
+    return f"""# Tugboat wrote this file with `tug init`, because the project uses the CI {name}.
 # It calls the check that lives in the team repo. A person commits it through this repo's own review.
 # Do not edit it. `tug init` removes it when the project deselects the check, and only while it is exactly as written.
-# The check reads the team's tech radar when this repo, or its organisation, has the secret TEAM_REPO_TOKEN:
-# a fine-grained token with read access to the contents of {address.slug} only. Without it, the radar is not read.
-name: Tugboat dependency verification
+# The check reads the team's {data} when this repo, or its organisation, has the secret TEAM_REPO_TOKEN:
+# a fine-grained token with read access to the contents of {address.slug} only. Without it, {unavailable}.
+name: Tugboat {name}
 
 on:
   pull_request:
@@ -142,9 +150,11 @@ def apply(repo: Path, address: TeamRepoAddress, wanted: bool, *, team_has_scan: 
             "in the team repo on GitHub, Settings, Actions, General, Access."
         )
         if feature.reads_team_repo:
+            data = "tech radar" if key == DEPENDENCY_VERIFICATION else "engineering rules"
+            part = "radar" if key == DEPENDENCY_VERIFICATION else "team policy"
             notes.append(
-                "To read the team's tech radar, the check needs the secret TEAM_REPO_TOKEN in this repo or its organisation: "
-                f"a fine-grained token with read access to the contents of {address.slug} only. Without it, the radar part is not tested."
+                f"To read the team's {data}, the check needs the secret TEAM_REPO_TOKEN in this repo or its organisation: "
+                f"a fine-grained token with read access to the contents of {address.slug} only. Without it, the {part} part is not tested."
             )
         if found == CHANGED:
             return Change("kept", (f"{label}: {caller} is there and is not what Tugboat writes, so it was left alone.", *notes))

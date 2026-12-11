@@ -25,10 +25,23 @@ class Size(NamedTuple):
     files: tuple[FileChange, ...]
     binary_files: int
 
+    @property
+    def added(self) -> int:
+        return sum(item.added for item in self.files)
 
-def measure(repo: Path, base: str) -> Size:
-    """Count added and deleted lines against a commit, using the tracked working tree."""
-    raw = git("diff", "--numstat", "-z", "--find-renames", "--no-ext-diff", "--no-textconv", base, "--", cwd=repo)
+    @property
+    def deleted(self) -> int:
+        return sum(item.deleted for item in self.files)
+
+    @property
+    def lines(self) -> int:
+        return self.added + self.deleted
+
+
+def measure(repo: Path, base: str, *, head: str | None = None) -> Size:
+    """Count added and deleted lines against a commit. Without a head, use the tracked working tree."""
+    revisions = (base, head) if head is not None else (base,)
+    raw = git("diff", "--numstat", "-z", "--find-renames", "--no-ext-diff", "--no-textconv", *revisions, "--", cwd=repo)
     parts = iter(raw.split("\0"))
     files = []
     binary_files = 0
@@ -46,7 +59,7 @@ def measure(repo: Path, base: str) -> Size:
     return Size(tuple(files), binary_files)
 
 
-def _split(files: tuple[FileChange, ...]) -> str:
+def suggest_split(files: tuple[FileChange, ...]) -> str:
     largest = max(files, key=lambda item: item.lines)
     path = json.dumps(largest.path, ensure_ascii=not largest.path.isprintable())
     if sum(item.lines > 0 for item in files) > 1:
@@ -89,8 +102,8 @@ def inspect(
     except GitError as error:
         return [f"Change size unavailable. {brief.one_line(error, 300)}"]
 
-    added = sum(item.added for item in size.files)
-    deleted = sum(item.deleted for item in size.files)
+    added = size.added
+    deleted = size.deleted
     total = added + deleted
     exceeded = [(rule, limit) for rule, limit in limits if total > limit]
     if not exceeded and not show_within:
@@ -108,5 +121,5 @@ def inspect(
         else:
             lines.append(f"Within the {rule.id} limit of {limit} changed lines.")
     if exceeded:
-        lines.append(_split(size.files))
+        lines.append(suggest_split(size.files))
     return lines

@@ -37,6 +37,7 @@ class Rule(NamedTuple):
     path: str  # the rule's file, relative to the app repo
     origin: str | None = None  # the task a suggestion of this rule came from: it is not applied to that task
     change_size_limit: int | None = None
+    forbidden_added_paths: tuple[str, ...] = ()
 
 
 ORIGIN = re.compile(r"^## Origin\s*\n+\s*Suggested in the task `([^`\n]{1,200})`", re.M)
@@ -66,7 +67,7 @@ def statement(text: str) -> str:
     return words if len(words) <= MAX_STATEMENT else words[: MAX_STATEMENT - 1].rstrip() + "…"
 
 
-def _read(file: Path, scope: str) -> Rule:
+def _read(file: Path, scope: str, path: str) -> Rule:
     with file.open("rb") as handle:
         raw = handle.read(MAX_RULE_BYTES + 1)
     if len(raw) > MAX_RULE_BYTES:
@@ -76,8 +77,10 @@ def _read(file: Path, scope: str) -> Rule:
         raise DataError(f"has scope '{rule['scope']}' and is in the folder of '{scope}'")
     if file.name != f"{rule['id']}.md":
         raise DataError(f"must be named {rule['id']}.md, after its id")
-    path = f"{COPY}/policies/{scope}/{file.name}"
-    return Rule(rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path, origin_of(rule["text"]), rule["change_size_limit"])
+    return Rule(
+        rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path,
+        origin_of(rule["text"]), rule["change_size_limit"], tuple(rule["forbidden_added_paths"]),
+    )
 
 
 def load(repo: Path, platform: str | None) -> RuleSet:
@@ -87,17 +90,25 @@ def load(repo: Path, platform: str | None) -> RuleSet:
     platform only. A rule file that cannot be read is reported and not
     applied: a broken rule is never guessed at.
     """
+    return load_team(teamcopy.copy_path(repo), platform, prefix=f"{COPY}/")
+
+
+def load_team(team: Path, platform: str | None, *, prefix: str = "") -> RuleSet:
+    """Read approved rules from either a team checkout or a synced copy."""
     scopes = ["company"] + ([platform] if platform in PLATFORM_NAMES else [])
     applied: list[Rule] = []
     problems: list[str] = []
     examples = 0
     for scope in scopes:
-        folder = teamcopy.copy_path(repo) / "policies" / scope
+        folder = team / "policies" / scope
+        if folder.is_symlink():
+            problems.append(f"the rule folder policies/{scope} was not loaded: it is a symbolic link")
+            continue
         for file in sorted(folder.glob("*.md")) if folder.is_dir() else ():
             if file.name == "README.md" or file.is_symlink():
                 continue
             try:
-                rule = _read(file, scope)
+                rule = _read(file, scope, f"{prefix}policies/{scope}/{file.name}")
             except (OSError, UnicodeDecodeError, DataError) as error:
                 problems.append(f"the rule file policies/{scope}/{file.name} was not loaded: {error}")
                 continue

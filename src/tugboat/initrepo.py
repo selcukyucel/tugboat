@@ -287,11 +287,6 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
         print("Until a person merges the profile pull request, Tugboat works from its own copy of the profile on this machine.")
     if address.owner.lower() != found.github.split("/")[0].lower():
         print(f"Note: the team repo belongs to {address.owner} and this repo to {found.github.split('/')[0]}. Tugboat expects both under one organisation or account.")
-    waiting = [feature for feature in proposed["ci_features"] if feature not in ciworkflows.BUILT]
-    if len(waiting) == 1:
-        print(f"Note: the CI check ({profile.names(waiting, profile.CI_FEATURES)}) is saved as a choice. Its workflow is not built yet.")
-    elif waiting:
-        print(f"Note: the CI checks ({profile.names(waiting, profile.CI_FEATURES)}) are saved as a choice. Their workflows are not built yet.")
     print("Next: start a new agent session in this repo. It begins with a Tugboat sync report.")
     if proposed["tracker"]["criteria_source"] is None:
         print(f"One step is left, and it needs the tracker, so it runs in that session: ask the agent to run the skill `{hostfiles.CRITERIA_SKILL}`.")

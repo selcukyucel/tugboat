@@ -667,8 +667,6 @@ Two things a person must do in GitHub. Tugboat cannot.
 
 A made-up secret in a test can fail the scan. gitleaks reads a `.gitleaks.toml` in the app repo, where a path or a value can be allowed.
 
-The guardrail pack is saved as a choice and has no workflow yet. The dependency verification is built: see the next section.
-
 ## CI dependency verification (optional)
 
 A package with a name close to a known one is a known attack. So is a version range that picks up a new release nobody read. A project can turn on a check of each dependency that a pull request adds.
@@ -698,6 +696,36 @@ It has the same two parts as the secret scan.
 **The radar needs a token.** The radar is in the team repo, which is private as a rule, and a workflow's own token cannot read another private repo. Make a fine-grained token with read access to the contents of the team repo only. Save it as the secret `TEAM_REPO_TOKEN` in each app repo, or once in the organisation. The caller passes that one secret to the check, and no other. Without it the check still runs, and the report says that the radar was not read.
 
 In a team repo made before Tugboat 0.57.0, add `.github/workflows/dependency-verification.yml` from the starter layout (`tug team new` into an empty folder writes it). `tug team check` warns while the profile selects the check and the file is not there.
+
+## CI guardrail pack (optional)
+
+The pack checks the pull request head against adopted team rules. It also runs the app's test command from `tugboat-checks.json`. Both jobs report their results in the GitHub Actions summary.
+
+| Check | What it reports |
+|---|---|
+| Engineering rules | Uses the same company and platform rule IDs as the session. Checks new files against any `Forbidden added paths` section. Reports prose-only rules as untested. |
+| Change size | Counts added and deleted text lines from the merge base. Names any adopted change-size rule that the change exceeds and suggests a split. |
+| App tests | Reports passed, failed, blocked, or untested. Runs the configured test step on a GitHub-hosted macOS runner for iOS or an Ubuntu runner for Android. |
+
+A failed test or advisory rule gives a warning. A detected violation fails the policy job only if the team's approved rule has `mode: required`. A required prose rule still needs review.
+
+1. Add `.github/workflows/guardrail-pack.yml` from the released starter layout to the team repo through review.
+2. Give the app repo access to the reusable workflow if the team repo is private.
+3. To read team rules in CI, save the read-only team contents token as `TEAM_REPO_TOKEN`.
+4. Run `tug init --ci guardrail-pack` to generate the caller. Include any other CI features that must stay selected in the same `--ci` list.
+5. Commit `.github/workflows/tugboat-guardrail-pack.yml` through the app repo's own review.
+
+The policy job uses the token to read `profile.json` and `policies/` from the team repo's `main`. The app test job runs separately with checkout credentials disabled. If the token is unavailable, the team rules and change size are untested. App tests can still run.
+
+To automate a rule about new files, put a JSON array of repo-relative path patterns in its rule body:
+
+```markdown
+## Forbidden added paths
+
+["**/src/**/*.java"]
+```
+
+The path check applies to added files. It skips edits, deletions, and renames that Git detects. Change the patterns or the mode through a team repo pull request. The rule keeps its existing ID.
 
 ## Task records
 
@@ -1142,7 +1170,7 @@ Projects under `Pods/`, `Carthage/`, `node_modules/`, and similar folders are no
 
 A tool that is older than the profile's minimum tool version still sets up the repo. It proposes no profile change until it is updated.
 
-Of the optional CI checks, the secret scan and the dependency verification have a workflow: see "CI secret scan" and "CI dependency verification". The guardrail pack is saved as a choice only.
+The secret scan, dependency verification, and guardrail pack each have a caller workflow. `tug init` manages callers for the features selected in the profile.
 
 ## The first agent session: where acceptance criteria are kept
 
