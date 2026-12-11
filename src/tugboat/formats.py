@@ -369,6 +369,7 @@ _FENCED_CODE = re.compile(
 )
 _CHANGE_SIZE_SECTION = re.compile(r"^## Change-size limit[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
 _FORBIDDEN_PATHS_SECTION = re.compile(r"^## Forbidden added paths[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
+_FEATURE_FLAG_PATHS_SECTION = re.compile(r"^## Feature flag paths[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
 
 
 def _change_size_limit(body: str, mode: str) -> int | None:
@@ -383,11 +384,10 @@ def _change_size_limit(body: str, mode: str) -> int | None:
     return int(limit)
 
 
-def _forbidden_added_paths(body: str) -> list[str]:
-    sections = _FORBIDDEN_PATHS_SECTION.findall(body)
+def _rule_paths(sections: list[str], heading: str) -> list[str]:
     if not sections:
         return []
-    label = "rule 'Forbidden added paths'"
+    label = f"rule '{heading}'"
     if len(sections) != 1:
         raise DataError(f"{label} may appear only once")
     try:
@@ -417,7 +417,8 @@ def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) ->
         "status": require_choice(fields["status"], "rule status", RULE_STATUSES),
         "text": text,
         "change_size_limit": _change_size_limit(sections, mode),
-        "forbidden_added_paths": _forbidden_added_paths(sections),
+        "forbidden_added_paths": _rule_paths(_FORBIDDEN_PATHS_SECTION.findall(sections), "Forbidden added paths"),
+        "feature_flag_paths": _rule_paths(_FEATURE_FLAG_PATHS_SECTION.findall(sections), "Feature flag paths"),
     }
 
 

@@ -38,6 +38,7 @@ class Rule(NamedTuple):
     origin: str | None = None  # the task a suggestion of this rule came from: it is not applied to that task
     change_size_limit: int | None = None
     forbidden_added_paths: tuple[str, ...] = ()
+    feature_flag_paths: tuple[str, ...] = ()
 
 
 ORIGIN = re.compile(r"^## Origin\s*\n+\s*Suggested in the task `([^`\n]{1,200})`", re.M)
@@ -79,7 +80,7 @@ def _read(file: Path, scope: str, path: str) -> Rule:
         raise DataError(f"must be named {rule['id']}.md, after its id")
     return Rule(
         rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path,
-        origin_of(rule["text"]), rule["change_size_limit"], tuple(rule["forbidden_added_paths"]),
+        origin_of(rule["text"]), rule["change_size_limit"], tuple(rule["forbidden_added_paths"]), tuple(rule["feature_flag_paths"]),
     )
 
 

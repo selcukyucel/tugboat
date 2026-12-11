@@ -1401,13 +1401,17 @@ def _analysis(args: argparse.Namespace) -> int:
             print("What the change does to what the App Store and Google Play see:")
             for line in prepared.store:
                 print(f"  {line}")
+        if prepared.feature_flags:
+            print("Remote feature flags to verify:")
+            for line in prepared.feature_flags:
+                print(f"  {line}")
         print(f"Hand both to the reviewer agent, in a context of its own. Then record its report with `tug analysis record` within {analysis.LIMIT_MINUTES} minutes.")
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
     pending = analysis.read_pending(repo)
     if args.blocked:
-        verdict = analysis.blocked(args.blocked.strip()[:400])
+        verdict = analysis.blocked(args.blocked.strip()[:400], pending)
     else:
         try:
             text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
@@ -1420,7 +1424,7 @@ def _analysis(args: argparse.Namespace) -> int:
         print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface, pending=pending))
     except DataError as error:
         raise TugError(f"the review was not recorded: {error}") from error
-    return EXIT_OK
+    return EXIT_ERROR if verdict.feature_flag_blocked else EXIT_OK
 
 
 def _configure_acceptance(parser: argparse.ArgumentParser) -> None:

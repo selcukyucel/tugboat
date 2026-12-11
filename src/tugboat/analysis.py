@@ -52,6 +52,7 @@ class Prepared(NamedTuple):
     radar: tuple[str, ...] = ()  # the dependencies the change adds, placed on the team's tech radar
     store: tuple[str, ...] = ()  # what the change does to what the App Store and Google Play see
     ownership: dict[str, Any] | None = None
+    feature_flags: tuple[str, ...] = ()
 
 
 def _folder(repo: Path) -> Path:
@@ -95,7 +96,7 @@ def candidate_base(repo: Path, state, default_branch: str | None, *, allow_uncha
 
 def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> Prepared:  # noqa: ANN001
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
-    from tugboat import brief, estate, paths, taskstate
+    from tugboat import brief, estate, featureflags, paths, taskstate
 
     if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
         raise TugError("tracked files have changes that are not committed. The analysis is of a commit: commit first, then run it again.")
@@ -138,8 +139,10 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
     pending["radar_findings"] = found
     store_lines, store_found = _store(repo, base)
     pending["store_findings"] = store_found
+    flag_checks = featureflags.affected(repo, now.platform, state.task["key"], files)
+    pending["feature_flag_rules"] = flag_checks
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
-    return Prepared(commit, base, files, diff, None, lines, store_lines, ownership)
+    return Prepared(commit, base, files, diff, None, lines, store_lines, ownership, tuple(featureflags.describe(flag_checks)))
 
 
 def ownership_lines(ownership: dict[str, Any]) -> list[str]:
@@ -189,6 +192,7 @@ class Verdict(NamedTuple):
     status: str
     reason: str | None
     findings: list[dict[str, Any]]
+    feature_flag_blocked: bool = False
 
 
 def _finding(raw: object, label: str) -> dict[str, Any]:
@@ -199,28 +203,41 @@ def _finding(raw: object, label: str) -> dict[str, Any]:
 
 def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: datetime | None = None) -> Verdict:
     """What the review counts as, after Tugboat's own checks. Only a complete review of every changed file, of the same candidate, in time, can be passed."""
+    from tugboat import featureflags
+    from tugboat.brief import one_line
+
     if pending is None:
         return Verdict(records.UNTESTED, "the analysis was not set up with `tug analysis prepare`, so what it reviewed is not known", [])
     report = require_object(given, "the review")
-    require_exact_fields(report, required=frozenset({"complete", "files_reviewed", "findings", "reason"}), label="the review")
+    require_exact_fields(report, required=frozenset({"complete", "files_reviewed", "findings", "reason"}), optional=frozenset({"feature_flags"}), label="the review")
     complete = require_bool(report["complete"], "complete")
     reviewed = {validate_relative_path(path, "files_reviewed") for path in require_list(report["files_reviewed"], "files_reviewed", maximum=5000)}
     findings = [_finding(item, f"finding {index + 1}") for index, item in enumerate(require_list(report["findings"], "findings", maximum=200))]
     reason = report["reason"] if isinstance(report["reason"], str) and report["reason"].strip() else None
+    flag_checks = pending.get("feature_flag_rules", [])
+
+    def incomplete(problem: str) -> Verdict:
+        verdict = blocked(problem, pending)
+        return verdict if verdict.feature_flag_blocked else Verdict(records.UNTESTED, problem, findings)
+
     head = _ask(repo, "rev-parse", "HEAD")
     started = datetime.fromisoformat(pending["started_at"].replace("Z", "+00:00"))
     if head != pending["commit"]:
-        return Verdict(records.UNTESTED, "the candidate changed while it was reviewed: a new commit was made", findings)
+        return incomplete("the candidate changed while it was reviewed: a new commit was made")
     if _tracked_state(repo) != pending["tracked"]:
-        return Verdict(records.UNTESTED, "files in the repo changed while the review ran", findings)
+        return incomplete("files in the repo changed while the review ran")
     if (now or datetime.now(timezone.utc)) - started > timedelta(minutes=LIMIT_MINUTES):
-        return Verdict(records.UNTESTED, f"the review took longer than {LIMIT_MINUTES} minutes", findings)
+        return incomplete(f"the review took longer than {LIMIT_MINUTES} minutes")
     if not complete:
-        return Verdict(records.UNTESTED, f"the reviewer called its review incomplete: {reason or 'no reason given'}", findings)
+        return incomplete(f"the reviewer called its review incomplete: {reason or 'no reason given'}")
     missed = [path for path in pending["files"] if path not in reviewed]
     if missed:
         listed = ", ".join(missed[:5]) + (f" and {len(missed) - 5} more" if len(missed) > 5 else "")
-        return Verdict(records.UNTESTED, f"the review did not cover every changed file: {listed}", findings)
+        return incomplete(f"the review did not cover every changed file: {listed}")
+    warnings, blockers = featureflags.evaluate(repo, pending["commit"], flag_checks, report.get("feature_flags", []))
+    if blockers:
+        return Verdict(records.BLOCKED, one_line("Required remote feature flags were not verified. " + ". ".join(blockers), 500), [], True)
+    findings.extend(warnings)
     # Tugboat's own findings: an added dependency that the tech radar holds, and what the stores will see.
     for key in ("radar_findings", "store_findings"):
         findings = findings + [finding for finding in pending.get(key, []) if isinstance(finding, dict)]
@@ -254,7 +271,8 @@ def record(
     pending: dict[str, Any] | None = None,
 ) -> str:
     """Write the analysis report and an "analysis-done" event for the task this machine holds."""
-    from tugboat import checkrun, recordcheck, teamcopy
+    from tugboat import checkrun, featureflags, recordcheck, teamcopy
+    from tugboat.brief import one_line
     from tugboat.taskstart import _base_record
 
     found = checkrun.held_task(repo, address, key)
@@ -262,6 +280,8 @@ def record(
         raise TugError("this machine holds no task in this repo, so the analysis has nothing to belong to. `tug task start` starts one.")
     state, now = found
     commit = git("rev-parse", "HEAD", cwd=repo)
+    if pending and verdict.status in {records.PASSED, records.FAILED} and pending["commit"] != commit:
+        raise TugError("the candidate changed after review. Run `tug analysis prepare` again.")
     branch = _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     revision = teamcopy.read_state(repo)["revision"]
     ownership = None
@@ -292,7 +312,10 @@ def record(
         **where,
         "step": records.ANALYSIS_DONE,
         "results": [{"name": RESULT, "status": verdict.status, "summary": (summary or "")[:300] or None, "report": stored.record["id"]}],
-        "next_action": next_action(verdict.status, verdict.reason),
+        "next_action": (
+            "Verify the remote flag and its owner. Then run the code analysis again."
+            if verdict.feature_flag_blocked else next_action(verdict.status, verdict.reason)
+        ),
         "agent": {"produced": False, "files": []},
     }
     recordcheck.write(address, event)
@@ -303,11 +326,20 @@ def record(
         except OSError:
             pass
     saved = f"Recorded the analysis of {state.task['key']} at commit {commit[:12]}: {verdict.status}{f', {summary}' if summary else ''}. On this machine until it is published."
+    lines = [saved]
     if ownership is not None:
-        return "\n".join([saved, *ownership_lines(ownership)])
-    return saved
+        lines.extend(ownership_lines(ownership))
+    lines.extend(f"Warning ({item['rule']}). {one_line(item['detail'], 500)}" for item in report["findings"] if item["title"] == featureflags.TITLE)
+    return "\n".join(lines)
 
 
-def blocked(reason: str) -> Verdict:
+def blocked(reason: str, pending: dict[str, Any] | None = None) -> Verdict:
+    from tugboat import featureflags
+    from tugboat.brief import one_line
+
+    required = featureflags.required_rules(pending.get("feature_flag_rules", [])) if pending else []
+    if required:
+        message = f"Required feature flag rules were not verified ({', '.join(required)}). {reason}"
+        return Verdict(records.BLOCKED, one_line(message, 500), [], True)
     return Verdict(records.BLOCKED, reason, [])
 

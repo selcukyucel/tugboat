@@ -8,6 +8,7 @@ from tugboat import analysis, brief, checkrun, estate, recordstore, reportpage
 
 from test_estate import APPS
 from test_init import to_contract_2
+from test_rules import rule
 from test_taskstart import KEY, StartCase
 
 FINDING = {"severity": "high", "title": "Force unwrap of the fee", "detail": "The fee can be nil when the cart is empty.", "path": "Shop/Fee.swift", "line": 2, "rule": None}
@@ -126,6 +127,52 @@ class RecordTests(AnalysisCase):
         code, out, _ = self.analysis_cli("record", "--blocked", "this agent tool cannot run the reviewer in a context of its own")
         self.assertEqual(code, 0)
         self.assertEqual(self.result(), "- analysis: blocked. this agent tool cannot run the reviewer in a context of its own")
+
+
+class FeatureFlagTests(AnalysisCase):
+    def adopt_flag_rules(self, mode):
+        sensitive = '## Feature flag paths\n\n["Shop/**"]'
+        self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
+        self.push(*rule("COM-005", "Protect the checkout", mode=mode, body=sensitive))
+        self.push(*rule("AND-005", "Protect Android", mode="required", body=sensitive))
+        self.push(*rule("IOS-005", "Example only", mode="required", status="example", body=sensitive))
+        origin = f"\n\n## Origin\n\nSuggested in the task `{KEY}`."
+        self.push(*rule("COM-006", "Suggested in this task", mode="required", body=sensitive + origin))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+
+    def test_an_advisory_warning_keeps_its_rule_id_and_the_review_can_continue(self):
+        self.adopt_flag_rules("advisory")
+        code, out, err = self.analysis_cli("prepare")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn('Remote feature flags to verify:\n  COM-005 (advisory): "Shop/Fee.swift"', out)
+        for ignored in ("AND-005", "IOS-005", "COM-006"):
+            self.assertNotIn(ignored, out)
+        code, out, err = self.analysis_cli("record", review=self.review())
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Warning (COM-005). The review did not verify a remote flag with a named owner", out)
+        saved = next(item for item in self.mine() if item.get("report") == "analysis")
+        self.assertEqual(saved["status"], "failed")
+        (finding,) = saved["findings"]
+        self.assertEqual((finding["rule"], finding["path"], finding["severity"]), ("COM-005", "Shop/Fee.swift", "low"))
+
+    def test_a_required_rule_needs_remote_evidence_from_the_candidate_commit(self):
+        self.adopt_flag_rules("required")
+        flag = {"paths": ["Shop/Fee.swift"], "name": "checkout-fee", "owner": "Payments team", "remote": True, "gate": "Shop/App.swift"}
+        (self.ios / "Shop/Uncommitted.swift").write_text("let gate = false\n", encoding="utf-8")
+        for invalid in ({**flag, "remote": False}, {**flag, "gate": "Shop/Uncommitted.swift"}):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.analysis_cli("prepare")[0], 0)
+                code, out, err = self.analysis_cli("record", review={**self.review(), "feature_flags": [invalid]})
+                self.assertEqual((code, err), (1, ""), out)
+                self.assertIn('Required remote feature flags were not verified. COM-005 needs evidence for "Shop/Fee.swift"', out)
+                self.assertIn("- analysis: blocked", self.result())
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        pending = analysis.read_pending(self.ios)
+        incomplete = analysis.judge(self.ios, self.review(complete=False), pending)
+        self.assertTrue(incomplete.feature_flag_blocked)
+        code, out, err = self.analysis_cli("record", review={**self.review(), "feature_flags": [flag]})
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(self.result(), "- analysis: passed. no findings in the reviewed change")
 
 
 class OwnershipTests(AnalysisCase):

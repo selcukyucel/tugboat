@@ -219,7 +219,7 @@ Engineering rules live in the team repo under `policies/`, one file per rule, in
 | `mode` | `advisory` | The agent follows the rule and reports a break. The work is not blocked. |
 | `mode` | `required` | A break is a blocker. The agent stops and tells the developer. |
 
-**The starter layout has twelve rules, four for each scope. All of them are advisory examples.** So a new team repo applies no rule at all until the team adopts one. That is on purpose:
+**The starter layout has thirteen advisory examples.** A new team repo applies no rule until the team adopts one.
 
 - The starter rules are illustrations, such as "new unit tests use Swift Testing". They are not your team's rules until your team says so.
 - An adopted rule starts as advisory. The team sees how often it is broken, and whether it is right, while nobody is blocked by it.
@@ -237,6 +237,22 @@ Adopting a rule and making it required are each a pull request in the team repo 
 - when two rules conflict, or the work cannot follow a rule, the agent is told to show that to the developer. It does not choose, and it cannot grant an exception.
 
 A required rule blocks through the agent's instructions only. The check before each action does not read these rule files: it enforces its own fixed list, which is secrets, protected paths, Git on shared branches, and tracker writes (see [The check before each action](#the-check-before-each-action)).
+
+### Feature flag rule
+
+Use the example rule `COM-005` to require remote feature flags for sensitive changes. Edit the paths in the team repo before adopting the rule. Use a JSON array of repo-relative patterns in the rule body.
+
+```markdown
+## Feature flag paths
+
+["Sources/Payments/**", "app/src/main/**/payments/**"]
+```
+
+`tug analysis prepare` lists changed paths covered by the adopted rule. The reviewer checks that a remote flag controls each affected change. The reviewer gives the flag name, its owner, and the gate file in the reviewed commit.
+
+`tug analysis record` adds a finding under the rule ID when it lacks evidence. An advisory finding goes to the developer at the checkpoint. If the team makes the rule required, missing evidence blocks the session review. Change the mode through the team repo's normal pull request process.
+
+Tugboat checks that the reviewer names a gate file in the candidate commit. The reviewer verifies the gate and its owner from the evidence available in the session.
 
 ## AI use policy
 

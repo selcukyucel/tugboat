@@ -209,6 +209,12 @@ class ContractTwoFormatTests(Cases):
 
 
 class MarkdownFormatTests(Cases):
+    def test_a_feature_flag_rule_names_sensitive_paths_in_either_mode(self):
+        body = '## Feature flag paths\n\n["Sources/Payments/**"]'
+        for mode in ("advisory", "required"):
+            self.assertEqual(formats.validate_rule(changed(RULE, mode=mode), body)["feature_flag_paths"], ["Sources/Payments/**"])
+        self.refuse(formats.validate_rule, {"outside repo": ((RULE, body.replace("Sources/Payments/**", "../Outside")), "relative pattern")})
+
     def test_a_rule_can_list_paths_that_the_ci_guardrail_forbids_adding(self):
         body = '## Forbidden added paths\n\n["**/src/**/*.java"]'
         parsed = formats.validate_rule(changed(RULE, mode="required"), body)

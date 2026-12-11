@@ -73,7 +73,7 @@ class RulesForThePlatformTests(RuleCase):
     def test_with_no_adopted_rule_the_agent_is_told_there_is_nothing_to_apply(self):
         text = self.instructions(self.ios)
         self.assertIn("No rule is adopted for this repo yet, so there is no rule to apply.", text)
-        self.assertIn("8 example rules are in the copy.", text)
+        self.assertIn("9 example rules are in the copy.", text)
 
     def test_a_mode_changes_only_through_a_merge_never_through_a_local_edit(self):
         path, text = rule("IOS-005", "Views are previewed")
@@ -121,7 +121,7 @@ class RuleTextTests(unittest.TestCase):
         long = rules.statement("word " * 400)
         self.assertEqual((len(long), long[-1]), (rules.MAX_STATEMENT, "…"))
 
-    def test_the_starter_set_has_four_advisory_examples_for_each_scope_and_no_other_scope(self):
+    def test_the_starter_set_has_advisory_examples_in_each_scope(self):
         layout = team_repo.starter_layout()
         found = {}
         for path, text in layout.items():
@@ -133,7 +133,7 @@ class RuleTextTests(unittest.TestCase):
                     self.assertIn(heading, checked["text"])
                 self.assertLess(len(rules.statement(checked["text"])), 400)
                 found.setdefault(parts[1], []).append(checked["id"])
-        self.assertEqual({scope: len(ids) for scope, ids in found.items()}, {"company": 4, "ios": 4, "android": 4})
+        self.assertEqual({scope: len(ids) for scope, ids in found.items()}, {"company": 5, "ios": 4, "android": 4})
         readme = layout["policies/README.md"]
         for expected in ("Every rule here starts as an advisory example.", "set `status: adopted`", "set `mode: required`", "No backend rules"):
             self.assertIn(expected, readme)
