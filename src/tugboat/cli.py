@@ -1234,6 +1234,8 @@ def _store(args: argparse.Namespace) -> int:
 
 def _configure_deps(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    inventory = actions.add_parser("inventory", help="print the packages and versions in local lockfiles as JSON")
+    inventory.add_argument("--repo", metavar="PATH", default=".", help="the project folder (default: the current folder)")
     verify = actions.add_parser(
         "verify",
         help="check the dependencies a change adds: a pinned version, in the registry, and their ring on the radar",
@@ -1251,12 +1253,18 @@ def _configure_deps(parser: argparse.ArgumentParser) -> None:
 
 
 def _deps(args: argparse.Namespace) -> int:
+    repo = Path(args.repo).resolve()
+    if args.action == "inventory":
+        from tugboat import lockfiles
+        from tugboat.strict_json import pretty_json
+
+        print(pretty_json(lockfiles.inventory(repo)), end="")
+        return EXIT_OK
+
     from tugboat import depcheck, radar
     from tugboat.errors import DataError
     from tugboat.gitrun import GitError
     from tugboat.strict_json import read_json_file
-
-    repo = Path(args.repo).resolve()
 
     def advisory_stop(message: str) -> int:
         # In CI the check never fails the pull request: a check that cannot run says so, as a warning.
@@ -1676,7 +1684,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
     Command("store", "What a change does to what the App Store and Google Play see: `tug store check`", _store, _configure_store),
-    Command("deps", "Verify the dependencies a change adds: `tug deps verify`. The CI dependency verification runs it", _deps, _configure_deps),
+    Command("deps", "List locked dependencies or verify the dependencies a change adds", _deps, _configure_deps),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
     Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),

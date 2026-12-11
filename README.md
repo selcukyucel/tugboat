@@ -138,6 +138,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug owner <path>` | Names the owner of a file or folder in an app repo, from the estate map | Works |
 | `tug radar show`, `check` | Lists the team's tech radar for this repo's platform, and the dependencies a branch adds with their ring | Works |
 | `tug store check` | Lists what a branch does to what the App Store and Google Play see: permissions, usage descriptions, entitlements, privacy manifests, cleartext traffic, data SDKs. Advisory. | Works. Tried on the Sportio iOS and Android repos. |
+| `tug deps inventory` | Prints resolved packages from local SwiftPM, CocoaPods, and Gradle lockfiles as JSON | Works |
 | `tug deps verify` | Checks each dependency a change adds: an exact version, in its registry, and its ring on the radar. Advisory. | Works. Tested with stand-ins for the registries. Not yet run in CI on the pilot. |
 | `tug notes [path...]` | Names the knowledge notes that cover a file or folder in an app repo | Works |
 | `tug capture status`, `accept`, `drop`, `propose` | Keeps the notes an agent drafted, records the developer's decision on each, and proposes the accepted ones in one pull request | Works. Not yet run in an agent session. |
@@ -294,6 +295,26 @@ The name a developer gives a server in their own settings is not used. Anyone ca
 - **The agent gets the radar** in the instruction file: the `hold` and `assess` entries for this repo's platform, and the rule to look a library up before it adds one.
 - `tug radar check` lists what a branch adds. `tug radar show` lists the radar for this repo's platform.
 - The file is optional. `tug team check` refuses one that is not valid. It changes through a pull request in the team repo.
+
+## Dependency inventory
+
+Run `tug deps inventory` from the project root to print the resolved dependency list as JSON. Use `--repo PATH` to select another folder.
+
+```sh
+tug deps inventory > dependency-inventory.json
+```
+
+The command reads local files. It needs no team repo setup, build, or network access.
+
+| Ecosystem | Lockfiles |
+|---|---|
+| SwiftPM | `Package.resolved`, including Xcode workspaces and versions 1 through 3 |
+| CocoaPods | `Podfile.lock`, including resolved subspecs |
+| Gradle | `gradle.lockfile`, `buildscript-gradle.lockfile`, and legacy files under `gradle/dependency-locks/` |
+
+The output uses `tug.dependency-inventory/1`. The `lockfiles` list shows which files were read. Each dependency gives its ecosystem, name, version, and relative lockfile path. SwiftPM pins can also give a revision and branch. A pin locked only to a revision has a `null` version. Gradle entries give their recorded configurations.
+
+The inventory keeps pins from different lockfiles separate. It skips symbolic links and common dependency cache and build folders. If it finds no supported lockfiles, both lists are empty. An unreadable file or a malformed lock entry produces an error that names the file.
 
 ## Store and privacy checks
 

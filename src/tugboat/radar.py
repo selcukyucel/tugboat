@@ -21,12 +21,12 @@ and is not a finding. Nothing is blocked: the developer decides.
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from tugboat import lockfiles
 from tugboat.errors import DataError
 from tugboat.gitrun import GitError, git
 from tugboat.validate import require_choice, require_exact_fields, require_list, require_object, require_text, require_unique
@@ -40,7 +40,6 @@ MAX_FILE_BYTES = 1024 * 1024
 _GRADLE_COORDINATE = re.compile(r"""["']([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+):([^"'\s$]+)["']""")
 _TOML_MODULE = re.compile(r"""module\s*=\s*["']([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+)["']""")
 _TOML_GROUP_NAME = re.compile(r"""group\s*=\s*["']([A-Za-z0-9_.\-]+)["']\s*,\s*name\s*=\s*["']([A-Za-z0-9_.\-]+)["']""")
-_POD = re.compile(r"^  - ([^\s(/]+)(?:/[^\s(]+)? \(([^)]+)\):?$")
 
 
 class Entry(NamedTuple):
@@ -111,37 +110,17 @@ def for_platform(entries: list[Entry], platform: str | None) -> list[Entry]:
 
 def _swiftpm(text: str, path: str) -> list[Dependency]:
     try:
-        data = json.loads(text)
+        pins = lockfiles.swiftpm(text)
     except ValueError:
         return []
-    pins = data.get("pins") if isinstance(data, dict) else None
-    if pins is None and isinstance(data, dict) and isinstance(data.get("object"), dict):
-        pins = data["object"].get("pins")  # version 1 of the file
-    found = []
-    for pin in pins or []:
-        if not isinstance(pin, dict):
-            continue
-        name = pin.get("identity") or pin.get("package")
-        location = pin.get("location") or pin.get("repositoryURL")
-        state: dict[str, Any] = pin["state"] if isinstance(pin.get("state"), dict) else {}
-        version = state.get("version")
-        if isinstance(name, str) and name:
-            found.append(Dependency("swiftpm", name.lower(), version if isinstance(version, str) else None, path,
-                                    location if isinstance(location, str) else None))
-    return found
+    return [Dependency("swiftpm", pin.name, pin.version, path, pin.location) for pin in pins]
 
 
 def _cocoapods(text: str, path: str) -> list[Dependency]:
-    found, inside = {}, False
-    for line in text.splitlines():
-        if line.rstrip() == "PODS:":
-            inside = True
-            continue
-        if inside and line and not line.startswith(" "):
-            break
-        match = _POD.match(line) if inside else None
-        if match:
-            found.setdefault(match.group(1), Dependency("cocoapods", match.group(1), match.group(2), path))
+    found = {}
+    for pin in lockfiles.cocoapods(text):
+        name = pin.name.split("/", 1)[0]
+        found.setdefault(name, Dependency("cocoapods", name, pin.version, path))
     return list(found.values())
 
 
