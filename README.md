@@ -40,7 +40,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.71.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.72.0
 tug version
 ```
 
@@ -62,11 +62,12 @@ cd path/to/the/app/repo
 tug init
 ```
 
-It asks two things: whether what it found about the repo is right, and the team repo's address. It asks no project question, because the project's choices are already saved in the team repo. It ends with:
+It asks two things: whether what it found about the repo is right, and the team repo's address. It asks no project question, because the project's choices are already saved in the team repo. The final instructions include the following lines.
 
 ```
 This repo is set up for the project '<name>'.
-Next: start a new agent session in this repo. It begins with a Tugboat sync report.
+Run `tug setup` in this folder to connect your coding tool and review permissions.
+Next: start a new agent session after you approve the hooks. Check for the Tugboat sync report.
 ```
 
 - `git status` shows nothing new. Everything Tugboat wrote is ignored by Git, through the repo's local exclude file.
@@ -74,7 +75,19 @@ Next: start a new agent session in this repo. It begins with a Tugboat sync repo
 - When the project uses a CI check (the secret scan, the dependency verification) and the repo does not have its workflow file yet, init writes it and says so. That file is meant to be committed: see "CI secret scan".
 - Do this once in each app repo you work in. From the second repo on, the team repo's address is offered and Enter accepts it.
 
-**5. Run the setup check** in the app repo:
+**5. Connect your coding tool.**
+
+`tug init` prepares the repository. It prints a reminder to run [guided setup](#guided-hook-setup).
+It does not open your coding tool or grant permissions.
+
+```sh
+tug setup
+```
+
+Select your tool. Review the settings before you approve any changes.
+You can run this command again to connect another tool.
+
+**6. Check the installation** in the app repo:
 
 ```sh
 tug doctor
@@ -82,7 +95,7 @@ tug doctor
 
 It says what is ready, what is not, and how to repair each thing. See "Setup check" below.
 
-**6. Start a new session in each agent tool you use**, in the app repo, and ask:
+**7. Start a new session in each agent tool you use**, in the app repo, and ask:
 
 ```
 What does the Tugboat sync report from the start of this session say?
@@ -99,13 +112,13 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 | GitHub Copilot CLI | Review the [folder trust prompt](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli). | Copilot prints `Skipped repository hooks ... because the folder ... is not trusted`. No sync runs and no action is checked. |
 | GitHub Copilot in VS Code | Review [Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust). Open an Agent chat. | The agent has no sync report. |
 
-**7. When the report says `Setup is not finished`**, it names the step. For a project that is already running there is normally none. See "The first agent session".
+**8. When the report says `Setup is not finished`**, it names the step. For a project that is already running there is normally none. See "The first agent session".
 
 After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
 
 ### Guided hook setup
 
-The development build includes `tug setup`. For version 0.71.0, use the instructions for your tool above.
+Version 0.72.0 adds `tug setup`. If you already ran `tug init`, run `tug update` to get guided setup.
 Each developer decides which commands or folders to trust in their own tool.
 This choice gives no team role or task approval. Folder trust can also enable other project commands.
 
@@ -241,7 +254,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug policy status`, `propose` | Lists the rule suggestions an agent drafted, and proposes one as a team repo pull request after the developer's yes | Works. Run by the skill `tug-suggest-rule`. |
 | `tug protected [path...]` | Says whether a file or folder in an app repo is a protected path, and why | Works |
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. It reads the records that `tug task start` and the steps after it make. |
-| `tug setup` | [Set up hooks](#guided-hook-setup) for one coding tool. Use `--check` to see which hooks ran. | Development build |
+| `tug setup` | [Set up hooks](#guided-hook-setup) for one coding tool. Use `--check` to see which hooks ran. | Works |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
 | `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |
