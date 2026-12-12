@@ -1,6 +1,6 @@
 # Tugboat implementation plan for team decisions and recovery
 
-**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow.
+**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow. Version 0.68.0 adds assumption tracking, local review reminders and reassessment.
 
 **Goal** — When work cannot proceed as expected, show the team what happened, who can decide, and what can continue. Keep the reasons available when the team returns to the work.
 
@@ -134,7 +134,7 @@ A timeout, greeting or ambiguous reply selects nothing. A clear reply to one que
 Status, resume, question review and QA preparation report affected work. A tracker refresh requires input from the tracker connection.
 Existing personal decisions retain their original scope and team revision checks.
 
-**Development status** — D12 has started. Status, question history and current stand-up drafts show local reminders.
+**D12 in version 0.68.0** — Status, question history and current stand-up drafts show local reminders.
 Clock tests cover holidays, weekends, local midnight and missing opening records. No reminder sends a message or changes a decision.
 
 **D11 · Track material assumptions.** Capture the statement, source, confidence, impact if wrong, verification method, owner and dependent work. Use the existing planning risk report to suggest checks. Distinguish unverified, confirmed, disproved and outdated assumptions. Record the evidence for each change.

@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.67.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.68.0
 tug version
 ```
 
@@ -1487,7 +1487,7 @@ Refreshing the story never signs a new decision.
 
 ### Local review reminders
 
-This Phase 4 feature is on the development branch. Version 0.67.0 records deferrals without automatic reminders.
+Version 0.68.0 adds local review reminders.
 
 Run `tug question list` to see how long each open question has waited.
 The clock starts when someone opens the question. A handover, new reviewer or status check does not restart it.
