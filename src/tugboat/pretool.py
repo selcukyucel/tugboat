@@ -68,7 +68,9 @@ class Decision(NamedTuple):
 
 
 def surface_of(payload: dict[str, Any]) -> str:
-    """Which agent tool is calling. Claude Code sends the path of its transcript. Copilot does not."""
+    """Codex can supply a transcript path too. Use the installed adapter first."""
+    if payload.get("_tug_codex"):
+        return "codex"
     return CLAUDE if isinstance(payload.get("transcript_path"), str) else COPILOT
 
 
@@ -607,6 +609,8 @@ def decide(
     from tugboat.confirmation import ACTIONS
     if any(runs_tug(command, "question", action) for action in ACTIONS):
         return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
+    if runs_tug(command, "codex", "remove") or runs_tug(command, "codex", "install"):
+        return Decision(DENY, "Tugboat: only a developer can change Codex hooks in a terminal.")
     if removes_tugboat(command):
         what = "Tugboat: `tug remove` takes Tugboat's checks out of this repo."
         if surface == CLAUDE:

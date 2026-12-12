@@ -5,7 +5,7 @@ It gives every developer's agent the same rules and team knowledge from one shar
 A tugboat guides a large ship into harbour and does not steer it. Tugboat guides the agent and leaves the decisions to the developer.
 
 Tugboat supports Claude Code, GitHub Copilot CLI and GitHub Copilot in VS Code.
-[Codex session sync](#codex-session-sync) is available separately in the development build. It adds no hosted service.
+[Codex hooks](#codex-hooks) are optional in the development build. It adds no hosted service.
 
 ## Status
 
@@ -17,7 +17,8 @@ A command that is not written yet is listed and answers "not built yet". Nothing
 - macOS
 - Git, and access to GitHub that needs no typing. Tugboat never lets Git wait for a password, because it also runs where nobody can answer. So an SSH key, or an HTTPS sign-in that Git has saved, must already work for the app repo and for the team repo.
 - [uv](https://docs.astral.sh/uv/). uv fetches a suitable Python when the machine has none. Tugboat needs Python 3.11 or newer.
-- At least one of the agent tools: Claude Code 2.1.295 or newer, GitHub Copilot CLI, or GitHub Copilot in VS Code.
+- Use Claude Code 2.1.295 or newer, GitHub Copilot CLI, or GitHub Copilot in VS Code.
+- For local Codex sessions, follow [Codex hooks](#codex-hooks).
 - Optional: the GitHub command `gh`, signed in. Tugboat uses it to open pull requests in the team repo. Without it Tugboat pushes the branch and prints the link that opens the pull request.
 
 Tugboat uses only the Python standard library. It has no third-party package at run time.
@@ -101,30 +102,81 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 
 After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
 
-### Codex session sync
+### Codex hooks
 
-The development build adds an optional Codex installer for an app checkout that already has Tugboat.
-The hook itself uses the existing `tug sync` and `tug status` commands. It works with the 0.70.0 executable.
-The published 0.70.0 command does not include the installer.
+A hook runs a command at a specific point in a Codex session. Tugboat installs hooks for one app checkout.
+Use the development build for these setup commands. The published Tugboat 0.70.0 supports the existing sync-only script.
+It lacks the Codex installer, command checks and automatic Codex checkpoints.
 
-1. Open the app repository in Terminal.
-2. Run `tug codex install` using the development build.
-3. Run `codex` in the same folder.
-4. Type `/hooks`.
-5. Inspect the project's `SessionStart` command in `.codex/hooks.json`.
-6. Trust the hook only if you accept the displayed commands.
-7. Start a new Codex session in the app repository.
-8. Ask `What does the Tugboat sync report from the start of this session say?`
+| Hook | What Tugboat does |
+|---|---|
+| `SessionStart` | Syncs the team copy and shows the task brief. After compaction, it restores the brief without another sync. |
+| `PreToolUse` | Checks recognised commands and changes before execution. It can deny an action and explain why. |
+| `PreCompact` | Saves a local task checkpoint before Codex shortens the conversation, either automatically or with `/compact`. |
 
-Codex returns the sync report and current task brief as session context.
-The hook runs on startup, resume, clear and fork. It skips context compaction.
-It does not start tasks, approve decisions, install skills or check Codex tool calls.
-A sync refreshes the team copy and generated agent files. It leaves the app branch and local edits intact.
+#### Install and trust the hooks
 
-Run `tug codex status` to check the local configuration. Codex controls [hook review and trust](https://developers.openai.com/codex/hooks/#review-and-trust-hooks).
-Review the hook again if its command changes. A configured hook can still await trust.
-Run `tug codex remove` with the development build to remove only the Tugboat hook.
-The installer preserves unrelated hooks and leaves tracked or malformed hook files unchanged.
+Use an app checkout that already has Tugboat. For a new checkout, run `tug init` first.
+The team repository must use [contract 2](docs/team-repo-contract-v2-draft.md) for Codex task records.
+Contract 1 supports sync and protection. Omit `--session` and `--surface` on contract 1.
+
+1. Open the Tugboat development source folder in Terminal.
+2. Run `uv sync`.
+3. Run `source .venv/bin/activate`.
+4. Change to the app repository, for example `cd ~/Sportio/ios`.
+5. Run `tug codex install --full`.
+6. Run `tug codex status` to check the executable path and configured hooks.
+7. Run `codex` in the same folder.
+8. Type `/hooks`.
+9. Review the three project entries from `.codex/hooks.json`.
+10. Trust each entry only if you recognise the executable and accept its commands.
+11. Start a new Codex session in the app checkout.
+
+Keep the development environment available while the hooks reference it. Use the same build for task commands.
+The installer upgrades a sync-only entry in place. It preserves unrelated hooks and refuses tracked, linked or malformed hook files.
+Codex requires [review and trust](https://developers.openai.com/codex/hooks/#review-and-trust-hooks) for new or changed hooks.
+A configured hook can still be disabled or awaiting trust.
+
+#### Verify a session
+
+1. Ask Codex, `What does the Tugboat sync report from the start of this session say?`
+2. Check the team repository name and revision.
+3. Ask Codex to run `tug doctor observe --surface codex --tracker none --github none` with its shell tool.
+4. Check that the report confirms both the command check and the session start.
+
+Running the observation command yourself cannot verify a Codex tool call.
+The two `none` values leave tracker and GitHub connectivity untested.
+The observation does not test a checkpoint.
+
+#### Verify a checkpoint
+
+Use a test story on contract 2. A checkpoint saves task progress and results. It creates no Git commit and publishes nothing.
+
+1. Ask Codex to start or resume the test story using the session identity in the startup report.
+2. Check that the command includes `--session ID --surface codex` with the exact session ID.
+3. Type `/compact` in the same session.
+4. Ask Codex to report the restored task step and next action.
+5. Run `tug records status` in Terminal to check local records.
+
+Opening a chat or reading a brief does not claim work. The checkpoint needs a matching session, machine, account, branch and active claim.
+Tugboat skips an unrelated chat or a released task. A checkpoint failure does not stop compaction.
+Without a saved checkpoint, the brief uses existing records.
+
+#### Protection and recovery
+
+Tugboat checks recognised shell commands, file patches and tracker tools that Codex sends to `PreToolUse`.
+Checks include protected paths, potential secrets, unsafe Git operations and decisions reserved for people.
+Codex cannot ask for confirmation through this hook. Tugboat denies actions that require personal confirmation.
+Review the reason before you perform any authorised action yourself.
+
+Hooks have [coverage and failure limits](https://developers.openai.com/codex/hooks/#tool-coverage).
+Unrecognised commands, tools outside hook coverage, timeouts or invalid hook responses can leave actions unchecked.
+Keep Codex sandbox settings and repository permissions in force.
+
+- If a hook is missing, check `/hooks` and the project trust settings.
+- If the executable moved, run `tug codex install --full` with the new build. Review the updated entries in Codex.
+- To remove the Tugboat hooks, run `tug codex remove` in Terminal before deleting the development environment.
+- To use sync only, remove the full hooks first. Then run `tug codex install` without `--full`.
 
 ## Update
 
@@ -2469,6 +2521,7 @@ It works in this order:
 
 | What | What `tug remove` does |
 |---|---|
+| Optional hooks in `.codex/hooks.json` | Removes Tugboat's entries and keeps other hooks. |
 | Tugboat's hooks and permission rules in `.claude/settings.local.json` | Takes them out. Settings of your own stay. The file is deleted when it holds nothing else. |
 | The generated files under `.claude/` | Deletes them, also one that was edited after Tugboat wrote it. A file that Git tracks now is left. |
 | The folder `.tugboat/` | Deletes it, after the question about drafts. |

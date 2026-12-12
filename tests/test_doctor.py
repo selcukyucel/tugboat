@@ -581,7 +581,7 @@ class SessionTests(DoctorCase):
         observed.record_hook(self.tmp / "no-such-repo", "claude-code", "probe", "s1")
         self.assertIn("has not been checked inside a session", self.session_part(self.ios))
 
-    def test_the_skill_ships_with_the_tool_and_names_the_command_and_the_three_tools(self):
+    def test_the_skill_ships_with_the_tool_and_names_the_command_and_supported_tools(self):
         text = (self.ios / ".claude/skills/tug-setup-check/SKILL.md").read_text(encoding="utf-8")
         fields, body = frontmatter.parse(text)
         self.assertEqual(formats.validate_skill_header(fields)["name"], doctor.SKILL)

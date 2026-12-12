@@ -118,6 +118,119 @@ class CodexHooks(Commands, StartCase):
         self.assertEqual(self.tug(self.ios, "codex", "install")[0], 1)
         self.assertEqual(self.file.read_text(), "{}")
 
+    def native(self):
+        code, out, err = self.tug(self.ios, "codex", "install", "--full")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertTrue(codexhooks.full(self.ios))
+        self.assertIn("PreCompact", self.cli("status"))
+
+    def invoke(self, event, **fields):
+        groups = json.loads(self.file.read_text())["hooks"][event]
+        command = groups[-1]["hooks"][0]["command"]
+        payload = {"cwd": str(self.ios), "session_id": "codex-chat", "hook_event_name": event,
+                   "transcript_path": "/unused/transcript.jsonl", **fields}
+        return subprocess.run(["/bin/sh", "-c", command], input=json.dumps(payload),
+                              cwd=self.ios, capture_output=True, text=True, timeout=65)
+
+    def test_native_upgrade_preserves_non_tugboat_hooks_and_rejects_downgrade(self):
+        self.file.parent.mkdir()
+        original = {"hooks": {"PreToolUse": [OTHER], "SessionStart": [OTHER], "PreCompact": [OTHER]}}
+        self.file.write_text(json.dumps(original))
+        self.cli("install")
+        self.native()
+        before = self.file.stat().st_mtime_ns
+        self.native()
+        self.assertEqual(self.file.stat().st_mtime_ns, before)
+        for groups in json.loads(self.file.read_text())["hooks"].values():
+            self.assertEqual(len(groups), 2)
+            self.assertEqual(groups[0], OTHER)
+        self.assertEqual(self.tug(self.ios, "codex", "install")[0], 1)
+        with mock.patch.dict(os.environ, {"TUG_COMMAND": "/usr/bin/true"}):
+            self.assertEqual(self.tug(self.ios, "codex", "install", "--full")[0], 1)
+        self.assertEqual(self.file.stat().st_mtime_ns, before)
+        self.cli("remove")
+        self.assertEqual(json.loads(self.file.read_text()), original)
+
+    def test_native_tool_policy_does_not_ask_or_expose_sensitive_input(self):
+        from test_knowledge import GITHUB_TOKEN
+
+        self.native()
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        def call(name, text):
+            proc = self.invoke("PreToolUse", tool_name=name, tool_input={"command": text})
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+            return proc.stdout
+        self.assertEqual(call("Bash", "git status"), "")
+        for name, text in (("Bash", "git push --force origin main"), ("Bash", "tug records publish"),
+                           ("Bash", "tug question confirm KEY ID"), ("Bash", "tug codex remove"),
+                           ("Bash", "echo test > .codex/hooks.json"),
+                           ("apply_patch", "*** Begin Patch\n*** Delete File: .tugboat/state.json\n*** End Patch"),
+                           ("apply_patch", "*** Begin Patch\n*** Update File: Shop/App.swift\n*** Move to: .codex/hooks.json\n*** End Patch"),
+                           ("apply_patch", f"*** Begin Patch\n*** Add File: New.swift\n+{GITHUB_TOKEN}\n*** End Patch")):
+            raw = call(name, text)
+            self.assertNotIn(GITHUB_TOKEN, raw)
+            self.assertEqual(json.loads(raw)["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(call("apply_patch", "*** Begin Patch\n*** Add File: New.swift\n+let n = 1\n*** End Patch"), "")
+        for args in ({}, {"command": "not a patch"}):
+            self.assertEqual(self.invoke("PreToolUse", tool_name="apply_patch", tool_input=args).returncode, 2)
+        self.program.unlink()
+        self.assertEqual(self.invoke("PreToolUse", tool_name="Bash", tool_input={"command": "git status"}).returncode, 2)
+
+    def test_native_checkpoint_and_restore_only_this_chat_and_branch(self):
+        from test_init import to_contract_2
+        from test_taskstart import KEY
+        from tugboat import checkrun, observed, records, recordstore
+
+        to_contract_2(self)
+        self.native()
+        def context(source):
+            result = self.invoke("SessionStart", source=source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
+        def checkpoints():
+            return [r for r in self.mine() if r.get("step") == records.CHECKPOINT]
+        text = context("startup")
+        self.assertIn('session="codex-chat", surface="codex"', text)
+        self.assertIn("Tugboat sync report", text)
+        self.assertIn("codex", observed.read(self.ios))
+        verify = ["doctor", "observe", "--surface", "codex", "--tracker", "none", "--github", "none"]
+        result = self.invoke("PreToolUse", tool_name="Bash", tool_input={"command": "tug " + " ".join(verify)})
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        code, out, err = self.tug(self.ios, *verify)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("inside a session of Codex", out)
+        self.assertIn("session-start hook ran in this session", out)
+        self.assertEqual(self.invoke("PreCompact", trigger="manual").returncode, 0)
+        self.assertEqual(checkpoints(), [])
+        started = self.start_cli(KEY, "--surface", "codex", "--session", "codex-chat")
+        self.assertEqual(started[0], 0, started)
+        checkrun.record(self.ios, self.address, [checkrun.Outcome("test", "failed", "One test failed.", 1, None)])
+        for extra in ({"session_id": "other"}, {"agent_id": "child"}, {"session_id": ""}):
+            self.assertEqual(self.invoke("PreCompact", trigger="auto", **extra).returncode, 0)
+        self.assertEqual(checkpoints(), [])
+        self.assertEqual(self.invoke("PreCompact", trigger="auto").returncode, 0)
+        saved, = checkpoints()
+        self.assertEqual((saved["session"], saved["surface"]), ("codex-chat", "codex"))
+        self.assertIn(recordstore.record_path(saved), recordstore.unpublished(self.address))
+        text = context("compact")
+        self.assertIn("test: failed", text)
+        self.assertNotIn("Tugboat sync report", text)
+        self.git(self.ios, "switch", "-qc", "other-branch")
+        self.invoke("PreCompact", trigger="manual")
+        self.assertEqual(checkpoints(), [saved])
+
+    def test_contract_one_never_creates_codex_task_records(self):
+        from test_taskstart import KEY
+
+        self.native()
+        startup = self.invoke("SessionStart", source="startup")
+        self.assertIn("contract 2", startup.stdout)
+        before = self.mine()
+        code, out, err = self.start_cli(KEY, "--session", "codex-chat", "--surface", "codex")
+        self.assertEqual(code, 1)
+        self.assertIn("contract 2", err)
+        self.assertEqual(self.mine(), before)
+
 
 class CodexFailure(unittest.TestCase):
     def test_failed_sync_does_not_announce_a_current_brief(self):

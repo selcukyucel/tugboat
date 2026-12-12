@@ -117,6 +117,8 @@ def compile_for(repo: Path, platform: str | None, generated: list[str], settings
     own = [Protected(pattern, reason, OWN) for pattern, reason in OWN_PATHS]
     own += [Protected(pattern, GENERATED_REASON, OWN) for pattern in generated]
     own.append(Protected(settings_file, SETTINGS_REASON, OWN))
+    if (repo / ".codex/hooks.json").exists():
+        own.append(Protected(".codex/hooks.json", SETTINGS_REASON, OWN))
     seen: set[str] = set()
     protected = []
     for entry in team + own:

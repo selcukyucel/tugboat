@@ -227,7 +227,7 @@ def render_plan(found: Plan) -> str:
     lines = [f"Tugboat is set up in {found.repo}{name}{team}.", "`tug remove` takes out:"]
     settings = settingsmerge.SETTINGS_FILE
     if found.codex:
-        lines.append(f"- Tugboat's SessionStart hook in {codexhooks.FILE}. Other Codex hooks stay.")
+        lines.append(f"- Tugboat's Codex hooks in {codexhooks.FILE}. Other Codex hooks stay.")
     if (found.hooks or found.rules) and not found.settings_tracked:
         parts = [_count(len(found.hooks), "hook")] if found.hooks else []
         parts += [_count(found.rules, "permission rule")] if found.rules else []

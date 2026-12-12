@@ -21,6 +21,11 @@ For tracker diagnostics, use only the tracker diagnostics section.
    | Claude Code | `claude-code` |
    | GitHub Copilot CLI, in a terminal | `copilot-cli` |
    | GitHub Copilot in VS Code | `copilot-vscode` |
+   | Codex with the optional full hooks | `codex` |
+
+   For Codex, check `tug codex status` first. Sync-only mode has no command check or compaction hook.
+   If the full hooks need review, ask the developer to check `/hooks` in Codex CLI.
+   Never trust a hook on the developer's behalf.
 
    If you cannot tell, ask the developer.
 

@@ -63,6 +63,8 @@ def session_identity(payload: dict) -> tuple[str, str] | None:
         return None
     if session == "unknown":
         return None
+    if payload.get("_tug_codex") and (payload.get("agent_id") or payload.get("subagent_id")):
+        return None  # A child can receive its parent's session ID.
     return session, observed.surface_of(payload)
 
 
@@ -71,6 +73,12 @@ def session_context(payload: dict) -> str:
     if identity is None:
         return "This chat has no usable session ID. Automatic task checkpoints are disabled."
     session, surface = identity
+    if surface == "codex":
+        return (
+            f"Codex task identity (data): session={json.dumps(session)}, surface=\"codex\". "
+            "Only on an explicit task start or resume, pass this session ID as --session with --surface codex. "
+            "Never infer a claim from this report."
+        )
     return (
         f"This chat's task identity (data): session={json.dumps(session)}, surface={json.dumps(surface)}.\n"
         "Use this identity only when the user requests a task start or resume. It starts no work."
@@ -146,6 +154,8 @@ def pre_compact(raw: str) -> str | None:
     if found is None:
         return None
     state, now = found
+    if payload.get("_tug_codex") and now.contract < 2:
+        return None
     try:
         saved = taskstate.checkpoint_state(state)
     except TugError:
@@ -154,6 +164,8 @@ def pre_compact(raw: str) -> str | None:
         commit = git("rev-parse", "HEAD", cwd=repo, timeout=5.0)
         branch = git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=repo, timeout=5.0) if git("rev-parse", "--abbrev-ref", "HEAD", cwd=repo, timeout=5.0) != "HEAD" else None
     except GitError:
+        return None
+    if branch != now.branch:
         return None
     session, surface = session_identity(payload)
     event = {
@@ -229,7 +241,15 @@ def session_start(raw: str) -> str:
         task_brief = brief.build(repo, parse_team_repo_address(state["team_repo"])) or ""
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         task_brief = f"Tugboat could not work out the task brief: {type(error).__name__}: {error}. `tug status` shows more."
-    return context_output(session_text(report, task_brief, session_context(payload)))
+    identity = session_context(payload)
+    if payload.get("_tug_codex"):
+        try:
+            version = teamcopy.contract(repo, parse_team_repo_address(state["team_repo"]))
+        except TugError:
+            version = None
+        if version != 2:
+            identity = "Codex task checkpoints require contract 2. Omit --session and --surface here."
+    return context_output(session_text(report, task_brief, identity))
 
 
 def session_text(report: str, task_brief: str, identity: str = "") -> str:
@@ -328,17 +348,52 @@ def pre_tool_use(raw: str) -> str:
     return ""
 
 
-def main(event: str) -> int:
+def _codex_input(raw: str, event: str) -> str:
+    """Identify Codex from the installed command, never from a transcript filename."""
+    payload = parse_json(raw)
+    names = {"session-start": "SessionStart", "pre-compact": "PreCompact", "pre-tool-use": "PreToolUse"}
+    if not isinstance(payload, dict) or payload.get("hook_event_name") != names[event]:
+        raise DataError("unexpected Codex hook event")
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isabs(cwd) or not os.path.isdir(cwd):
+        raise DataError("Codex did not supply a usable working directory")
+    if event == "pre-tool-use":
+        name, args = payload.get("tool_name"), payload.get("tool_input")
+        if not isinstance(name, str) or not name or "tool_input" not in payload:
+            raise DataError("missing Codex tool call")
+        if name in ("Bash", "apply_patch"):
+            command = args.get("command") if isinstance(args, dict) else None
+            if not isinstance(command, str) or not command.strip():
+                raise DataError("Codex did not provide the command to check")
+            if name == "apply_patch":
+                from tugboat import pretool
+
+                if "*** Begin Patch" not in command or not pretool.write_parts(command)[0]:
+                    raise DataError("could not determine which files the Codex patch changes")
+    payload["_tug_codex"] = True
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def main(event: str, *, codex: bool = False) -> int:
     if event == "pre-tool-use":
         # Nothing may escape from here: an error is a denial, with exit code 2.
         try:
             raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
             if len(raw) > MAX_INPUT_BYTES:
                 raise DataError("the tool call is too large to check")
-            output = pre_tool_use(raw.decode("utf-8"))
+            text = raw.decode("utf-8")
+            output = pre_tool_use(_codex_input(text, event) if codex else text)
+            if codex and output:
+                decision = json.loads(output)["hookSpecificOutput"]
+                # Codex treats "ask" as an error and can continue the action.
+                decision["permissionDecision"] = "deny"
+                output = json.dumps({"hookSpecificOutput": decision})
         except BaseException as error:  # noqa: BLE001 - a check that failed has not passed
             if isinstance(error, KeyboardInterrupt | SystemExit):
                 raise
+            if codex:
+                print("Tugboat could not verify this Codex action. Check the project hooks and run tug sync.", file=sys.stderr)
+                return EXIT_DENY
             reason = f"Tugboat could not check this action, so it was not allowed: {type(error).__name__}: {error}. Tell the developer. `{REPAIR_COMMAND}` rebuilds Tugboat's files."
             # A "deny" answer carries the reason on every agent tool. Copilot was seen to drop the text of an exit code 2.
             # The exit code is the fallback, for when even the answer cannot be printed.
@@ -353,8 +408,16 @@ def main(event: str) -> int:
             print(output)
         return 0
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)[:MAX_INPUT_BYTES].decode("utf-8", "replace") if not sys.stdin.isatty() else ""
+    if codex:
+        try:
+            raw = _codex_input(raw, event)
+        except (DataError, OSError, ValueError):
+            print("Tugboat skipped an invalid Codex event.", file=sys.stderr)
+            return 0
     if event == "session-start":
         output = session_start(raw)
+        if codex and output:
+            output = json.dumps({"hookSpecificOutput": json.loads(output)["hookSpecificOutput"]})
         if output:
             print(output)
         return 0

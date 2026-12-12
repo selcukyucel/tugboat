@@ -34,8 +34,9 @@ from tugboat.strict_json import pretty_json, read_json_file
 FILE = "observed.json"
 SCHEMA = "tug.observed/1"
 CLAUDE, COPILOT_CLI, COPILOT_VSCODE = "claude-code", "copilot-cli", "copilot-vscode"
-SURFACES = (CLAUDE, COPILOT_CLI, COPILOT_VSCODE)
-NAMES = {CLAUDE: "Claude Code", COPILOT_CLI: "GitHub Copilot CLI", COPILOT_VSCODE: "GitHub Copilot in VS Code"}
+CODEX = "codex"
+SURFACES = (CLAUDE, COPILOT_CLI, COPILOT_VSCODE, CODEX)
+NAMES = {CODEX: "Codex", CLAUDE: "Claude Code", COPILOT_CLI: "GitHub Copilot CLI", COPILOT_VSCODE: "GitHub Copilot in VS Code"}
 OK, FAILED, NONE = "ok", "failed", "none"
 ANSWERS = (OK, FAILED, NONE)
 FRESH = timedelta(seconds=120)  # how long before the check command its own hook mark may be
@@ -59,6 +60,8 @@ def surface_of(payload: dict[str, Any], environment: dict[str, str] | None = Non
     Code names itself in the variable AI_AGENT of the hook's environment.
     Both were seen. Copilot CLI sets no such name.
     """
+    if payload.get("_tug_codex"):
+        return CODEX
     if isinstance(payload.get("transcript_path"), str):
         return CLAUDE
     agent = (os.environ if environment is None else environment).get("AI_AGENT", "")

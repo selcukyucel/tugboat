@@ -768,6 +768,8 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
     try:
         if codexhooks.installed(repo):
             checks.append(Check(ADVISORY, codexhooks.status(repo)))
+            if codexhooks.full(repo):
+                surfaces.append(observed.CODEX)
     except TugError as error:
         checks.append(Check(UNTESTED, f"Codex session sync could not be verified. {error}"))
     checks += check_protected_paths(repo)
@@ -815,11 +817,13 @@ def render(report: Report) -> str:
 # ---- inside a session
 
 _NO_HOOK_CAUSE = {
+    observed.CODEX: "The Codex command hook may be missing, disabled or awaiting trust.",
     observed.CLAUDE: "Hooks may be switched off in Claude Code's settings (`disableAllHooks`), or the session was started outside this repo.",
     observed.COPILOT_CLI: "The usual cause is that Copilot CLI does not trust this folder. It then prints one warning line at the start and runs no hook.",
     observed.COPILOT_VSCODE: "The usual cause is that VS Code does not trust this workspace. It then runs no hook and reports nothing.",
 }
 _NO_HOOK_FIX = {
+    observed.CODEX: "Review all three project hooks with /hooks in Codex CLI. Start a new session.",
     observed.CLAUDE: "Start `claude` in this repo's folder, check that hooks are not switched off, and run the skill again.",
     observed.COPILOT_CLI: "Start `copilot` in this folder and choose to trust it and remember it. Then run the skill again in a new session.",
     observed.COPILOT_VSCODE: "In VS Code, trust this workspace (command \"Workspaces: Manage Workspace Trust\"). Then run the skill again in a new chat.",
@@ -835,6 +839,8 @@ def check_sessions(repo: Path, surfaces: list[str]) -> list[Check]:
             continue
         name = observed.NAMES[surface]
         again = f"In a session of that tool in this repo, ask the agent to run the skill `{SKILL}`."
+        if surface == observed.CODEX:
+            again = "Ask Codex to run `tug doctor observe --surface codex --tracker none --github none`."
         seen = observed.last_check(repo, surface)
         if seen is None:
             checks.append(Check(UNTESTED, f"{name} has not been checked inside a session in this repo, so whether its hooks really run is not known. {again}", area=SESSION))

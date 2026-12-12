@@ -15,6 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from tugboat import formats
 from tugboat.errors import EXIT_ERROR, EXIT_NOT_BUILT, EXIT_OK, TugError
 from tugboat.version import installed_version
 
@@ -214,18 +215,21 @@ def _sync(args: argparse.Namespace) -> int:
 
 
 def _configure_codex(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("action", choices=("install", "status", "remove"), help="manage session sync in this checkout")
+    parser.add_argument("action", choices=("install", "status", "remove"), help="manage Codex hooks in this checkout")
+    parser.add_argument("--full", action="store_true", help="install command protection and checkpoints as well as session sync")
 
 
 def _codex(args: argparse.Namespace) -> int:
     from tugboat import apprepo, codexhooks, hostfiles
 
     repo = apprepo.find_app_repo(".")
+    if args.full and args.action != "install":
+        raise TugError("--full requires tug codex install")
     if args.action == "status":
         print(codexhooks.status(repo))
     else:
         program = hostfiles.resolve_tug_command() if args.action == "install" else None
-        print(codexhooks.configure(repo, program))
+        print(codexhooks.configure(repo, program, extended=args.full))
     return EXIT_OK
 
 
@@ -233,12 +237,13 @@ def _configure_hook(parser: argparse.ArgumentParser) -> None:
     from tugboat.hook import EVENTS
 
     parser.add_argument("event", choices=EVENTS, help="the event the agent tool is reporting")
+    parser.add_argument("--codex", action="store_true", help="read the native Codex hook payload")
 
 
 def _hook(args: argparse.Namespace) -> int:
     from tugboat import hook
 
-    return hook.main(args.event)
+    return hook.main(args.event, codex=args.codex)
 
 
 def _configure_update(parser: argparse.ArgumentParser) -> None:
@@ -676,7 +681,7 @@ def _doctor(args: argparse.Namespace) -> int:
         raise TugError("--file requires tug doctor tracker")
     if args.action == "observe":
         if not args.surface:
-            raise TugError("`tug doctor observe` needs --surface: claude-code, copilot-cli, or copilot-vscode.")
+            raise TugError("`tug doctor observe` needs --surface: claude-code, copilot-cli, copilot-vscode, or codex.")
         worked, text = doctor.observe(".", args.surface, args.tracker, args.github)
         print(text)
         return EXIT_OK if worked else EXIT_ERROR
@@ -710,7 +715,7 @@ def _configure_checks(parser: argparse.ArgumentParser) -> None:
     run.add_argument("--step", action="append", choices=("build", "test", "lint"), help="run only this step; give it more than once for more")
     run.add_argument("--key", metavar="KEY", help="the task to record the results for, when this machine holds more than one")
     run.add_argument("--minutes", type=float, metavar="N", help="the time limit of each step. Build 30, test 60, lint 15 when not given.")
-    run.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="the agent tool that runs it, given together with --session")
+    run.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
     run.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
 
 
@@ -1436,7 +1441,7 @@ def _inversion(args: argparse.Namespace) -> int:
 
 
 def _configure_task(parser: argparse.ArgumentParser) -> None:
-    from tugboat import formats, recovery
+    from tugboat import recovery
 
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
 
@@ -1457,7 +1462,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     start.add_argument("--worktree", metavar="FOLDER", help="make a new worktree in this folder, on the new branch of --branch, and set Tugboat up in it")
     start.add_argument("--from", dest="base", metavar="REF", help="what the new branch starts from. The default branch as last fetched, when not given.")
     start.add_argument("--login", metavar="ACCOUNT", help="the GitHub account that starts it, when this machine has no signing key the team repo lists")
-    start.add_argument("--surface", choices=sorted(formats.TUGBOAT_SURFACES), help="the agent tool that runs it, given together with --session")
+    start.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
     start.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
     release = actions.add_parser("release", help="release your claim on a task with a handover note", description="Write a handover note that releases your claim on the task: why, and what whoever takes it up should do next. Says what of your work another machine cannot get from GitHub yet.")
     release.add_argument("key", metavar="KEY")
@@ -1470,7 +1475,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     where.add_argument("--worktree", metavar="FOLDER", help="check the task's branch out in a new worktree beside this one, and set Tugboat up in it")
     for sub in (release, resume):
         sub.add_argument("--login", metavar="ACCOUNT", help="your GitHub account, when this machine has no signing key the team repo lists")
-        sub.add_argument("--surface", choices=sorted(formats.TUGBOAT_SURFACES), help="the agent tool that runs it, given together with --session")
+        sub.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
         sub.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
 
 
@@ -1757,7 +1762,7 @@ def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     record.add_argument("--blocked", metavar="REASON", help="record that the review could not run, and why, instead of a report")
     record.add_argument("--key", metavar="KEY")
-    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
     record.add_argument("--session", metavar="ID", help="given together with --surface")
 
 
@@ -1850,7 +1855,7 @@ def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
     record = actions.add_parser("record", help="record each criterion's status and evidence, and write the readable page", description="Record the acceptance report from JSON: {\"criteria\": [{\"number\": 1, \"status\": \"met\", \"evidence\": \"...\"}]}. A criterion without a status is unverified, and met needs evidence other than a passing build or a clean analysis.")
     record.add_argument("--file", metavar="FILE", required=True, help="the JSON file")
     record.add_argument("--key", metavar="KEY")
-    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
     record.add_argument("--session", metavar="ID", help="given together with --surface")
 
 
@@ -1949,7 +1954,7 @@ def _configure_checkpoint(parser: argparse.ArgumentParser) -> None:
     choose.add_argument("--finding", type=int, metavar="N", help="for fix-findings: the number of the one finding to fix, as `tug checkpoint show` lists it")
     choose.add_argument("--detail", metavar="TEXT", help="for fix-findings without a finding: the one problem to fix; else a note")
     choose.add_argument("--key", metavar="KEY")
-    choose.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    choose.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
     choose.add_argument("--session", metavar="ID", help="given together with --surface")
 
 
@@ -1985,7 +1990,7 @@ def _configure_qa_pack(parser: argparse.ArgumentParser) -> None:
     record = actions.add_parser("record", help="record the pack and write its page, from JSON", description="Record the QA pack from JSON: {\"changes\": [...], \"risks\": [...], \"exploratory_tests\": [...], \"build\": null, \"feature_flags\": [{\"name\": \"...\", \"state\": \"...\"}]}. The criteria come from the acceptance report, and a risk line for each result that is not passed is added by Tugboat. Writes a readable page in the repo's local folder. Posts nothing.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
     record.add_argument("--key", metavar="KEY")
-    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
     record.add_argument("--session", metavar="ID", help="given together with --surface")
 
 
@@ -2027,7 +2032,7 @@ def _configure_pr(parser: argparse.ArgumentParser) -> None:
     record = actions.add_parser("record", help="link the developer's pull request to the task and record its check results, from JSON", description="Record an app repo pull request that the developer opened, and the results of its checks, as the agent read them through the GitHub connection: JSON with number, url, title, state, merged, draft, head_sha, head_branch, base_branch, and checks (name, and GitHub's status, conclusion, or state, and url). The results are bound to the pull request's head commit. Tugboat opens, changes, and pushes nothing. Run by the skill `tug-pr-status`.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
     record.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
-    record.add_argument("--surface", choices=("claude-code", "copilot-cli", "copilot-vscode"), help="given together with --session")
+    record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
     record.add_argument("--session", metavar="ID", help="given together with --surface")
     show = actions.add_parser("show", help="show the task's linked pull request and its check results, as last recorded", description="Show the pull request last recorded for the task, and its check results for its head commit. Reads only, and needs no network.")
     show.add_argument("--key", metavar="KEY")
@@ -2132,7 +2137,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),
     Command("remove", "Take Tugboat out of this repo, or out of every repo on this machine", _remove, _configure_remove),
     Command("team", "Start, check, or propose a change to a team repo: `tug team new`, `check`, `propose`", _team, _configure_team),
-    Command("codex", "Manage automatic sync at Codex session start", _codex, _configure_codex),
+    Command("codex", "Manage Codex sync, command protection and checkpoints", _codex, _configure_codex),
     Command("hook", "Called by the agent tool's hooks. Not typed by a developer.", _hook, _configure_hook),
 )
 
@@ -2175,6 +2180,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return EXIT_OK
     try:
+        if getattr(args, "surface", None) == "codex" and getattr(args, "session", None) is not None:
+            from tugboat import apprepo, teamcopy
+            from tugboat.address import parse_team_repo_address
+
+            repo = apprepo.find_app_repo(".")
+            state = teamcopy.read_state(repo)
+            if state and teamcopy.contract(repo, parse_team_repo_address(state["team_repo"])) < 2:
+                raise TugError("Codex task sessions require team contract 2. Omit --surface and --session on contract 1.")
         return handler(args)
     except TugError as error:
         print(f"tug: {error}", file=sys.stderr)
