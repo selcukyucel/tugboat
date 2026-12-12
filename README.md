@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.68.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.69.0
 tug version
 ```
 
@@ -1409,7 +1409,7 @@ Withdrawing the referral cancels votes that depend on it. Tugboat sends no messa
 
 ### Review a temporary risk exception
 
-This feature is on the Phase 5 development branch. Version 0.68.0 does not include it.
+Version 0.69.0 adds time-limited risk exceptions.
 Use it when a team must decide what to do about a verified failure.
 The original result remains visible in the checkpoint, QA pack, story progress and release report.
 An accepted risk cannot authorise deployment or satisfy a required check.

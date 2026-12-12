@@ -1,6 +1,6 @@
 # Tugboat implementation plan for team decisions and recovery
 
-**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow. Version 0.68.0 adds assumption tracking, local review reminders and reassessment.
+**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow. Version 0.68.0 adds assumption tracking, local review reminders and reassessment. Version 0.69.0 adds time-limited risk exceptions.
 
 **Goal** — When work cannot proceed as expected, show the team what happened, who can decide, and what can continue. Keep the reasons available when the team returns to the work.
 
@@ -11,8 +11,9 @@
 | 1 | [Read-only options](../README.md#compare-options-for-a-story) passed local Jira and GitHub examples. | Exercise the skill with live agent tools. |
 | 2 | [Independent questions](../README.md#keep-story-questions-open) passed the two-clone handover and conflict tests. | Repeat with real team accounts and live agent sessions. |
 | 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test with live team accounts. External reviews and additional response types remain open. |
-| 4 | [Local review reminders](../README.md#local-review-reminders) use the original opening time, signed deferrals and an optional team calendar. | Material assumptions, wider dependency checks and targeted reassessment remain open. |
-| 5 and 6 | Planned | Exceptions, recovery and team trials remain separate work. |
+| 4 | [Local review reminders](../README.md#local-review-reminders) use the original opening time, signed deferrals and an optional team calendar. | Assumption tracking and targeted reassessment passed local tests. A live team trial remains open. |
+| 5 | [Time-limited exceptions](../README.md#review-a-temporary-risk-exception) preserve the technical results. | Verify the workflow with live reviewers. |
+| 6 | Planned | Recovery and team trials remain open. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.
 Piper verified the published reports without treating them as claims or handovers.
@@ -155,7 +156,7 @@ Handle an absent owner, a departed developer, an unanswered request, missing QA 
 
 ### Phase 5 — Separate accepted risk from technical results
 
-**Development status** — The [Phase 5 workflow](../README.md#review-a-temporary-risk-exception) binds personal signatures to an explicit exception and its published failure.
+**Version 0.69.0** — The [Phase 5 workflow](../README.md#review-a-temporary-risk-exception) binds personal signatures to an explicit exception and its published failure.
 Checkpoint, QA, progress and release reports show both facts. Team policies allow exceptions only for named sources and adopted rules.
 The release checks remain independent. A live team trial remains outstanding.
 
