@@ -1,6 +1,6 @@
 # Tugboat implementation plan for team decisions and recovery
 
-**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow. Version 0.68.0 adds assumption tracking, local review reminders and reassessment. Version 0.69.0 adds time-limited risk exceptions.
+**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow. Version 0.68.0 adds assumption tracking, local review reminders and reassessment. Version 0.69.0 adds time-limited risk exceptions. Version 0.70.0 adds read-only recovery guidance.
 
 **Goal** — When work cannot proceed as expected, show the team what happened, who can decide, and what can continue. Keep the reasons available when the team returns to the work.
 
@@ -13,7 +13,7 @@
 | 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test with live team accounts. External reviews and additional response types remain open. |
 | 4 | [Local review reminders](../README.md#local-review-reminders) use the original opening time, signed deferrals and an optional team calendar. | Assumption tracking and targeted reassessment passed local tests. A live team trial remains open. |
 | 5 | [Time-limited exceptions](../README.md#review-a-temporary-risk-exception) preserve the technical results. | Verify the workflow with live reviewers. |
-| 6 | [Recovery preview](../README.md#recover-interrupted-work) implemented. The [isolated team trial](phase-6-team-trial.md) covers all nine cases. | Two real participants and live sessions in each agent tool remain unverified. |
+| 6 | [Recovery preview](../README.md#recover-interrupted-work) released in 0.70.0. The [isolated team trial](phase-6-team-trial.md) covers all nine cases. | Two real participants and live sessions in each agent tool remain unverified. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.
 Piper verified the published reports without treating them as claims or handovers.

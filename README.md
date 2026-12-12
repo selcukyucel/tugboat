@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.69.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.70.0
 tug version
 ```
 
@@ -1704,8 +1704,8 @@ The original reports remain in the task history.
 
 ### Recover interrupted work
 
-The Phase 6 preview needs the development build of Tugboat and an approved project profile.
-The published version 0.69.0 does not include this command.
+Version 0.70.0 adds read-only recovery guidance for Jira stories and GitHub issues.
+The command requires an approved project profile.
 
 1. Open the affected app checkout.
 2. Replace `SHOP-123` with the intended Jira key or GitHub issue, such as `acme/shop-ios#311`.

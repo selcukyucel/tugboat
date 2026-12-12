@@ -2,8 +2,8 @@
 
 **12 December 2026 · Local trial complete · Live trial open**
 
-The development build adds [recovery guidance](../README.md#recover-interrupted-work) to Tugboat 0.69.0.
-The published 0.69.0 release contains Phase 5. It cannot run the recovery command.
+Tugboat 0.70.0 includes [recovery guidance](../README.md#recover-interrupted-work).
+The isolated trial used the Phase 6 development build before publication.
 The live trial remains a prerequisite for planning more features.
 
 ## Scope
@@ -68,7 +68,7 @@ Live Jira and GitHub changes, production incident response and deployments were 
 
 ## Live trial procedure
 
-Use the same Phase 6 build for both people. Keep each person's software signing key on their own machine.
+Use Tugboat 0.70.0 for both people. Keep each person's software signing key on their own machine.
 Use a disposable app and team repository with a test issue and an approved [decision policy](../README.md#example-team-policy).
 Choose one authorised reviewer for a design question. Keep the second question open to test handover.
 Replace `KEY` and `ID` below with the test issue key and the first question ID.
