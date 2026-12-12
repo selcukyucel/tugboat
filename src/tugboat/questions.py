@@ -220,7 +220,7 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
         lines.append(f"Report {report['id']} from {report['author']}: {d['check']} passed. Confirm condition {d['condition']}.")
     lines.extend([f"This action applies only to {now.repo}. Current commit: {now.commit}.",
                   f"Action: {args.action} {d.get('choice', '')}   Reason: {d['reason']}"])
-    confirmation.sign(address, review.clone, record, review.signers, review.policy["confirmation"], "\n".join(lines))
+    confirmation.sign(address, review.clone, record, review.signers, "\n".join(lines))
     if teamcopy.approved_revision(review.clone) != review.revision or git("rev-parse", "HEAD", cwd=repo) != now.commit:
         raise TugError("the team revision or app commit changed during confirmation. Review again")
     if recordcheck.prepare(record) != record:

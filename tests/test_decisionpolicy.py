@@ -35,6 +35,7 @@ class PolicyTests(TeamRepoCase):
         self.write(decisionpolicy.FILE, json.dumps(POLICY))
         self.assertEqual(self.problems(), [])
         for change, error in (
+            ({"confirmation": "touch"}, "confirmation must be one of: off, ssh"),
             ({"roles": ROLES + [ROLES[0]]}, "duplicate role"),
             ({"roles": [{**ROLES[0], "accounts": ["lee", "LEE"]}]}, "more than once"),
             ({"roles": [{**ROLES[0], "substitutes": ["lee"]}]}, "repeats an account"),

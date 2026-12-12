@@ -107,8 +107,6 @@ class PersonalDecisions(Commands, StartCase):
         self.update_policy(confirmation="off")
         self.open_for_review()
         self.decide(error="disabled")
-        self.update_policy(confirmation="touch")
-        self.decide(error="physical touch")
         self.update_policy(confirmation="ssh")
         self.decide()
         self.share()

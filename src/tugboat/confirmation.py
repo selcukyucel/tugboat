@@ -80,15 +80,13 @@ def _ssh(*args: str, message: bytes) -> bytes:
     return proc.stdout
 
 
-def verify(address: TeamRepoAddress, record: dict[str, Any], signers: list[signing.Signer], mode: str) -> None:
+def verify(address: TeamRepoAddress, record: dict[str, Any], signers: list[signing.Signer]) -> None:
     # The team must opt in to using its account keys for this separate namespace.
     # Preserve the key validity periods. Never use a date supplied by the writer.
     author = record["author"].casefold()
     lines = []
     for signer in signers:
-        if signer.login.casefold() != author or mode not in ("ssh", "touch"):
-            continue
-        if mode == "touch" and signer.key.key_type not in signing.TOUCH_KEY_TYPES:
+        if signer.login.casefold() != author:
             continue
         options = [f'namespaces="{NAMESPACE}"', *(v for v in signer.options if v.startswith("valid-"))]
         lines.append(f"{author} {','.join(options)} {signer.key.text}\n")
@@ -102,12 +100,10 @@ def verify(address: TeamRepoAddress, record: dict[str, Any], signers: list[signi
 
 
 def sign(address: TeamRepoAddress, clone: Path, record: dict[str, Any], signers: list[signing.Signer],
-         mode: str, display: str) -> None:
+         display: str) -> None:
     setup = signing.machine_setup(clone)
     if not setup.key or not setup.source or signing.login_of(signers, setup.key) != record["author"]:
         raise TugError("a team signing key is required for personal confirmation")
-    if mode == "touch" and setup.key.key_type not in signing.TOUCH_KEY_TYPES:
-        raise TugError("this team requires an SSH security key with physical touch")
     if not prompts.interactive():
         raise TugError("a person must confirm the decision in an interactive terminal")
     print(display, flush=True)
@@ -127,4 +123,4 @@ def sign(address: TeamRepoAddress, clone: Path, record: dict[str, Any], signers:
             source = str(public)
         result = _ssh("sign", "-n", NAMESPACE, "-f", source, message=_message(address, record))
         record["proof"] = proof(result.decode("ascii", errors="replace"))
-    verify(address, record, signers, mode)
+    verify(address, record, signers)

@@ -132,7 +132,7 @@ The [decision preview](../README.md#preview-decision-authority) reads the policy
 | Field | Value |
 |---|---|
 | `schema` | `"tug.decision-authority/1"` |
-| `confirmation` | Optional. `off` (default) enables preview only. `ssh` enables personal signatures. `touch` restricts them to SSH security keys. |
+| `confirmation` | Optional. `off` (default) enables preview only. `ssh` enables personal signatures. |
 | `roles` | 1 to 100 roles. Each has a unique `name` (slug) and 1 to 50 GitHub logins in `accounts`. |
 | `substitutes` | Optional field in a role. Up to 50 additional GitHub logins. |
 | `escalate_to` | Optional field in a role. The name of another role. Escalation routes cannot form a loop. |

@@ -41,7 +41,7 @@ class Review:
         self.clone = paths.team_repo_clone(address)
         self.revision = teamcopy.approved_revision(self.clone)
         self.policy = decisionpolicy._approved(self.clone, self.revision)
-        if not self.policy or self.policy["confirmation"] == "off":
+        if not self.policy or self.policy["confirmation"] != "ssh":
             raise TugError("personal confirmations are disabled in the fetched team policy")
         self.signers = signing.parse_signers(git("show", f"{self.revision}:signers", cwd=self.clone))
         openings = [r for r in item.events if r["question"]["action"] == "open"]
@@ -68,7 +68,7 @@ class Review:
                 continue
             if record_path(r) not in self.published:
                 raise TugError("a decision is unpublished. Publish and sync before relying on it")
-            confirmation.verify(address, r, self.signers, self.policy["confirmation"])
+            confirmation.verify(address, r, self.signers)
             self.authorize(r)
             if r["decision"]["action"] == "evidence":
                 self.evidence.append(r)

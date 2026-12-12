@@ -10,7 +10,7 @@
 |---|---|---|
 | 1 | [Read-only options](../README.md#compare-options-for-a-story) passed local Jira and GitHub examples. | Exercise the skill with live agent tools. |
 | 2 | [Independent questions](../README.md#keep-story-questions-open) passed the two-clone handover and conflict tests. | Repeat with real team accounts and live agent sessions. |
-| 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test hardware keys and live team use. External reviews and additional response types remain open. |
+| 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test with live team accounts. External reviews and additional response types remain open. |
 | 4 through 6 | Planned | Time limits, exceptions and recovery remain separate work. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.

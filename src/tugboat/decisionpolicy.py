@@ -82,7 +82,7 @@ def validate(raw: object, profile: dict[str, Any] | None) -> dict[str, Any]:
         if any(r not in roles for r in required) or (final and final not in roles):
             raise DataError(f"{kind} for {repo} names an unknown role")
         rules[kind, repo] = {"mode": mode, "roles": required, "final": final}
-    confirmation = require_choice(data.get("confirmation", "off"), "confirmation", frozenset({"off", "ssh", "touch"}))
+    confirmation = require_choice(data.get("confirmation", "off"), "confirmation", frozenset({"off", "ssh"}))
     return {"roles": roles, "rules": rules, "confirmation": confirmation}
 
 

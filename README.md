@@ -1233,7 +1233,7 @@ The command records no decision. It leaves the question and all task records unc
 
 This example requires Product and QA to agree on product decisions for iOS.
 It enables personal confirmation with the team's registered SSH signing keys.
-Omit `confirmation` to keep the policy read-only. Use `"touch"` to require a physical SSH security key.
+Omit `confirmation` to keep the policy read-only. A registered software SSH key is sufficient.
 Update all participants before enabling confirmations. Older versions skip decision records.
 The team can also allow one eligible account to decide or assign the final decision to a specific role.
 See the [policy format](docs/team-repo-contract.md#permissionsdecision-authorityjson) for the three modes.
@@ -1316,7 +1316,7 @@ Run `tug question show SHOP-123 ID --proposal RESPONSE_ID > proposal.json` in a 
 Use `--choice object` to raise an objection or `--choice reject` to reject the terms.
 Any other reply at the prompt cancels the signature. The commands have no automatic confirmation option.
 Tugboat verifies the account signature separately from the Git publication signature.
-A software key alone cannot prove who operated the terminal. Use `touch` when physical presence is required.
+A software key alone cannot prove who operated the terminal.
 
 ### Verify a condition
 
@@ -1646,7 +1646,7 @@ With signed commits required on `main`, GitHub's "Rebase and merge" no longer wo
 ### What this proves, and what it does not
 
 - **It proves the account and the key.** A verified record was signed with a key that the team repo lists for that GitHub account, and that GitHub knows as a signing key of the account.
-- **It does not prove that a person acted.** An agent that runs on the developer's machine can use a key that is unlocked there. Only a key that needs a touch or a fingerprint for each signature proves that the person was present. Such a key has the type `sk-ssh-ed25519@openssh.com` or `sk-ecdsa-sha2-nistp256@openssh.com`, and `tug doctor` says when a machine uses one. A project may require them.
+- **It does not prove that a person acted.** An agent that runs on the developer's machine can use a key that is unlocked there.
 - **The setting is checked, not enforced, by Tugboat.** GitHub refuses an unsigned push to a branch that requires signed commits. `tug doctor` shows what `tug signing check` last saw, and that can be up to 30 days old.
 
 ## Rule suggestions
