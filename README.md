@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.64.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.65.0
 tug version
 ```
 
@@ -160,13 +160,15 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
 | `tug records status`, `publish`, `discard` | Lists this machine's unpublished task records and the published ones that are not verified, publishes the ready ones after you confirm, and deletes one that was held back | Works. One test record was published to the pilot team repo. |
+| `tug stories refine KEY`, `split KEY` | Reviews requirements and suggests subtasks against the acceptance criteria | Read-only |
+| `tug stories related-bugs KEY` | Ranks defects from the tracker search and explains each match | Read-only |
 | `tug stories fields` | Suggests field mappings for one Jira project or GitHub repository | Read-only |
 | `tug doctor tracker` | Checks the supplied connection, project access, search results and field visibility | Read-only |
 | `tug stories discussion KEY` | Identifies new and edited comments, decisions and clarifications | Local hashes only |
 | `tug stories progress KEY` | Shows each app repository's recorded work, pull request and QA handoff | Local records |
 | `tug task overlap KEY` | Checks active claims, feature branches and file paths for possible duplicate work | Advisory |
 | `tug stories changes KEY` | Compares fresh descriptions, priorities, assignments, links and statuses | Local hashes only |
-| `tug stories sprint`, `standup`, `release VERSION` | Reports sprint progress, daily activity and release evidence | Read-only. Use `tug-story-report`. |
+| `tug stories sprint`, `standup`, `release VERSION` | Reports sprint workload, capacity, deadline risks, daily activity and release evidence | Read-only. Use `tug-story-report`. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, with filters for sprint, component, issue type, priority, status, release, epic, milestone, repository and project | Works. Run by the skill `tug-pick-story`. |
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
@@ -1002,6 +1004,46 @@ A recorded session might have ended. Warnings never lock a task.
 Both commands use local records from the last six months. They exclude published records that fail verification.
 Other machines must publish their records before `tug sync` can retrieve them. Unrecorded work remains invisible.
 
+### Refine and split a story
+
+Ask the agent to run `tug-story-ready` for backlog refinement or subtask suggestions.
+It reads the configured acceptance criteria source. Both commands accept the same JSON on standard input or via `--file FILE`.
+
+```sh
+tug stories refine SHOP-123 <<'JSON'
+{"key":"SHOP-123","title":"Display the delivery fee","description":"Show the fee at checkout.",
+ "platforms":["iOS","Android"],"components":["Checkout"],"links":[],
+ "criteria":"- iOS displays the fee.\n- Android displays the fee.\n- Include tax."}
+JSON
+```
+
+Use `criteria` for a dedicated acceptance field. When the profile names a section or task list, supply it in `description` instead.
+Jira accepts plain text and rich text documents. GitHub accepts Markdown with the full `owner/repo#number` issue key.
+Supply null for unavailable text. An empty string means the tracker returned empty text.
+
+The review flags missing requirements, common vague terms, placeholders, repeated criteria and simple contradictions.
+These wording checks cannot establish whether every requirement is correct or testable.
+Run `tug stories split SHOP-123` with the same input to propose subtasks.
+Tugboat considers platforms first, then components, then individual criteria. It shows existing subtasks and unresolved coverage.
+Review the proposals for independent testability. Neither command changes the tracker.
+
+### Find related defects
+
+Ask the agent to find related bugs for a story. It searches the configured tracker for open and resolved defects.
+The command ranks candidates by direct links, identical file paths in the same repository, shared components and distinctive title terms.
+
+```sh
+tug stories related-bugs SHOP-123 <<'JSON'
+{"key":"SHOP-123","title":"Display the delivery fee","components":["Checkout"],"links":[],
+ "files":[{"repo":"acme/shop-ios","path":"Shop/Fee.swift"}],"complete":true,
+ "bugs":[{"key":"SHOP-98","title":"Delivery fee rounding","issue_type":"Bug","state":"done","components":["Checkout"]}]}
+JSON
+```
+
+Use a verified defect type or label such as `"labels":["bug"]`. Title-only matches need at least two shared terms.
+The report shows up to 20 matches from 300 candidates. Set `complete` to false if the search missed pages.
+Each match includes its evidence. A similar symptom cannot prove a common cause.
+
 ### Workflow phases and daily reports
 
 Ask the agent to run `tug-story-report` for story changes, sprint progress, a stand-up or a release check.
@@ -1042,8 +1084,8 @@ These commands print queries. The agent runs them through the tracker connection
 
 ```sh
 tug stories sprint --sprint "Sprint 13" <<'JSON'
-{"tracker":"jira","user":"pat","complete":true,"stories":[
- {"key":"SHOP-123","assignees":["pat"],"status":"In Review","category":"in-progress","links":[],
+{"tracker":"jira","user":"pat","complete":true,"capacity":8,"end":"2026-12-14","stories":[
+ {"key":"SHOP-123","assignees":["pat"],"status":"In Review","category":"in-progress","links":[],"points":3,"due":"2026-12-13",
   "sprints":[{"name":"Sprint 13","state":"active"}]}]}
 JSON
 ```
@@ -1051,6 +1093,18 @@ JSON
 Omit `--sprint` to count each story once across active sprints. Blocked stories are a subset of remaining work.
 The report separates unknown completion states and flags missing dependencies.
 Set `complete` to false for missing pages or incomplete coverage. Each report accepts up to 300 distinct stories.
+
+Supply `points` from the confirmed story point field. Fractional estimates and zero are valid. Missing estimates remain unknown.
+The assignment list also shows saved estimates. The estimates stay local.
+Use `capacity` for the signed-in developer's full sprint budget in points. Use `end` for the sprint deadline and `due` for individual issues.
+Select one active sprint for these comparisons. Omit unverified fields.
+
+- **Remaining work** counts points on unfinished issues. Unknown status has a separate total.
+- **Capacity after completed work** subtracts completed points from the sprint budget.
+- **Unallocated capacity** subtracts all assigned points. Incomplete estimates or membership prevent a claim of spare capacity.
+
+Tugboat warns about excess workload, blockers, overdue work, deadlines after the sprint end and unfinished work within two calendar days of a deadline.
+These are advisory warnings. They do not predict a completion date. Use `--date YYYY-MM-DD` to assess against a specific local date.
 
 The stand-up uses the previous local calendar day. Use `--date YYYY-MM-DD` to set today's date.
 It checks tracker actions by the signed-in account and up to 500 non-merge commits on the current branch.

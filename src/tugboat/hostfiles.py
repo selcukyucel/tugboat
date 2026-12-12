@@ -119,6 +119,8 @@ Save a document when the user requests it. Apply the rules for that change witho
 Keep applicable access, privacy, and tool permissions active for every request.
 Apply these rules to each request. A chat can move between discussion and development without a mode selection.
 When the developer asks about sprint progress, a stand-up, story changes, discussions, cross-platform work, overlap or release readiness, use `tug-story-report`.
+For backlog refinement, story splitting or related defects, use `tug-story-ready`. Keep suggestions local.
+For workload, sprint capacity or deadline risk, use the sprint section of `tug-story-report`.
 For tracker diagnostics or custom field discovery, use `tug-setup-check`.
 When the developer asks what shipped or when, use `tug-change-log` to read the release history.
 

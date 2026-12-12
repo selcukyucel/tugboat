@@ -24,6 +24,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -39,7 +40,7 @@ STALE_HOURS = 24  # a list older than this is called old
 TRACKER_NAMES = {"jira": "Jira", "github-projects": "GitHub Projects"}
 
 
-_COMMON_DETAILS = frozenset({"issue_type", "priority", "category", "phase"})
+_COMMON_DETAILS = frozenset({"issue_type", "priority", "category", "phase", "points"})
 _JIRA_DETAILS = frozenset({"sprints", "components", "fix_versions"})
 CATEGORIES = frozenset({"todo", "in-progress", "done"})
 PHASES = frozenset({"backlog", "ready", "development", "review", "qa", "blocked", "done", "unknown"})
@@ -187,8 +188,18 @@ def jql(tracker: dict[str, Any], filters: Filters = Filters(), *, report: str | 
 # ------------------------------------------------------------------ checking
 
 
+def points(value: object, label: str) -> Decimal:
+    """Preserve decimal estimates. Zero is a verified estimate, never a missing value."""
+    if type(value) not in (int, float) or not 0 <= value <= 1_000_000:
+        raise DataError(f"{label} must be a number from 0 to 1000000")
+    return Decimal(str(value))
+
+
 def _details(item: Mapping[str, Any], label: str) -> dict[str, Any]:
     details: dict[str, Any] = {}
+    if item.get("points") is not None:
+        points(item["points"], f"{label} points")
+        details["points"] = item["points"]
     for key, allowed in (("category", CATEGORIES), ("phase", PHASES)):
         if item.get(key) is not None:
             details[key] = require_choice(item[key], key, allowed)
@@ -396,6 +407,8 @@ def render(saved: Saved, shown: list[Story], now: datetime | None = None) -> str
         ):
             if value:
                 parts.append(f"[{label}: {one_line(value, 60)}]")
+        if "points" in details:
+            parts.append(f"[points: {details['points']}]")
         if "category" in details or "phase" in details:
             parts.append(f"[phase: {workflow(story.status, details, saved.tracker)}]")
         sprints = [s["name"] + " (" + (s["state"] or "unknown") + ")" for s in details.get("sprints", [])]

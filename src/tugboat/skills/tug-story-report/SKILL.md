@@ -1,6 +1,6 @@
 ---
 name: tug-story-report
-description: Check story changes, discussions, cross-platform progress, overlapping work, sprint progress, daily activity or release readiness for Jira and GitHub Issues. Use on request and for story changes after task start or resume.
+description: Check story changes, discussions, cross-platform progress, overlapping work, sprint progress, capacity, deadline risks, daily activity or release readiness for Jira and GitHub Issues. Use on request and for story changes after task start or resume.
 ---
 
 # Story reports
@@ -79,12 +79,25 @@ Never infer completion from a label, a column or a merged pull request.
 3. Run `tug stories sprint`. Add `--sprint "Sprint 13"` for a specific active sprint or iteration.
 
 ```json
-{"tracker":"jira","user":"pat","complete":true,"stories":[
- {"key":"SHOP-123","assignees":["pat"],"status":"In Review","category":"in-progress","links":[],
+{"tracker":"jira","user":"pat","complete":true,"capacity":8,"end":"2026-12-14","stories":[
+ {"key":"SHOP-123","assignees":["pat"],"status":"In Review","category":"in-progress","links":[],"points":3,"due":"2026-12-13",
   "sprints":[{"name":"Sprint 13","state":"active"}]}]}
 ```
 
 Use the signed-in account for `user`. Supply only verified iteration states. Leave unavailable states null.
+
+### Workload and deadline risks
+
+1. Read the confirmed story point field for each issue. Use `tug stories fields` for unfamiliar field names.
+2. Supply numeric `points` including verified zeroes. Leave missing estimates null. Never convert time or T-shirt sizes to points.
+3. Supply the confirmed personal budget for the entire selected sprint as `capacity`. Omit it when unknown.
+4. Supply the sprint's local end date as `end` and each verified issue deadline as `due`. Use YYYY-MM-DD.
+5. Select one active sprint for capacity and deadline checks. Never combine budgets across boards.
+6. Add `--date YYYY-MM-DD` only for a requested assessment date. The default is today.
+7. Report blocked work, excess points and deadline warnings separately. Explain missing estimates and unverified scope.
+
+Unallocated capacity excludes all assigned points. Capacity after completed work excludes only completed points.
+An unfinished issue within two calendar days of a deadline triggers an advisory warning. This does not predict completion.
 
 ## Daily stand-up
 

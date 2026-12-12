@@ -1052,7 +1052,8 @@ def _configure_stories(parser: argparse.ArgumentParser) -> None:
     inspect.add_argument("--file", metavar="FILE", default="-", help="story evidence as JSON, or - for standard input")
     changes = actions.add_parser("changes", help="compare fresh story fields with the last verified local read")
     changes.add_argument("key", metavar="KEY")
-    sprint = actions.add_parser("sprint", help="summarise assigned work in active sprints or iterations")
+    sprint = actions.add_parser("sprint", help="check workload, capacity and deadlines for active sprints or iterations")
+    sprint.add_argument("--date", metavar="YYYY-MM-DD", help="assessment date for sprint risks (default: today)")
     sprint.add_argument("--sprint", metavar="NAME", help="one active sprint or iteration")
     standup = actions.add_parser("standup", help="draft a stand-up from tracker activity and local Git history")
     standup.add_argument("--date", metavar="YYYY-MM-DD", help="today in local time (default: current date)")
@@ -1064,7 +1065,12 @@ def _configure_stories(parser: argparse.ArgumentParser) -> None:
     progress = actions.add_parser("progress", help="show recorded work, pull requests and QA handoffs across app repositories")
     progress.add_argument("key", metavar="KEY")
     progress.add_argument("--team-repo", metavar="ADDRESS", help=team)
-    for action in (fields, discussion, changes, sprint, standup, release):
+    refine = actions.add_parser("refine", help="review a story for gaps, ambiguities and possible conflicts")
+    split = actions.add_parser("split", help="suggest subtasks from platforms, components and acceptance criteria")
+    bugs = actions.add_parser("related-bugs", help="rank supplied defects by links, files, components and title terms")
+    for action in (refine, split, bugs):
+        action.add_argument("key", metavar="KEY")
+    for action in (refine, split, bugs, fields, discussion, changes, sprint, standup, release):
         if action is not standup:
             action.add_argument("--team-repo", metavar="ADDRESS", help=team)
         action.add_argument("--file", metavar="FILE", default="-", help="fresh tracker JSON, or - for standard input")
@@ -1124,10 +1130,20 @@ def _stories(args: argparse.Namespace) -> int:
     address = _team_repo_of(args.team_repo)
     if args.action in ("list", "jql"):
         filters = stories.Filters(**{key: getattr(args, key) for key in stories.Filters._fields})
-    if args.action in ("save", "jql", "inspect", "changes", "sprint", "standup", "release", "fields", "discussion", "progress"):
+    if args.action in ("save", "jql", "inspect", "changes", "sprint", "standup", "release", "fields", "discussion", "progress", "refine", "split", "related-bugs"):
         working = profile.load(address)
         if working.profile is None:
             raise TugError("this project has no profile yet, so its tracker is not known. `tug init` creates it.")
+        if args.action in ("split", "refine"):
+            from tugboat import refinement
+
+            print(refinement.review(working.profile, args.key, _local_json(args.file), split=args.action == "split"))
+            return EXIT_OK
+        if args.action == "related-bugs":
+            from tugboat import relatedbugs
+
+            print(relatedbugs.find(working.profile, args.key, _local_json(args.file)))
+            return EXIT_OK
         if args.action == "fields":
             from tugboat import trackercheck
 

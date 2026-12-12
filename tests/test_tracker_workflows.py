@@ -64,7 +64,7 @@ class TrackerWorkflows(PublishCase):
         self.assertIn("Baseline saved", self.command("stories", "discussion", key, data=discussion))
         discussion["comments"].append({"id": "42", "kind": "decision", "updated": "2026-12-10T15:00:00Z"})
         self.assertIn("New decision 42", self.command("stories", "discussion", key, data=discussion))
-        item = {**given["stories"][0], "issue_type": "Bug", "priority": "High", "category": "in-progress", "phase": "review"}
+        item = {**given["stories"][0], "issue_type": "Bug", "priority": "High", "category": "in-progress", "phase": "review", "points": 3.5}
         filters = ["--issue-type", "bug", "--priority", "HIGH", "--status", item["status"]]
         if tracker == "jira":
             item.update(components=["Checkout", "Android"], fix_versions=["2.9", "3.2"],
@@ -77,6 +77,7 @@ class TrackerWorkflows(PublishCase):
         self.command("stories", "save", data={**given, "stories": [item, *given["stories"][1:]]})
         listed = self.command("stories", "list", "--epic", "Checkout", "--phase", "review", *filters)
         self.assertIn("[phase: review]", listed)
+        self.assertIn("[points: 3.5]", listed)
         self.assertNotIn(key, self.command("stories", "list", "--phase", "qa"))
         self.assertIn(key, listed)
         self.assertIn("[type: Bug] [priority: High]", listed)
@@ -96,14 +97,31 @@ class TrackerWorkflows(PublishCase):
         review = self.command("stories", "inspect", key, data=evidence)
         self.assertIn("Open prerequisites: " + other, review)
         self.assertIn("Candidates for ios: acme/shop-ios", review)
+        planning = {**evidence, "title": item["title"], "description": "Load the fee quickly. TBD",
+                    "platforms": ["iOS", "Android"], "criteria": criteria}
+        refined = self.command("stories", "refine", key, data=planning)
+        self.assertIn("Resolve the unfinished wording", refined)
+        self.assertIn("1. Show fee.", refined)
+        split = self.command("stories", "split", key, data=planning)
+        self.assertIn("Proposed subtasks", split)
+        for platform in ("iOS", "Android"):
+            self.assertIn(f"- {platform} — ", split)
+        related = self.command("stories", "related-bugs", key, data={
+            "key": key, "title": item["title"], "links": evidence["links"], "complete": True,
+            "bugs": [{"key": other, "title": "Delivery fee rounding", "issue_type": "Bug", "state": "done"}]})
+        self.assertIn(other + " (done)", related)
+        self.assertIn("direct issue link", related)
         baseline = {**evidence, "description": "Original", "assignees": [given["user"]], "priority": "High", "status": item["status"]}
         del baseline["platforms"]
         self.assertIn("Baseline saved", self.command("stories", "changes", key, data=baseline))
         self.assertIn("Changed: description, assignees", self.command("stories", "changes", key, data={**baseline, "description": "New", "assignees": []}))
         assigned = {"key": key, "status": item["status"], "category": "in-progress", "links": evidence["links"], "assignees": [given["user"]]}
         report = {"tracker": tracker, "user": given["user"], "complete": True}
-        active = {**assigned, "sprints": [{"name": "Current", "state": "active"}]}
-        summary = self.command("stories", "sprint", "--sprint", "Current", data={**report, "stories": [active]})
+        active = {**assigned, "points": 3.5, "sprints": [{"name": "Current", "state": "active"}]}
+        summary = self.command("stories", "sprint", "--sprint", "Current", "--date", "2026-12-10",
+                               data={**report, "stories": [active], "capacity": 3, "end": "2026-12-11"})
+        self.assertIn("exceeds capacity by 0.5 points", summary)
+        self.assertIn("two calendar days or less", summary)
         self.assertIn("Assigned 1 | Completed 0 | Remaining 1 | Blocked among remaining 1", summary)
         if jira:
             self.assertEqual(self.command("stories", "jql", "--report", "sprint"),

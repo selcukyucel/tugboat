@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -33,6 +34,8 @@ def _issue(profile: dict[str, Any], raw: object, kind: str) -> Issue:
     tracker = profile["tracker"]["kind"]
     item = require_object(raw, "report story")
     fields = {"title", "category", "phase", "links", "blocked"}
+    if kind == "sprint":
+        fields.update({"points", "due"})
     if kind == "release":
         fields.update({"evidence", "repos", "fix_versions" if tracker == "jira" else "milestone"})
     else:
@@ -77,7 +80,12 @@ def _active(issue: Issue, sprint: str | None) -> bool | None:
     return None if None in states else False
 
 
-def _sprint(issues: list[Issue], sprint: str | None) -> list[str]:
+def _number(value: Decimal) -> str:
+    return format(value.normalize(), "f")
+
+
+def _sprint(issues: list[Issue], sprint: str | None, *, capacity: Decimal | None, end: date | None,
+            today: date, complete: bool) -> list[str]:
     done = sum(i.done is True for i in issues)
     remaining = sum(i.done is False for i in issues)
     blocked = sum(i.done is False and bool(i.blockers) for i in issues)
@@ -88,14 +96,66 @@ def _sprint(issues: list[Issue], sprint: str | None) -> list[str]:
         heading = f"Sprint filter: {label}. {heading}"
     lines = [heading,
              f"Assigned {len(issues)} | Completed {done} | Remaining {remaining} | Blocked among remaining {blocked} | Status unverified {len(issues) - done - remaining}"]
+    # A personal budget and deadline describe a single iteration, never a mixture of boards.
+    if not sprint and len({name.casefold() for name in names}) != 1:
+        if capacity is not None or end is not None:
+            lines.append("Capacity and deadline unverified. Select one active sprint with --sprint.")
+        capacity = end = None
+    totals = {True: Decimal(0), False: Decimal(0), None: Decimal(0)}
+    missing = []
+    for issue in issues:
+        if "points" in issue.details:
+            totals[issue.done] += Decimal(str(issue.details["points"]))
+        else:
+            missing.append(issue.key)
+    total = sum(totals.values(), Decimal(0))
+    lines.append(f"Known points: assigned {_number(total)} | completed {_number(totals[True])} | remaining {_number(totals[False])} | status unverified {_number(totals[None])}")
+    if missing:
+        lines.append("Missing estimates: " + ", ".join(missing))
+    if capacity is None or not issues:
+        lines.append("Sprint capacity unverified.")
+    else:
+        lines.append(f"Personal sprint capacity: {_number(capacity)} points.")
+        if total > capacity:
+            lines.append(f"At risk: known work exceeds capacity by {_number(total - capacity)} points.")
+        elif not complete or missing:
+            lines.append("Spare capacity unverified. The assignment list or estimates are incomplete.")
+        else:
+            lines.append(f"Unallocated capacity: {_number(capacity - total)} points.")
+        if complete and not missing and done + remaining == len(issues):
+            lines.append(f"Capacity after completed work: {_number(max(Decimal(0), capacity - totals[True]))} points.")
+    if end is None:
+        lines.append("Sprint deadline unverified.")
+    else:
+        lines.append(f"Sprint ends {end}. Assessment date {today}.")
     for issue in issues:
         line = issue.label
+        if "points" in issue.details:
+            line += f" — {issue.details['points']} points"
         if issue.done is None:
             line += " — completion unverified"
         if issue.blockers:
             line += " — blocked by " + ", ".join(issue.blockers)
         if issue.uncertain:
             line += " — dependencies unverified"
+        due = issue.raw.get("due")
+        deadline = date.fromisoformat(validate_date(due, "due")) if due is not None else None
+        risks = []
+        if issue.done is False:
+            if issue.blockers:
+                risks.append("blocked")
+            if deadline and deadline < today:
+                risks.append(f"overdue since {deadline}")
+            if deadline and end and deadline > end:
+                risks.append(f"due {deadline} after sprint end")
+            if end and end < today:
+                risks.append("sprint deadline passed")
+            elif end and (end - today).days <= 2:
+                risks.append("unfinished with two calendar days or less left")
+            if deadline and 0 <= (deadline - today).days <= 2 and (not end or deadline < end):
+                risks.append(f"due soon on {deadline}")
+        if risks:
+            line += " — At risk: " + ", ".join(risks)
         lines.append(line)
     return lines
 
@@ -274,7 +334,8 @@ def render(address: TeamRepoAddress, profile: dict[str, Any], kind: str, data: o
     required = {"tracker", "complete", "stories"}
     if kind != "release":
         required.add("user")
-    require_exact_fields(given, required=frozenset(required), label="story report")
+    optional = frozenset({"capacity", "end"}) if kind == "sprint" else frozenset()
+    require_exact_fields(given, required=frozenset(required), optional=optional, label="story report")
     tracker = profile["tracker"]["kind"]
     if given["tracker"] != tracker or tracker not in stories.TRACKER_NAMES:
         raise DataError("the report must use the project's tracker")
@@ -309,7 +370,10 @@ def render(address: TeamRepoAddress, profile: dict[str, Any], kind: str, data: o
     if unknown:
         lines.append("Membership unverified: " + ", ".join(unknown))
     if kind == "sprint":
-        lines.extend(_sprint(selected, sprint))
+        today = date.fromisoformat(validate_date(day, "date")) if day is not None else date.today()
+        end = date.fromisoformat(validate_date(given["end"], "end")) if given.get("end") is not None else None
+        capacity = stories.points(given["capacity"], "capacity") if given.get("capacity") is not None else None
+        lines.extend(_sprint(selected, sprint, capacity=capacity, end=end, today=today, complete=complete and not unknown))
     elif kind == "standup":
         today = date.fromisoformat(validate_date(day, "date")) if day is not None else date.today()
         if today == date.min or repo is None:
