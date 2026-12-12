@@ -106,7 +106,7 @@ def _check_adapter(program: str) -> None:
     except (OSError, subprocess.SubprocessError) as error:
         raise TugError(f"Could not check Codex support in {program}. No hooks were changed.") from error
     if "--codex" not in help_text:
-        raise TugError(f"{program} lacks native Codex hooks. Install the development build first.")
+        raise TugError(f"{program} lacks native Codex hooks. Run tug update first.")
 
 
 def _exclude(repo: Path, enable: bool) -> None:

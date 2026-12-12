@@ -5,7 +5,7 @@ It gives every developer's agent the same rules and team knowledge from one shar
 A tugboat guides a large ship into harbour and does not steer it. Tugboat guides the agent and leaves the decisions to the developer.
 
 Tugboat supports Claude Code, GitHub Copilot CLI and GitHub Copilot in VS Code.
-[Codex hooks](#codex-hooks) are optional in the development build. It adds no hosted service.
+[Codex hooks](#codex-hooks) are optional from version 0.71.0. Tugboat adds no hosted service.
 
 ## Status
 
@@ -40,7 +40,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.70.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.71.0
 tug version
 ```
 
@@ -105,8 +105,8 @@ After setup, each supported session starts with a sync. The report indicates whe
 ### Codex hooks
 
 A hook runs a command at a specific point in a Codex session. Tugboat installs hooks for one app checkout.
-Use the development build for these setup commands. The published Tugboat 0.70.0 supports the existing sync-only script.
-It lacks the Codex installer, command checks and automatic Codex checkpoints.
+Version 0.71.0 adds native Codex hooks. An existing sync-only hook continues to work after an update.
+Use the full installation below to add command checks and checkpoints.
 
 | Hook | What Tugboat does |
 |---|---|
@@ -120,19 +120,16 @@ Use an app checkout that already has Tugboat. For a new checkout, run `tug init`
 The team repository must use [contract 2](docs/team-repo-contract-v2-draft.md) for Codex task records.
 Contract 1 supports sync and protection. Omit `--session` and `--surface` on contract 1.
 
-1. Open the Tugboat development source folder in Terminal.
-2. Run `uv sync`.
-3. Run `source .venv/bin/activate`.
-4. Change to the app repository, for example `cd ~/Sportio/ios`.
-5. Run `tug codex install --full`.
-6. Run `tug codex status` to check the executable path and configured hooks.
-7. Run `codex` in the same folder.
-8. Type `/hooks`.
-9. Review the three project entries from `.codex/hooks.json`.
-10. Trust each entry only if you recognise the executable and accept its commands.
-11. Start a new Codex session in the app checkout.
+1. Open Terminal in your app repository.
+2. Run `tug update` if you have an earlier version.
+3. Run `tug codex install --full`.
+4. Run `codex` in the same folder.
+5. Type `/hooks`.
+6. Review the three project entries from `.codex/hooks.json`.
+7. Trust each entry only if you recognise the executable and accept its commands.
+8. Start a new Codex session in the app checkout.
 
-Keep the development environment available while the hooks reference it. Use the same build for task commands.
+Run `tug codex status` to check the executable path and configured hooks.
 The installer upgrades a sync-only entry in place. It preserves unrelated hooks and refuses tracked, linked or malformed hook files.
 Codex requires [review and trust](https://developers.openai.com/codex/hooks/#review-and-trust-hooks) for new or changed hooks.
 A configured hook can still be disabled or awaiting trust.
@@ -175,7 +172,7 @@ Keep Codex sandbox settings and repository permissions in force.
 
 - If a hook is missing, check `/hooks` and the project trust settings.
 - If the executable moved, run `tug codex install --full` with the new build. Review the updated entries in Codex.
-- To remove the Tugboat hooks, run `tug codex remove` in Terminal before deleting the development environment.
+- To remove the Tugboat hooks, run `tug codex remove` in Terminal before uninstalling Tugboat.
 - To use sync only, remove the full hooks first. Then run `tug codex install` without `--full`.
 
 ## Update
