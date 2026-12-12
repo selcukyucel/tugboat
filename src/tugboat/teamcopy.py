@@ -48,7 +48,8 @@ MAX_TITLE_BYTES = 64 * 1024
 KINDS = ("Rule", "AI use policy", "Permissions", "Note", "Skill", "Decision record", "Agent", "Estate map", "Profile", "Other file")
 _ACTIONS = {"A": "added", "M": "changed", "D": "removed", "T": "changed"}
 _REVISION = re.compile(r"^[0-9a-f]{40,64}$")
-_PERMISSION_FILES = {"protected-paths.json": "protected paths", "ai-tools.json": "approved AI tools"}
+_PERMISSION_FILES = {"protected-paths.json": "protected paths", "ai-tools.json": "approved AI tools",
+                     "decision-authority.json": "decision authority"}
 
 
 class Change(NamedTuple):

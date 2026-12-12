@@ -1,6 +1,6 @@
 # Tugboat implementation plan for team decisions and recovery
 
-**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Later phases remain proposals.
+**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Phase 3 is in development.
 
 **Goal** — When work cannot proceed as expected, show the team what happened, who can decide, and what can continue. Keep the reasons available when the team returns to the work.
 
@@ -10,7 +10,8 @@
 |---|---|---|
 | 1 | [Read-only options](../README.md#compare-options-for-a-story) passed local Jira and GitHub examples. | Exercise the skill with live agent tools. |
 | 2 | [Independent questions](../README.md#keep-story-questions-open) passed the two-clone handover and conflict tests. | Repeat with real team accounts and live agent sessions. |
-| 3 through 6 | Planned | Decision authority, conflict resolution, time limits, exceptions and recovery remain separate work. |
+| 3 | [Decision preview](../README.md#preview-decision-authority) reads team rules and displays proposed conditions. | Verify human confirmation, record responses, check evidence and resolve disagreements. |
+| 4 through 6 | Planned | Time limits, exceptions and recovery remain separate work. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.
 Piper verified the published reports without treating them as claims or handovers.
@@ -91,6 +92,11 @@ Show facts, sources, assumptions, missing information, affected work and reversi
 **Exit test** — Open two questions. Answer one. Run checks, shorten the conversation, publish and resume on another machine. The second question still has its owner, scope and reason. An unrelated checkpoint choice changes neither answer.
 
 ### Phase 3 — Record what the team decided
+
+**Development status** — The read-only preview covers policy lookup in D08 and proposed terms in D09.
+Local tests cover both contracts, unmerged policies, local edits and a signed report of someone else's answer.
+The preview leaves omitted repositories and all conditions pending.
+It cannot verify a human decision, accept evidence or settle disagreement. The external review route remains disabled.
 
 **D08 · Define decision authority.** Propose an optional team policy through the team repository review process. Map decision types and scope to roles, accounts, required reviewers, substitutes and escalation routes. Support one authorised person, all required roles or a designated final decision maker. Make unresolved ownership visible.
 

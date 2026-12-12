@@ -1272,11 +1272,14 @@ def _configure_question(parser: argparse.ArgumentParser) -> None:
     listing = actions.add_parser("list", help="list outstanding questions in this app repository")
     show = actions.add_parser("show", help="show the question and its history")
     respond = actions.add_parser("respond", help="record an explicit answer without granting approval")
-    for action in (opening, show, respond):
+    review = actions.add_parser("review", help="preview decision authority and proposed conditions without recording approval")
+    review.add_argument("--type", dest="decision_type", required=True, help="the decision type in the team policy")
+    review.add_argument("--file", metavar="FILE", help="optional proposal as JSON, or - for standard input")
+    for action in (opening, show, respond, review):
         action.add_argument("key", metavar="KEY")
     listing.add_argument("key", nargs="?", metavar="KEY")
     listing.add_argument("--all", action="store_true", help="include answered questions")
-    for action in (show, respond):
+    for action in (show, respond, review):
         action.add_argument("identifier", metavar="ID", help="the full question ID from the list")
     for action in (opening, respond):
         action.add_argument("--login", metavar="ACCOUNT", help="your account when no signing key is configured")
@@ -1290,8 +1293,12 @@ def _configure_question(parser: argparse.ArgumentParser) -> None:
 
 def _question(args: argparse.Namespace) -> int:
     from tugboat import apprepo, questions
+    from tugboat.validate import require_object
 
-    print(questions.run(apprepo.find_app_repo("."), _team_repo_of(None), args))
+    draft = None
+    if args.action == "review" and args.file is not None:
+        draft = require_object(_local_json(args.file), "proposal")
+    print(questions.run(apprepo.find_app_repo("."), _team_repo_of(None), args, draft=draft))
     return EXIT_OK
 
 

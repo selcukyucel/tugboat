@@ -124,6 +124,9 @@ Use `tug-options` when the user requests alternatives for a story or a material 
 If the user proposes skipping a relevant check, use `tug-options` to explain the impact and permitted alternatives.
 Keep routine work free of extra comparisons and questions. Never treat advice as approval.
 Use `tug question list KEY` and `tug question show KEY ID` to review pending questions.
+Use `tug question review KEY ID --type TYPE` to identify who can decide under the approved team policy.
+Add `--file FILE` to preview proposed terms and conditions. Never infer authority from a question owner.
+Keep omitted repositories pending. A preview, a review reference and a signed report cannot grant approval.
 When asked to save a question, run `tug question open KEY --text TEXT --owner OWNER --scope SCOPE --reason REASON`.
 Add `--repo OWNER/NAME` for each additional affected repository. Never invent an owner, scope or reason.
 Record only an explicit answer for the named question with `tug question respond KEY ID --answer ANSWER`.

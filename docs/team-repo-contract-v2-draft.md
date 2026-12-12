@@ -135,6 +135,6 @@ The owner took the recommendation each time.
 
 - The layout of version 1, apart from `policies/general/` and `builder/`.
 - The Markdown header, strict JSON, exact fields, and the limits of each field.
-- `permissions/ai-tools.json`, `signers`, and how a record is signed and verified.
+- `permissions/ai-tools.json`, the optional [decision policy](team-repo-contract.md#permissionsdecision-authorityjson), `signers`, and how a record is signed and verified.
 - How `main` changes: a pull request that a person merges.
 - The six-month window for records.

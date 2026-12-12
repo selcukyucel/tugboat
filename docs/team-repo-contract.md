@@ -29,6 +29,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 | `policies/<scope>/<ID>.md` | No | Markdown | — | One engineering rule per file |
 | `permissions/protected-paths.json` | Yes | JSON | `tug.protected-paths/1` | Files an agent must not change unasked |
 | `permissions/ai-tools.json` | Yes | JSON | `tug.ai-tools/1` | The approved agent tools, models, and MCP servers |
+| `permissions/decision-authority.json` | No | JSON | `tug.decision-authority/1` | Roles and accounts for the decision preview |
 | `knowledge/**/*.md` | No | Markdown | — | One note about the code per file. Sub-folders are allowed. |
 | `decisions/DEC-NNNN-*.md` | No | Markdown | — | One decision record per file |
 | `estate/estate.json` | Yes | JSON | `tug.estate/1` | Apps, modules, owners, environments |
@@ -122,6 +123,31 @@ paths: ["Sources/Auth/**", "Tests/AuthTests/**"]
 - An MCP server is known by how it runs, never by the name a developer gives it. `hosts`: lowercase host names of a remote server, matched exactly. `commands`: the program or package a local server runs, matched without its version.
 - One host or one command belongs to one server only.
 - Each `id` is unique in its group.
+
+### `permissions/decision-authority.json`
+
+This optional policy uses the same format for both contract versions. It requires a project profile.
+The [decision preview](../README.md#preview-decision-authority) reads the policy and profile from the same fetched revision of `main`.
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.decision-authority/1"` |
+| `roles` | 1 to 100 roles. Each has a unique `name` (slug) and 1 to 50 GitHub logins in `accounts`. |
+| `substitutes` | Optional field in a role. Up to 50 additional GitHub logins. |
+| `escalate_to` | Optional field in a role. The name of another role. Escalation routes cannot form a loop. |
+| `rules` | 1 to 500 rules. Each has a decision `type` (slug), `repo`, `mode` and 1 to 50 distinct role names in `roles`. |
+| `final_role` | Required in a rule with mode `final`. Other modes exclude this field. |
+
+All role references must identify defined roles. Each account can occur only once within a role, including substitutes.
+Each repository must appear in the profile. Each decision type can have only one rule per repository.
+Tugboat ignores differences in letter case for repository names and logins.
+
+- `one` allows any one account from the listed roles to decide.
+- `all` requires agreement from each listed role.
+- `final` requires review by each listed role before the named final role decides.
+
+The preview lists possible substitutes and escalation contacts. It grants no delegation or approval.
+Without a matching rule, the preview reports that the team has assigned no authority for that decision.
 
 ### `estate/estate.json`
 

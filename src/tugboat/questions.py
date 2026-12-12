@@ -51,7 +51,7 @@ def _show(item: questionstate.Question) -> list[str]:
     return lines
 
 
-def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace) -> str:
+def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft: object | None = None) -> str:
     current = profile.load(address, read_only=True).profile
     now = brief.position(repo, address)
     entry = profile.find_repo(current, now.repo) if current and now else None
@@ -113,6 +113,11 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace) -> str:
         selected = next((item for item in items if item.identifier == args.identifier), None)
         if not selected:
             raise TugError("no matching question in the last six months for this story and repository. Run `tug sync` to check shared history.")
+        if args.action == "review":
+            from tugboat import decisionpolicy, paths
+
+            preview = decisionpolicy.review(paths.team_repo_clone(address), selected, args.decision_type, draft, partial=partial)
+            return "\n".join([preview, *notes])
         if args.action == "show":
             return "\n".join([*_show(selected), *notes])
         if selected.status != "open" or not selected.details:

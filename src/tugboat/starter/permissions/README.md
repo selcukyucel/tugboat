@@ -1,8 +1,14 @@
 # Permissions
 
-Two files. Tugboat turns them into the settings and checks each agent tool obeys. A change here needs a pull request.
+Tugboat uses two required files for agent settings and checks. A change here needs a pull request.
 
-A third file, `hook-limits.md`, says what those checks cannot do. Read it before you rely on them.
+`hook-limits.md` explains the limits of those checks. Read it before you rely on them.
+
+## Optional `decision-authority.json`
+
+This policy identifies who can decide each type of question in each app repository.
+Run `tug question review KEY ID --type TYPE` to see the roles and accounts from the last fetched team policy.
+The command only shows a preview. A reported answer grants no approval.
 
 ## `protected-paths.json`
 

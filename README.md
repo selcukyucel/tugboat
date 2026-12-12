@@ -1214,6 +1214,78 @@ The brief warns when the newest copy of an outstanding question will expire with
 Missing or incomplete history cannot prove that a question was answered.
 Other machines can have unpublished work. A local list cannot establish that everyone has replied.
 
+### Preview decision authority
+
+This Phase 3 preview is available in the development branch. Version 0.66.0 covers phases 1 and 2.
+The preview reads the last fetched version of the team repository's `main` branch.
+Local edits, proposed policies and question owners cannot assign authority.
+If the policy or a matching rule is missing, Tugboat shows that authority is unknown.
+
+1. Run `tug sync` to get the latest team policy and shared questions.
+2. Run `tug question list SHOP-123 --all` to find the full question ID.
+3. Replace `ID` with that ID in the following command.
+4. Run `tug question review SHOP-123 ID --type product`.
+
+The result shows the required roles, eligible accounts, possible substitutes and escalation contacts for each affected repository.
+The command records no decision. It leaves the question and all task records unchanged.
+
+#### Example team policy
+
+This example requires Product and QA to agree on product decisions for iOS.
+The team can also allow one eligible account to decide or assign the final decision to a specific role.
+See the [policy format](docs/team-repo-contract.md#permissionsdecision-authorityjson) for the three modes.
+
+```json
+{
+  "schema": "tug.decision-authority/1",
+  "roles": [
+    {"name": "product", "accounts": ["lee"], "substitutes": ["sam"], "escalate_to": "lead"},
+    {"name": "qa", "accounts": ["kim"]},
+    {"name": "lead", "accounts": ["morgan"]}
+  ],
+  "rules": [
+    {"type": "product", "repo": "acme/shop-ios", "mode": "all", "roles": ["product", "qa"]}
+  ]
+}
+```
+
+1. Save the policy as `policy.json` with your team's accounts and repositories.
+2. Propose the policy for team review.
+
+   ```sh
+   tug team propose --title "Define decision authority" --file permissions/decision-authority.json=policy.json
+   ```
+
+3. After a person merges the policy, run `tug sync`.
+
+#### Preview a conditional proposal
+
+This example covers only iOS. If the original question also covers Android, the preview leaves Android pending.
+
+```json
+{
+  "key": "SHOP-123",
+  "question_id": "ID",
+  "type": "product",
+  "terms": "Show an estimated fee on iOS.",
+  "reason": "Pricing is late.",
+  "repos": ["acme/shop-ios"],
+  "conditions": [
+    {"repo": "acme/shop-ios", "role": "qa", "commit": "cccccccccccccccccccccccccccccccccccccccc", "evidence": "Check the fee label."}
+  ]
+}
+```
+
+1. Save the proposed terms as `proposal.json`.
+2. Replace `ID` in the file and command with the full question ID.
+3. Replace the example commit with the full Git commit ID for the candidate build.
+4. Run `tug question review SHOP-123 ID --type product --file proposal.json`.
+
+Use an empty `conditions` list when the proposal has no conditions.
+The review reference changes when the terms, question history or team revision change.
+The preview checks the format of the commit ID. It does not verify the build or the evidence.
+All conditions remain pending. A reference or a signed report cannot confirm approval or delegation.
+
 ### Inversion report
 
 For a risky story, use `tug-inversion-report` during planning, after you agree on the outcome. The skill records how the outcome or an existing criterion could fail. Each scenario names the condition, the observable failure, and a way to check it within the agreed scope.
