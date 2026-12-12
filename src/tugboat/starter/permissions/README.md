@@ -11,7 +11,8 @@ Run `tug question review KEY ID --type TYPE` to see the roles and accounts from 
 The command only shows a preview. A reported answer grants no approval.
 The optional `confirmation` field defaults to `off`. Update all participants before enabling it.
 Choose `ssh` for separate signatures with registered team keys.
-Only a person runs `tug question confirm`, `tug question evidence` or `tug question resolve` in a terminal.
+Only a person runs `tug question confirm`, `evidence`, `resolve`, `delegate`, `escalate`, `defer` or `withdraw` in a terminal.
+A substitute can review the named proposal only after the authorised reviewer publishes a delegation.
 
 ## `protected-paths.json`
 

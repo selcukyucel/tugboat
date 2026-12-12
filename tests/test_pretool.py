@@ -152,7 +152,7 @@ class DecideTests(unittest.TestCase):
 
     def test_personal_decisions_are_terminal_only(self):
         for claude in (True, False):
-            for action in ("confirm", "resolve", "evidence"):
+            for action in ("confirm", "resolve", "evidence", "delegate", "escalate", "defer", "withdraw"):
                 command = f"cd app && /opt/tug question {action} SHOP-123 ID"
                 self.assertEqual(self.decide("Bash", {"command": command}, claude=claude).action, "deny")
             self.assertEqual(self.decide("Bash", {"command": "tug question review SHOP-123 ID"}, claude=claude).action, "allow")

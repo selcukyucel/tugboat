@@ -1,6 +1,6 @@
 # Tugboat implementation plan for team decisions and recovery
 
-**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Phase 3 is in development.
+**Proposed on 12 December 2026 against Tugboat 0.65.0.** This plan covers planning through release review and incident follow-up. Tugboat 0.66.0 includes phases 1 and 2. Version 0.67.0 adds the Phase 3 decision workflow.
 
 **Goal** — When work cannot proceed as expected, show the team what happened, who can decide, and what can continue. Keep the reasons available when the team returns to the work.
 
@@ -96,6 +96,7 @@ Show facts, sources, assumptions, missing information, affected work and reversi
 **Development status** — The team policy now supports opt-in terminal confirmation for each repository.
 Local tests cover both contracts, separate SSH signatures, conditional approval, failed checks and disagreements between two checkouts.
 The current actions cover approval, rejection, objection, evidence confirmation and resolution.
+Version 0.67.0 also supports delegation, escalation, deferral and withdrawal.
 The external review route remains disabled. The remaining response types below are planned.
 
 **D08 · Define decision authority.** Propose an optional team policy through the team repository review process. Map decision types and scope to roles, accounts, required reviewers, substitutes and escalation routes. Support one authorised person, all required roles or a designated final decision maker. Make unresolved ownership visible.

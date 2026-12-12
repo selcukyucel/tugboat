@@ -373,13 +373,17 @@ The signature covers the canonical JSON object with fields `team` and `record`.
 Publication adds a separate signed Git commit. Both signatures must identify the report author.
 
 Every decision contains an action, role, reason, proposal and SHA-256 digest of the opening record in `opening`.
-`seen` maps prior response IDs to their SHA-256 digests. It excludes evidence and summaries.
+`seen` maps prior reported answers and signed actions to their SHA-256 digests. It excludes summaries.
 The proposal contains the tracker key, question ID, type, terms, reason, affected repositories and conditions.
 Each signed condition specifies a repository, full commit ID, role, check name and required evidence.
 
 | Action | Additional fields | Effect |
 |---|---|---|
-| `confirm` | `choice` | Approve, reject or object to the exact proposal. |
+| `confirm` | `choice`, optional `via` | Approve, reject or object. A substitute must reference the exact referral ID. |
+| `delegate` | `to` | Name one substitute from the source role. |
+| `escalate` | `to` | Name the next role from the approved policy. |
+| `defer` | `until` or `event` | Keep the review open until a future UTC date or a named event. |
+| `withdraw` | `response` | Revoke the author's own response or referral for the same role and proposal. |
 | `evidence` | `condition`, `check`, `report_id`, `report_hash` | Link a numbered condition to a published passing check and its report digest. |
 | `resolve` | `choice` | Approve or reject after addressing the named history in `seen`. |
 

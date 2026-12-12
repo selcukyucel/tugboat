@@ -127,7 +127,9 @@ Use `tug question list KEY` and `tug question show KEY ID` to review pending que
 Use `tug question review KEY ID --type TYPE` to identify who can decide under the approved team policy.
 Add `--file FILE` to preview proposed terms and conditions. Never infer authority from a question owner.
 Keep omitted repositories pending. A preview, a review reference and a reported answer cannot grant approval.
-Only a person runs `tug question confirm`, `evidence` or `resolve` in a terminal. Never enter the confirmation phrase or sign for them.
+Only a person runs `tug question confirm`, `evidence`, `resolve`, `delegate`, `escalate`, `defer` or `withdraw` in a terminal.
+Never enter the confirmation phrase or sign for them. A referral or review date grants no approval.
+Keep withdrawn approvals out of recommendations. Identify the affected scope and ask for a fresh review.
 Use `tug question show KEY ID` to check the current repository's decision and conditions after publication and sync.
 Respect objections and missing evidence. Never extend approval to another proposal, repository or build.
 When asked to save a question, run `tug question open KEY --text TEXT --owner OWNER --scope SCOPE --reason REASON`.

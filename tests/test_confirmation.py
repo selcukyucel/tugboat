@@ -57,9 +57,9 @@ class PersonalDecisions(Commands, StartCase):
         identifier = records.new_id()
         args = ["question", action, KEY, self.identifier, "--role", role, "--reason", "Reviewed the exact scope.",
                 "--file", str(self.file), *extra]
-        if action != "evidence":
+        if action in ("confirm", "resolve"):
             args.extend(["--choice", choice])
-        answers = [f"{choice if action != 'evidence' else action} {identifier[-8:]}"] if answer is True else answer
+        answers = [f"{choice if action in ('confirm', 'resolve') else action} {identifier[-8:]}"] if answer is True else answer
         with mock.patch.object(records, "new_id", return_value=identifier):
             code, out, err = self.tug(repo or self.ios, *args, answers=answers)
         if error:
@@ -241,3 +241,73 @@ class PersonalDecisions(Commands, StartCase):
         text = self.show(other)
         for expected in ("(approved)", "Show a fee range.", "Show an estimate.", "resolve approve"):
             self.assertIn(expected, text)
+
+    def test_delegation_is_scoped_and_revocation_invalidates_the_substitute_vote(self):
+        self.register("sam", "kim")
+        self.policy["roles"][0]["substitutes"] = ["sam"]
+        self.update_policy()
+        self.open_for_review()
+        self.decide(action="delegate", extra=("--to", "kim"), error="listed substitute")
+        referral = self.decide(action="delegate", extra=("--to", "sam"))
+        self.share()
+        self.assertIn("delegate to sam", self.show())
+        self.assertIn(self.identifier, self.question("list", KEY))
+        self.switch("kim")
+        self.decide(extra=("--via", referral), error="cannot take this action")
+        self.switch("sam")
+        self.decide(error="cannot take this action")
+        self.file.write_text(json.dumps({**self.draft, "terms": "Different terms."}))
+        self.decide(extra=("--via", referral), error="exact proposal")
+        self.file.write_text(json.dumps(self.draft))
+        vote = self.decide(extra=("--via", referral))
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.switch("pat-dev")
+        self.decide(action="withdraw", extra=("--response", vote), error="your own response")
+        self.decide(action="withdraw", extra=("--response", referral))
+        self.share()
+        self.assertIn("(pending)", self.show())
+        self.assertIn("Review affected work", brief.build(self.ios, self.address))
+        self.switch("sam")
+        self.decide(extra=("--via", referral), error="withdrawn")
+
+    def test_escalation_follows_the_policy_without_granting_final_authority(self):
+        self.register("lee")
+        self.policy["roles"][0]["escalate_to"] = "lead"
+        self.update_policy()
+        self.open_for_review()
+        escalation = self.decide(action="escalate")
+        self.share()
+        self.assertIn("escalate to lead", self.show())
+        self.switch("lee")
+        self.decide(error="cannot take this action")
+        self.decide("lead", action="escalate", error="no escalation route")
+        self.decide(extra=("--via", escalation))
+        self.share()
+        self.assertIn("(approved)", self.show())
+
+    def test_deferral_never_grants_approval_and_withdrawal_reopens_work(self):
+        self.update_policy()
+        self.open_for_review()
+        self.decide(action="defer", extra=("--until", "2025-01-01"), error="future review date")
+        self.decide(action="defer", extra=("--until", "2099-03-01"), answer=None, error="interactive terminal")
+        self.decide(action="defer", extra=("--until", "2099-03-01"))
+        self.share()
+        self.assertIn("2099-03-01", self.show())
+        self.decide(action="defer", extra=("--event", "Pricing service returns."))
+        self.share()
+        self.assertIn("Pricing service returns.", brief.build(self.ios, self.address))
+        self.assertIn("(pending)", self.show())
+        approval = self.decide()
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.decide(action="defer", extra=("--event", "More research."), error="already decided")
+        self.decide(action="withdraw", extra=("--response", approval))
+        self.share()
+        self.assertIn("Fee label", self.show())
+        self.assertIn("Withdrawn", self.show())
+        self.assertIn(self.identifier, self.question("list", KEY))
+        self.decide(action="withdraw", extra=("--response", approval), error="already been withdrawn")
+        self.decide(choice="reject")
+        self.share()
+        self.assertIn("(rejected)", self.show())

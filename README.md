@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.66.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.67.0
 tug version
 ```
 
@@ -1216,7 +1216,7 @@ Other machines can have unpublished work. A local list cannot establish that eve
 
 ### Preview decision authority
 
-Phase 3 is available in the development branch. Version 0.66.0 covers phases 1 and 2.
+Version 0.67.0 adds team decision policies and signed responses.
 The preview reads the last fetched version of the team repository's `main` branch.
 Local edits, proposed policies and question owners cannot assign authority.
 If the policy or a matching rule is missing, Tugboat shows that authority is unknown.
@@ -1350,7 +1350,7 @@ In `all` mode, every role must sign the same resolution. In `one` mode, one elig
 
 1. Run `tug sync`.
 2. Run `tug question show SHOP-123 ID` to review the full response IDs.
-3. Supply one `--addresses` option for each reported answer, current review and previous resolution in this repository.
+3. Supply one `--addresses` option for each ID in the resolution list.
 4. Run the resolution command with the selected proposal, your role and your reason.
 
    ```sh
@@ -1363,6 +1363,48 @@ In `all` mode, every role must sign the same resolution. In `one` mode, one elig
 New objections reopen the dispute. A resolution cannot remove an evidence requirement from the selected proposal.
 The decision applies to the fetched team revision. After that revision changes, review the terms again.
 Only published records from the last six months count. Local results cannot account for unpublished decisions on another machine.
+
+### Delegate, escalate, defer or withdraw
+
+Each command applies to the current repository and the exact proposal. Only a person can sign these actions.
+The examples use the Product role in the [example policy](#example-team-policy).
+
+| Action | Effect |
+|---|---|
+| Delegate | Let one listed substitute review the proposal. |
+| Escalate | Refer the review to the next role in the policy. |
+| Defer | Keep the question open until a review date or a named event. Neither grants approval. |
+| Withdraw | Revoke your own response. Tugboat flags the affected work and keeps the original reason visible. |
+
+1. Run `tug sync` in the affected repository.
+2. Run `tug question show SHOP-123 ID` with the full question ID.
+3. Choose one command below with the correct ID, proposal, role and reason.
+
+   ```sh
+   tug question delegate SHOP-123 ID --file proposal.json --role product --to sam --reason "Sam covers pricing this week."
+   tug question escalate SHOP-123 ID --file proposal.json --role product --reason "The decision needs the lead's review."
+   tug question defer SHOP-123 ID --file proposal.json --role product --event "Pricing service returns" --reason "We need live prices."
+   tug question withdraw SHOP-123 ID --file proposal.json --role product --response RESPONSE_ID --reason "The label requirement changed."
+   ```
+
+   For a date, replace `--event "Pricing service returns"` with `--until YYYY-MM-DD` using a future UTC date.
+   For withdrawal, replace `RESPONSE_ID` with your previous response ID.
+
+4. Check the displayed action and terms.
+5. Type the requested phrase to sign.
+6. Run `tug records publish` to share the action.
+
+The recipient runs `tug sync` and reviews the referral with `tug question show SHOP-123 ID`.
+The recipient can retrieve the exact proposal with `--proposal REFERRAL_ID`.
+Use the original role and the published referral ID when confirming.
+
+```sh
+tug question confirm SHOP-123 ID --file proposal.json --role product --via REFERRAL_ID --choice approve --reason "The label covers the estimate."
+```
+
+The recipient must also sign and publish the response.
+A referral grants no permission to delegate again, verify evidence or override a final decision.
+Withdrawing the referral cancels votes that depend on it. Tugboat sends no messages and changes no tracker entries.
 
 ### Inversion report
 
