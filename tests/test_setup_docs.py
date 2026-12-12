@@ -20,6 +20,12 @@ class SetupDocsTests(unittest.TestCase):
         end = self.readme.find("\n## ", start + 1)
         return self.readme[start : end if end != -1 else None]
 
+    def test_missing_session_report_leads_to_guidance_without_agent_setup(self):
+        for text in (self.section("Set up"), self.pointer):
+            self.assertIn("`tug setup --check`", text)
+            self.assertIn("`tug setup`", text)
+        self.assertIn("Let the developer run setup in Terminal", self.pointer)
+
     def test_the_readme_installs_the_release_it_ships_with(self):
         self.assertIn(f"uv tool install {releases.INSTALL_SOURCE}@v{__version__}\n", self.section("Set up"))
 

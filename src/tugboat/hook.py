@@ -184,6 +184,9 @@ def pre_compact(raw: str) -> str | None:
     from tugboat import questions
 
     saved_path = recordcheck.write(address, event, keep=True).path
+    from tugboat import observed
+
+    observed.record_hook(repo, surface, "checkpoint_saved", session)
     questions.remember(address, event, now.contract)
     return saved_path
 
@@ -331,18 +334,19 @@ def pre_tool_use(raw: str) -> str:
             return ""  # the one command that rebuilds the list must not be held up by its absence
         raise DataError(f"the list of protected paths for this repo ({permissions.COMPILED}) is missing or cannot be read. Run `{REPAIR_COMMAND}`")
     decision = pretool.decide(payload, repo, compiled, _current_branch, compiled.shared_branches)
+    from tugboat import observed
+
+    observed.record_hook(repo, observed.surface_of(payload), "command_check", payload.get("session_id"))
     if decision.action != pretool.ALLOW:
         return decision_output(decision.action, decision.reason)
     if pretool.kind_of(payload.get("tool_name")) == "write":
-        from tugboat import agentlines, observed
+        from tugboat import agentlines
 
         # Counted only once the write is allowed. A denied or asked-about write is not the agent's code.
         agentlines.note(repo, start, observed.surface_of(payload), payload.get("session_id"), payload.get("tool_input"))
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else tool_input
     if isinstance(command, str) and is_check_command(command):
-        from tugboat import observed
-
         # The setup check inside a session looks for this mark: it shows that this hook runs in this agent tool.
         observed.record_hook(repo, observed.surface_of(payload), "probe", payload.get("session_id"))
     return ""

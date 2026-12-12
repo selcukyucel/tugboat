@@ -539,14 +539,6 @@ def check_host_files(repo: Path) -> list[Check]:
     return [Check(PASSED, f"The {_count(len(manifest), 'agent tool file')} under `.claude/` are as Tugboat wrote them.")]
 
 
-def _settings(repo: Path) -> dict[str, Any] | None:
-    try:
-        data = parse_json((repo / settingsmerge.SETTINGS_FILE).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, DataError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
 def check_hooks(repo: Path) -> list[Check]:
     fix = "Run `tug sync` in this repo. It writes the hooks again."
     commands = settingsmerge.installed_hooks(repo)
@@ -575,7 +567,7 @@ def check_protected_paths(repo: Path) -> list[Check]:
     if compiled.problem:
         checks.append(Check(FAILED, f"The team repo's list of protected paths was not loaded: {compiled.problem}.", "Repair the file in the team repo, through a pull request."))
     owned = settingsmerge.read_owned_rules(repo)
-    settings = _settings(repo) or {}
+    settings = settingsmerge.read_settings(repo) or {}
     asked = settings.get("permissions", {}).get("ask", []) if isinstance(settings.get("permissions"), dict) else []
     lacking = [rule for rule in owned if rule not in (asked if isinstance(asked, list) else [])]
     if lacking:

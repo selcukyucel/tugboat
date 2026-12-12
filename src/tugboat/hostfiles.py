@@ -155,6 +155,9 @@ When the developer asks what shipped or when, use `tug-change-log` to read the r
 ## At the start of a session
 
 If no Tugboat sync report appeared at the start of this session, run `tug sync` first and read what it prints. Then run `tug status` and read the task brief.
+If the sync report was missing, run `tug setup --check` for a read-only hook check.
+For development work, offer `tug setup` once if this tool needs setup or permission review.
+Explain what the hooks do. Let the developer run setup in Terminal and decide what to trust in their tool.
 If incomplete setup blocks the requested work, tell the user and offer the step it names. Do not interrupt ordinary questions.
 The report lists what changed in the team repo since the last sync, with the path of each file. Read the changed rules and notes that apply to the work at hand.
 

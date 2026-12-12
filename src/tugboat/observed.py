@@ -10,9 +10,10 @@ The marks are in `<app repo>/.tugboat/observed.json`. Git ignores the file,
 and it is one of Tugboat's protected files, so an agent's edit tools are
 kept away from it.
 
-Three things are kept for each agent tool:
+Tugboat stores local observations for each agent tool:
 
 - when its session-start hook last ran, and in which session
+- when it checked a tool call or saved a checkpoint in that session, without the command or chat text
 - when its hook before a tool call last saw the check command, and in which session
 - the result of the last check: whether the hooks fired, and what the agent
   reported about its tracker connection and its GitHub connection
@@ -74,7 +75,8 @@ def _stamp(moment: datetime) -> str:
 
 def _time(text: object) -> datetime | None:
     try:
-        return datetime.fromisoformat(text.replace("Z", "+00:00")) if isinstance(text, str) else None
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00")) if isinstance(text, str) else None
+        return moment if moment and moment.tzinfo else None
     except ValueError:
         return None
 
@@ -117,11 +119,18 @@ def record_hook(repo: Path, surface: str, event: str, session: object, now: date
     with contextlib.suppress(Exception):
         surfaces = read(repo)
         entry = surfaces.setdefault(surface, {})
-        entry[event] = {"at": _stamp(now or datetime.now(timezone.utc)), "session": _session(session)}
+        identity = _session(session)
+        if event == "session_start":
+            entry.pop("command_check", None)
+            entry.pop("checkpoint_saved", None)
+        elif event in ("command_check", "checkpoint_saved"):
+            if not identity or mark(entry, "session_start")[1] != identity or mark(entry, event)[1] == identity:
+                return
+        entry[event] = {"at": _stamp(now or datetime.now(timezone.utc)), "session": identity}
         _write(repo, surfaces)
 
 
-def _mark(entry: dict[str, Any], event: str) -> tuple[datetime | None, str | None]:
+def mark(entry: dict[str, Any], event: str) -> tuple[datetime | None, str | None]:
     mark = entry.get(event)
     if not isinstance(mark, dict):
         return None, None
@@ -136,10 +145,10 @@ def fresh_probe(repo: Path, now: datetime | None = None) -> tuple[str, str | Non
     now = now or datetime.now(timezone.utc)
     best: tuple[datetime, str, str | None, bool] | None = None
     for surface, entry in read(repo).items():
-        at, session = _mark(entry, "probe")
+        at, session = mark(entry, "probe")
         if at is None or not timedelta(0) <= now - at <= FRESH:
             continue
-        _, started = _mark(entry, "session_start")
+        _, started = mark(entry, "session_start")
         found = (at, surface, session, session is not None and started == session)
         if best is None or at > best[0]:
             best = found

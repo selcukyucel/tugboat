@@ -94,13 +94,33 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 
 | Agent tool | What it needs | When it is missing |
 |---|---|---|
-| Claude Code | Nothing more | |
-| GitHub Copilot CLI | The folder must be trusted. Trust it when Copilot asks, or add it to `trustedFolders` in `~/.copilot/config.json`. | Copilot prints `Skipped repository hooks ... because the folder ... is not trusted` and goes on. The agent still reads the rules. No sync runs and no action is checked. |
-| GitHub Copilot in VS Code | The workspace must be trusted, and the chat must be in agent mode | Nothing reports it. The agent has no sync report. |
+| Codex CLI | Review the [project hooks](#codex-hooks) in `/hooks`. | Codex skips hooks that await approval. |
+| Claude Code | Review the [project trust prompt](https://code.claude.com/docs/en/hooks). Type `/hooks` to inspect the hooks. | Disabled hooks cannot run. |
+| GitHub Copilot CLI | Review the [folder trust prompt](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli). | Copilot prints `Skipped repository hooks ... because the folder ... is not trusted`. No sync runs and no action is checked. |
+| GitHub Copilot in VS Code | Review [Workspace Trust](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust). Open an Agent chat. | The agent has no sync report. |
 
 **7. When the report says `Setup is not finished`**, it names the step. For a project that is already running there is normally none. See "The first agent session".
 
 After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
+
+### Guided hook setup
+
+The development build includes `tug setup`. For version 0.71.0, use the instructions for your tool above.
+Each developer decides which commands or folders to trust in their own tool.
+This choice gives no team role or task approval. Folder trust can also enable other project commands.
+
+1. Run `tug setup` in Terminal in the app folder after `tug init`.
+2. Select your coding tool by number.
+3. Review the folder, executable and proposed changes.
+4. Type `y` to configure the hooks and open the tool. Press Enter to cancel.
+5. Review the permissions in the tool. Approve only what you accept.
+6. Start a new session in the same folder.
+7. Ask the agent to run `git status`.
+8. Run `tug setup --check` in Terminal.
+
+The check shows the local settings and the last session start for each configured tool.
+It reports tool checks and saved checkpoints only for that session. Only your tool can confirm current trust.
+The check changes no settings. You can check one tool with `tug setup codex --check`.
 
 ### Codex hooks
 
@@ -221,6 +241,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug policy status`, `propose` | Lists the rule suggestions an agent drafted, and proposes one as a team repo pull request after the developer's yes | Works. Run by the skill `tug-suggest-rule`. |
 | `tug protected [path...]` | Says whether a file or folder in an app repo is a protected path, and why | Works |
 | `tug status` | Prints the task brief: where the work on this repo's task stopped | Works. It reads the records that `tug task start` and the steps after it make. |
+| `tug setup` | [Set up hooks](#guided-hook-setup) for one coding tool. Use `--check` to see which hooks ran. | Development build |
 | `tug doctor` | Checks that this machine and this app repo are ready: what is configured on disk, and what was seen working in a session | Works |
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
 | `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |

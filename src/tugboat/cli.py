@@ -214,6 +214,19 @@ def _sync(args: argparse.Namespace) -> int:
     return EXIT_OK if usable else EXIT_ERROR
 
 
+def _configure_setup(parser: argparse.ArgumentParser) -> None:
+    from tugboat.setup import HOSTS
+
+    parser.add_argument("tool", nargs="?", choices=tuple(HOSTS), help="coding tool to configure in this checkout")
+    parser.add_argument("--check", action="store_true", help="report local configuration and observed hooks without making changes")
+
+
+def _setup(args: argparse.Namespace) -> int:
+    from tugboat import setup
+
+    return setup.run(".", args.tool, check=args.check)
+
+
 def _configure_codex(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("action", choices=("install", "status", "remove"), help="manage Codex hooks in this checkout")
     parser.add_argument("--full", action="store_true", help="install command protection and checkpoints as well as session sync")
@@ -2103,6 +2116,7 @@ def _remove(args: argparse.Namespace) -> int:
 
 COMMANDS: tuple[Command, ...] = (
     Command("version", "Print the installed version", _version),
+    Command("setup", "Guide a developer through hook setup and trust in their coding tool", _setup, _configure_setup),
     Command("init", "Set up the app repo it is run in", _init, _configure_init),
     Command("sync", "Bring the team repo clone, this repo's copy, and the agent tool files up to date", _sync, _configure_sync),
     Command("profile", "Show the project profile, or save where acceptance criteria are kept: `tug profile show`, `set-criteria`", _profile, _configure_profile),

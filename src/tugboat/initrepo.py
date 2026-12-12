@@ -291,7 +291,8 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
         print("Until a person merges the profile pull request, Tugboat works from its own copy of the profile on this machine.")
     if address.owner.lower() != found.github.split("/")[0].lower():
         print(f"Note: the team repo belongs to {address.owner} and this repo to {found.github.split('/')[0]}. Tugboat expects both under one organisation or account.")
-    print("Next: start a new agent session in this repo. It begins with a Tugboat sync report.")
+    print("Run `tug setup` in this folder to connect your coding tool and review permissions.")
+    print("Next: start a new agent session after you approve the hooks. Check for the Tugboat sync report.")
     if proposed["tracker"]["criteria_source"] is None:
         print(f"One step is left, and it needs the tracker, so it runs in that session: ask the agent to run the skill `{hostfiles.CRITERIA_SKILL}`.")
         print("It reads one sample story, lists where acceptance criteria could be, and saves your pick.")

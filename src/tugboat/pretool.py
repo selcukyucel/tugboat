@@ -504,14 +504,15 @@ def git_problem(command: str, cwd: str, shared: tuple[str, ...], current_branch:
     return None
 
 
-def runs_tug(command: str, *words: str) -> bool:
+def runs_tug(command: str, *words: str, unless_flag: str | None = None) -> bool:
     """True for a shell command that runs `tug` with these first words, such as ("records", "publish")."""
     if words[-1] not in command:
         return False
     for segment in _segments(_tokens(command)):
         found = _command_words(segment)
         if found and os.path.basename(found[0]) == "tug" and _operands(found)[: len(words)] == list(words):
-            return True
+            if unless_flag is None or unless_flag not in found[1:]:
+                return True
     return False
 
 
@@ -609,6 +610,8 @@ def decide(
     from tugboat.confirmation import ACTIONS
     if any(runs_tug(command, "question", action) for action in ACTIONS):
         return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
+    if runs_tug(command, "setup", unless_flag="--check"):
+        return Decision(DENY, "Tugboat: a developer runs tug setup in a terminal. Agents can run tug setup --check.")
     if runs_tug(command, "codex", "remove") or runs_tug(command, "codex", "install"):
         return Decision(DENY, "Tugboat: only a developer can change Codex hooks in a terminal.")
     if removes_tugboat(command):

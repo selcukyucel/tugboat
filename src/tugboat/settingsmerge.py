@@ -216,12 +216,18 @@ def merge_hooks(repo: Path, specs: list[HookSpec], tug_command: str, ask_rules: 
     return MergeResult(hooks_changed, None, rules_changed)
 
 
-def installed_hooks(repo: Path) -> list[str]:
-    """The Tugboat hook commands now in the local settings file."""
+def read_settings(repo: Path) -> dict[str, Any] | None:
+    """Read local settings for inspection only. Never use missing data to overwrite a file."""
     try:
         settings = parse_json((repo / SETTINGS_FILE).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, DataError):
-        return []
+        return None
+    return settings if isinstance(settings, dict) else None
+
+
+def installed_hooks(repo: Path) -> list[str]:
+    """The Tugboat hook commands now in the local settings file."""
+    settings = read_settings(repo)
     found = []
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
     for groups in (hooks or {}).values() if isinstance(hooks, dict) else ():
