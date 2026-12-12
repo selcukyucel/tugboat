@@ -191,6 +191,21 @@ def observation(repo: Path, task: dict[str, str]) -> taskstate.CriteriaRead | No
     return taskstate.CriteriaRead(canonical_timestamp(data.get("at"), "criteria observation time"), digest)
 
 
+def _save_observation(path: Path, data: dict[str, Any]) -> None:
+    from tempfile import NamedTemporaryFile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as tmp:
+        tmp.write(pretty_json(data))
+    Path(tmp.name).replace(path)
+
+
+def unavailable(repo: Path, task: dict[str, str]) -> None:
+    """Retain the last complete comparison but invalidate all watches until a fresh read."""
+    if previous := observation(repo, task):
+        _save_observation(_observation_file(repo, task), {"at": previous.at, "digest": previous.digest})
+
+
 def compare(repo: Path, state: taskstate.TaskState, criteria: list[str]) -> str:
     """Remember the last read in this checkout. Never retain the supplied story text here."""
     try:
@@ -201,13 +216,9 @@ def compare(repo: Path, state: taskstate.TaskState, criteria: list[str]) -> str:
     report = next((item.record for item in reversed(state.history) if item.record.get("report") == records.ACCEPTANCE), None)
     accepted = taskstate.criteria_digest(item["text"] for item in report["criteria"]) if report else None
     at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
-    path = _observation_file(repo, state.task)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    from tempfile import NamedTemporaryFile
-
-    with NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as tmp:
-        tmp.write(pretty_json({"at": at, "digest": digest}))
-    Path(tmp.name).replace(path)
+    _save_observation(_observation_file(repo, state.task), {
+        "at": at, "digest": digest, "items": [taskstate.criteria_digest([text]) for text in criteria],
+    })
     if previous and previous.digest != digest:
         result = "Warning: acceptance criteria changed since the previous read. Review the scope."
     elif previous:

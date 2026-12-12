@@ -25,11 +25,18 @@ LinkStates = dict[str, str | None]
 Digests = dict[str, str | LinkStates]
 
 
-def _previous(target: Path) -> Digests:
+def observation_file(address: TeamRepoAddress, tracker: str, key: str) -> Path:
+    return stories.file(address).with_suffix(".observations") / (_digest([tracker, key.casefold()]) + ".json")
+
+
+def _previous(target: Path, *, latest: bool = False) -> Digests:
     if not target.is_file():
         return {}
     saved = require_object(read_json_file(target), "story observation")
-    previous = require_object(saved.get("digests"), "story observation digests")
+    previous = dict(require_object(saved.get("digests"), "story observation digests"))
+    fresh = previous.pop("latest", {})
+    if latest:
+        previous = require_object(fresh, "latest story fields")
     require_exact_fields(previous, required=frozenset(), optional=frozenset(FIELDS), label="story observation")
     for field, value in previous.items():
         if field == "links" and isinstance(value, dict):
@@ -97,9 +104,17 @@ def _changed(before: str | LinkStates, after: str | LinkStates) -> bool:
 def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: object) -> str:
     key = storyreview.scoped_key(profile, key)
     tracker = profile["tracker"]["kind"]
-    target = stories.file(address).with_suffix(".observations") / (_digest([tracker, key.casefold()]) + ".json")
+    target = observation_file(address, tracker, key)
     previous = _previous(target)
-    current, unknown_states = _current(key, tracker, data, previous)
+    fields = dict(require_object(data, "story changes"))
+    complete = require_bool(fields.pop("complete", True), "complete")
+    current, unknown_states = _current(key, tracker, fields, previous)
+    latest = {name: current[name] for name in ("description", "links") if name in current}
+    if unknown_states:
+        latest["links"] = _current(key, tracker, {"key": key, "links": fields["links"]}, {})[0]["links"]
+    if not complete:
+        latest = {}
+        current = {}
     changed = [name for name in current if name in previous and _changed(previous[name], current[name])]
     added = [name for name in current if name not in previous]
     missing = [name for name in FIELDS if name not in current]
@@ -114,10 +129,10 @@ def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: o
         missing.append("some linked issue states")
     if missing:
         lines.append("Unverified: " + ", ".join(missing) + ".")
-    if current:
+    if current or previous:
         target.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(mode="w", dir=target.parent, delete=False, encoding="utf-8") as tmp:
-            tmp.write(pretty_json({"at": utc_now(), "digests": {**previous, **current}}))
+            tmp.write(pretty_json({"at": utc_now(), "digests": {**previous, **current, "latest": latest}}))
         Path(tmp.name).replace(target)
     return "\n".join(lines)
 

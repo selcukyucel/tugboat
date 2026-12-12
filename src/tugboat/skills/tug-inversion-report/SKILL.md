@@ -31,6 +31,9 @@ description: Saves an HTML report of how a risky story's agreed outcome could fa
 
 7. Give the developer the local HTML path. Treat each scenario as a possibility. Use the report to discuss checks within the current scope.
 
+For a material assumption, suggest the scenario check as its verification method.
+The developer can reuse the draft with `tug assumption add` and `--risk-file FILE --scenario NUMBER`.
+
 ## Limits
 
 - Use read-only actions for the story, code, and task records.

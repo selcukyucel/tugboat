@@ -170,6 +170,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug stories changes KEY` | Compares fresh descriptions, priorities, assignments, links and statuses | Local hashes only |
 | `tug stories sprint`, `standup`, `release VERSION` | Reports sprint workload, capacity, deadline risks, daily activity and release evidence | Read-only. Use `tug-story-report`. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, with filters for sprint, component, issue type, priority, status, release, epic, milestone, repository and project | Works. Run by the skill `tug-pick-story`. |
+| `tug assumption add`, `list`, `show`, `assess` | Tracks assumptions and changed evidence for one story | Local records with signed publication |
 | `tug question open`, `list`, `show`, `respond` | Keeps story questions across sessions and handovers | Local records with signed publication |
 | `tug options KEY` | Compares alternatives, supporting facts and missing evidence for a story | Read-only preview from the `tug-options` skill or a JSON draft |
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
@@ -1405,6 +1406,84 @@ tug question confirm SHOP-123 ID --file proposal.json --role product --via REFER
 The recipient must also sign and publish the response.
 A referral grants no permission to delegate again, verify evidence or override a final decision.
 Withdrawing the referral cancels votes that depend on it. Tugboat sends no messages and changes no tracker entries.
+
+### Track an assumption
+
+A story can have several assumptions. Each one names the work that depends on it.
+An assessment records evidence. It never gives approval or changes the task step.
+
+1. From the app checkout, supply the latest story data.
+
+   ```sh
+   tug stories changes SHOP-123 <<'JSON'
+   {"key":"SHOP-123","links":[{"kind":"depends-on","key":"SHOP-122","state":"open"}]}
+   JSON
+   ```
+
+2. Record the assumption for the saved story.
+
+   ```sh
+   tug assumption add SHOP-123 \
+     --statement "The pricing service will miss the release." \
+     --source "Service team schedule" --confidence medium \
+     --impact "Customers could see an unnecessary estimate." \
+     --verify "Check the service release date with the owner." \
+     --owner Product --work "Temporary fee label" \
+     --watch dependency:SHOP-122
+   ```
+
+3. Run `tug assumption list SHOP-123` to find the full assumption ID.
+4. Check the service release date with the owner.
+5. Replace `ID` with the assumption ID.
+6. Record the result with the actual evidence.
+
+   ```sh
+   tug assumption assess SHOP-123 ID --status confirmed --evidence "Service owner confirmed delivery after the release."
+   ```
+
+7. Run `tug assumption show SHOP-123 ID` to see the evidence history.
+
+Use `low`, `medium` or `high` for confidence. A new assumption starts as `unverified`.
+Use `disproved` for contrary evidence. Use `unverified` when the evidence is inconclusive.
+Tugboat marks the assumption `outdated` when a known input changes.
+Concurrent assessments require a new assessment that covers both records.
+Run `tug records publish` to share local records. Run `tug sync` to retrieve team records.
+The normal six-month history limit applies.
+
+To reuse a planning check, replace `--verify TEXT` with `--risk-file risks.json --scenario 1`.
+Use the JSON input for the inversion report. The first scenario has number 1.
+
+#### Reassess only the affected work
+
+Repeat `--watch` for each relevant input. Omit it for manual assessments.
+For a proposal, add a `watch` array before personal confirmation.
+For example, add `"watch": ["dependency:SHOP-122", "criterion:1"]` beside `"conditions"` in the proposal.
+Existing signed proposals keep their original terms.
+
+| Input | What Tugboat compares |
+|---|---|
+| `description` | The story description from `tug stories changes` |
+| `criteria` | All criteria from `tug acceptance compare`, independent of order |
+| `criterion:1` | The first criterion at review time. Moving the same text leaves the assessment current. |
+| `dependency:SHOP-122` | The state of the named prerequisite in `depends-on` or `blocked-by` links |
+| `check:ui-tests` | The latest named check for this commit |
+| `evidence:1` | The status and evidence for the first criterion on this commit |
+| `commit` | The checked-out commit |
+| `date:2027-04-01` | Whether the specified UTC day has arrived |
+| `assumption:ID` | The shared assessment and its current status. Only proposals can use this input. |
+
+Tugboat evaluates local inputs on refresh, status, resume, question review and QA preparation.
+It sends no messages and does not poll the tracker.
+If SHOP-122 closes, the temporary label needs review. A separate decision about tax rounding remains valid.
+
+For a partial story read, supply `"complete":false`. Omit fields you cannot read.
+For unavailable criteria, run `tug acceptance compare --key SHOP-123 --unavailable`.
+A missing input cannot support approval. A watched check must have a published pass.
+Watched acceptance evidence requires a published result of `met`. A linked assumption must have a shared confirmation.
+
+When facts change, review the earlier reason and the affected work with `tug question show SHOP-123 ID`.
+Use the question ID for this command. Follow the signed resolution procedure for the proposal.
+Refreshing the story never signs a new decision.
 
 ### Local review reminders
 

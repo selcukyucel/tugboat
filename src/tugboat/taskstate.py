@@ -291,7 +291,7 @@ def compute(
     without `rules_changed` every other team repo revision is one.
     """
     # Questions can precede a claim or follow a handover. They never start or resume work.
-    mine = sorted((item for item in stored if item.record.get("report") not in (records.QUESTION, records.DECISION) and _same_task(item.record, task, repo)),
+    mine = sorted((item for item in stored if item.record.get("report") not in (records.QUESTION, records.DECISION, records.ASSUMPTION) and _same_task(item.record, task, repo)),
                   key=lambda item: (_moment(item.record["at"]), item.record["id"]))
     if not mine:
         return None
@@ -405,6 +405,7 @@ def load(
     rules_changed: RulesChanged | None = None,
     criteria: Sequence[str] | None = None,
     same_content: SameContent | None = None,
+    checkout: Path | None = None,
 ) -> Loaded:
     """Read the story's records from the store and work out the task's state. Expired records are dropped before anything else."""
     from tugboat import decisionstate, recordverify
@@ -421,5 +422,5 @@ def load(
         tuple(item for item in listing.unreadable if not item.newer),
         listing.cut_short,
         checked.unverified,
-        tuple(decisionstate.apply(address, questions, kept, checked, repo, commit)),
+        tuple(decisionstate.apply(address, questions, kept, checked, repo, commit, checkout)),
     )

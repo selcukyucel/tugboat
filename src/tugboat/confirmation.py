@@ -46,8 +46,10 @@ def validate(value: object, common: dict[str, Any]) -> dict[str, Any]:
         "defer": {"until"} if "until" in data else {"event"},
     }[action])
     optional = frozenset({"via"}) if action == "confirm" else frozenset()
+    proposal = decisionpolicy.proposal(data.get("proposal"))
+    if "watch" in proposal and action in ("confirm", "resolve") and data.get("choice") in ("approve", "reject"):
+        fields.add("basis")
     require_exact_fields(data, required=frozenset(fields), optional=optional, label="decision")
-    proposal = decisionpolicy.proposal(data["proposal"])
     if proposal["key"] != common["task"]["key"] or common["repo"].casefold() not in proposal["repos"]:
         raise DataError("the proposal does not cover this story and repository")
     seen = require_object(data["seen"], "reviewed events")
@@ -56,6 +58,12 @@ def validate(value: object, common: dict[str, Any]) -> dict[str, Any]:
     result = {"action": action, "opening": _hash(data["opening"]), "proposal": proposal,
               "role": validate_slug(data["role"], "role"), "reason": decisionpolicy.line(data["reason"], "decision reason"),
               "seen": {records._record_id(k, "reviewed event"): _hash(v) for k, v in seen.items()}}
+    if "basis" in fields:
+        from tugboat import reassessment
+
+        result["basis"] = reassessment.baseline(data["basis"], proposal["watch"])
+        if data["choice"] == "approve" and (blocked := reassessment.blockers(result["basis"])):
+            raise DataError("cannot approve until these inputs are verified: " + ", ".join(blocked))
     if "via" in data or action == "withdraw":
         field = "via" if "via" in data else "response"
         result[field] = records._record_id(data[field], field)

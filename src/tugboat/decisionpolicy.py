@@ -126,7 +126,7 @@ def line(value: object, label: str) -> str:
 def proposal(raw: object) -> dict[str, Any]:
     data = require_object(raw, "proposal")
     require_exact_fields(data, required=frozenset({"key", "question_id", "type", "terms", "reason", "repos", "conditions"}),
-                         label="proposal")
+                         optional=frozenset({"watch"}), label="proposal")
     key = records._line(data["key"], "story key", 200)
     identifier = records._record_id(data["question_id"], "question ID")
     kind = validate_slug(data["type"], "decision type")
@@ -145,7 +145,15 @@ def proposal(raw: object) -> dict[str, Any]:
         if "check" in item:
             condition["check"] = validate_slug(item["check"], "check name", 60)
         conditions.append(condition)
-    return {"key": key, "question_id": identifier, "type": kind,
+    extra = {}
+    if "watch" in data:
+        from tugboat import reassessment
+
+        task = {"tracker": "github-projects" if "#" in key else "jira", "key": key}
+        extra["watch"] = reassessment.watch(data["watch"], task, assumptions=True)
+        if not extra["watch"]:
+            raise DataError("name at least one watched input")
+    return {**extra, "key": key, "question_id": identifier, "type": kind,
             "terms": line(data["terms"], "terms"), "reason": line(data["reason"], "reason"),
             "repos": sorted(repos), "conditions": conditions}
 
@@ -159,7 +167,8 @@ def _terms(raw: object, question: Question, kind: str, scope: list[str]) -> dict
     return data
 
 
-def review(clone: Path, item: Question, decision_type: str, draft: object | None = None, *, partial: bool = False) -> str:
+def review(clone: Path, item: Question, decision_type: str, draft: object | None = None, *, partial: bool = False,
+           inputs=None) -> str:
     """Read-only routing and review. A reference identifies the terms without approving them."""
     kind = validate_slug(decision_type, "decision type")
     if not item.details:
@@ -178,7 +187,15 @@ def review(clone: Path, item: Question, decision_type: str, draft: object | None
     for event in item.events:
         if event["question"]["action"] == "respond":
             lines.append(f"Reported by {event['author']} ({event['id']}): {event['question']['answer']}")
+    basis = {}
     if proposal:
+        if "watch" in proposal:
+            from tugboat import reassessment
+
+            basis = inputs.snapshot(proposal["watch"]) if inputs else dict.fromkeys(proposal["watch"], reassessment.UNKNOWN)
+            lines.extend(f"Watch {name}: {value}" for name, value in basis.items())
+            if blocked := reassessment.blockers(basis):
+                lines.append("Approval needs verified inputs: " + ", ".join(blocked))
         lines.extend([f"Proposed terms: {proposal['terms']}", f"Reason: {proposal['reason']}"])
     if not policy:
         lines.append(f"Authority unknown. The approved team revision has no {FILE}.")
@@ -207,6 +224,8 @@ def review(clone: Path, item: Question, decision_type: str, draft: object | None
     if proposal:
         context = {"team_revision": revision, "task": item.events[0]["task"], "id": item.identifier, "type": kind,
                    "history": list(item.events), "incomplete": incomplete, "proposal": proposal}
+        if basis:
+            context["basis"] = basis
         lines.append("Review reference: " + hashlib.sha256(canonical_json(context).encode()).hexdigest())
     if item.decision_lines:
         lines.append("Preview only. The shared decision history follows separately.")

@@ -344,6 +344,8 @@ A record that fails is left out of every state, brief, and history, and the read
 | Task event | `tug.task-event/1` | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `step`, `results`, `next_action`, `agent`; and `story` at the step `started`, `choice` at `choice-made`, `state` at `checkpoint` |
 | Report | `tug.report/1`; `tug.report/2` for a pull request report; `tug.report/4` for analysis with ownership | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
 | Question report | `tug.report/6` | Report position, session and team revision, `report` set to `question`, and a `question` object |
+| Assumption report | `tug.report/10` | Report position, session, team revision, `report: assumption` and an `assumption` object |
+| Decision with watched inputs | `tug.report/12` | Personal decision with a signed `proposal.watch` and a snapshot for approvals and rejections |
 | Decision report | `tug.report/8` | Report position, session and team revision, `report` set to `decision`, a `decision` object and an SSH `proof` |
 | Session summary | `tug.session-summary/1` | `branch`, `commit`, `session`, `surface` (both required), `summary`, `files_touched`, `decisions`, `open_questions` |
 | Handover note | `tug.handover/1` | `branch`, `commit`, `session`, `surface`, `reason`, `next_steps` |
@@ -354,6 +356,21 @@ A record that fails is left out of every state, brief, and history, and the read
 - A check result is `passed`, `failed`, `blocked`, or `untested`. The four stay distinct: blocked and untested are never shown as passed.
 - The nested fields of events and reports are defined in `src/tugboat/records.py`.
 - An analysis with ownership has `ownership.owners` and `ownership.reason`. Each owner row has `app`, `module` and `owner`. `module` is `null` for an app owner. If ownership is unavailable, `owners` is empty and `reason` gives the cause. Older readers skip the newer report schema.
+
+### Assumptions and reassessment
+
+Each assumption belongs to one tracker story and app repository. The opening report ID identifies the assumption.
+The `add` event stores `statement`, `source`, `confidence`, `impact`, `verify`, `owner` and `work`.
+The `assess` event stores `status`, `evidence` and `seen`. Each `seen` entry maps a reviewed ID to the SHA-256 digest of its record.
+Both events store `action`, `id`, `watch` and `basis`. The input names in `watch` must match the keys in `basis`.
+The opening defines the inputs for all later assessments. Concurrent assessments leave the assumption unverified until a new assessment covers both.
+A changed input produces the derived status `outdated`. Reading records never writes an assessment.
+
+A watched proposal uses the same [input names](../README.md#reassess-only-the-affected-work).
+Only a proposal can refer to an assumption. Approvals and rejections carry a signed `basis`.
+The basis stores states, dates through their selectors, commit IDs and digests. It omits tracker descriptions and criterion text.
+The reader compares the signed snapshot with current local observations. An unknown input cannot establish approval.
+The original decision schemas exclude watched proposals. Older readers skip the new schemas.
 
 ### Advisory question events
 

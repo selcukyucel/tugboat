@@ -243,7 +243,7 @@ def _waiting_questions(address: TeamRepoAddress, repo: Path, issues: list[Issue]
     kept, _ = taskstate.within_window(checked.listing.records)
     questions = questionstate.compute(kept, now.repo, partial=checked.listing.cut_short, incomplete=questionstate.gaps(checked))
     selected = [q for q in questions if q.key.casefold() in keys]
-    reviewed = decisionstate.apply(address, selected, kept, checked, now.repo, now.commit)
+    reviewed = decisionstate.apply(address, selected, kept, checked, now.repo, now.commit, repo)
     lines = []
     for q in reviewed:
         if reminder := waiting.reminder(q):

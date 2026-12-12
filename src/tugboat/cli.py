@@ -736,6 +736,7 @@ def _checks(args: argparse.Namespace) -> int:
         remote = detect.remote_address(repo)
         outcomes = checkrun.run(repo, build, remote.slug if remote else repo.name, only=tuple(args.step or ()), minutes=args.minutes)
         print(checkrun.record(repo, address, outcomes, key=args.key, session=args.session, surface=args.surface))
+        _print_reassessment(repo, address, args.key)
         return EXIT_OK
     if args.action == "show":
         try:
@@ -1160,6 +1161,17 @@ def _stories(args: argparse.Namespace) -> int:
 
             compare = storychanges.discussion if args.action == "discussion" else storychanges.compare
             print(compare(address, working.profile, args.key, _local_json(args.file)))
+            if args.action == "changes":
+                from tugboat import apprepo, teamcopy
+                from tugboat.address import parse_team_repo_address
+
+                try:
+                    repo = apprepo.find_app_repo(".")
+                    state = teamcopy.read_state(repo)
+                except TugError:
+                    state = None
+                if state and parse_team_repo_address(state["team_repo"]) == address:
+                    _print_reassessment(repo, address, args.key)
             return EXIT_OK
         if args.action in ("sprint", "standup", "release"):
             from tugboat import apprepo, storyreport
@@ -1263,6 +1275,26 @@ def _change_log(args: argparse.Namespace) -> int:
         given = read_json_file(args.file)
     verified = read_json_file(args.stories) if args.stories else []
     print(changelog.render(given, verified), end="")
+    return EXIT_OK
+
+
+def _print_reassessment(repo, address, key):
+    from tugboat import assumptions
+
+    for line in assumptions.alerts(repo, address, key):
+        print(line)
+
+
+def _configure_assumption(parser: argparse.ArgumentParser) -> None:
+    from tugboat import assumptions
+
+    assumptions.configure(parser)
+
+
+def _assumption(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, assumptions
+
+    print(assumptions.run(apprepo.find_app_repo("."), _team_repo_of(None), args))
     return EXIT_OK
 
 
@@ -1456,6 +1488,7 @@ def _task(args: argparse.Namespace) -> int:
         if done.workspace != repo:
             print(taskstart.set_up_worktree(done.workspace, address))
             print(f"Open the new worktree in your agent tool to work there: {done.workspace}")
+        _print_reassessment(done.workspace, address, args.key)
         return _offer_publish(address, "the claim" if len(done.written) == 2 else "the resume event") if done.written else EXIT_OK
     started = taskstart.start(repo, address, args.key, login=args.login, branch=args.branch, worktree=args.worktree, base=args.base, session=args.session, surface=args.surface)
     for line in taskstart.render(args.key, started, repo):
@@ -1773,7 +1806,9 @@ def _analysis(args: argparse.Namespace) -> int:
 def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     compare = actions.add_parser("compare", help="compare fresh tracker criteria with the last read and any acceptance report")
-    compare.add_argument("--file", metavar="FILE", default="-", help="the configured criteria field or description, or - for standard input")
+    source = compare.add_mutually_exclusive_group()
+    source.add_argument("--file", metavar="FILE", default="-", help="the configured criteria field or description, or - for standard input")
+    source.add_argument("--unavailable", action="store_true", help="mark watched criteria unverified after a failed or partial read")
     compare.add_argument("--key", required=True, metavar="KEY", help="the held task whose criteria were read")
     criteria = actions.add_parser("criteria", help="take the acceptance criteria out of the story's text, as the project keeps them", description="Take the acceptance criteria out of the story's text that the agent read from the tracker, from the source the project profile names, each with its tracker text, numbered. Without --file, says where the criteria are kept. A story with no criteria there gives a blocked report at once. Run by the skill `tug-acceptance-report`.")
     criteria.add_argument("--file", metavar="FILE", help="the story's text: its body for a section or a task list, the field's value for a field")
@@ -1805,6 +1840,11 @@ def _acceptance(args: argparse.Namespace) -> int:
         if found is None:
             raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
         task_state, _now = found
+        if args.action == "compare" and args.unavailable:
+            acceptance.unavailable(repo, task_state.task)
+            print("Unverified criteria. The last complete comparison is unchanged.")
+            _print_reassessment(repo, address, task_state.task["key"])
+            return EXIT_OK
         where = f"{source['kind']} \"{source['name']}\"" if source else None
         if not args.file:
             if where is None:
@@ -1824,6 +1864,7 @@ def _acceptance(args: argparse.Namespace) -> int:
                 raise TugError("choose the acceptance criteria source with tug-criteria-source first")
             criteria, _ = acceptance.tracker_criteria(task_state.task, source, text)
             print(acceptance.compare(repo, task_state, criteria))
+            _print_reassessment(repo, address, task_state.task["key"])
             return EXIT_OK
         from tugboat import checkpoint
 
@@ -1835,6 +1876,7 @@ def _acceptance(args: argparse.Namespace) -> int:
         criteria = acceptance.take_criteria(repo, task_state.task, source, text)
         if source:
             print(acceptance.compare(repo, task_state, criteria))
+            _print_reassessment(repo, address, task_state.task["key"])
         if not criteria:
             said, page = acceptance.record(repo, address, acceptance.judge(repo, None, acceptance.read_pending(repo)), key=args.key)
             print(f"Blocked: {said} The page: {page.relative_to(repo).as_posix()}")
@@ -1859,6 +1901,7 @@ def _acceptance(args: argparse.Namespace) -> int:
         print(f"Note: {note}.")
     print(said)
     print(f"The page: {page.relative_to(repo).as_posix()} (and the same as Markdown beside it).")
+    _print_reassessment(repo, address, args.key)
     return EXIT_OK
 
 
@@ -2037,6 +2080,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Discover tracker fields, filter assignments, compare stories and discussions, and report progress and release readiness.", _stories, _configure_stories),
     Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
+    Command("assumption", "Track assumptions and review changed evidence", _assumption, _configure_assumption),
     Command("question", "Keep independent story questions and answers across sessions", _question, _configure_question),
     Command("options", "Preview alternatives for a story without starting work or recording a choice", _options, _configure_options),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),

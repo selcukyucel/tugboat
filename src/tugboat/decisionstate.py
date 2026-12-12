@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
-from tugboat import confirmation, decisionpolicy, paths, records, recordverify, signing, teamcopy, waiting
+from tugboat import confirmation, decisionpolicy, paths, reassessment, records, recordverify, signing, teamcopy, waiting
 from tugboat.address import TeamRepoAddress
 from tugboat.confirmation import digest
 from tugboat.errors import TugError
@@ -50,7 +51,7 @@ def describe(record: Record) -> str:
 
 class Review:
     def __init__(self, address: TeamRepoAddress, item: Question, repo: str, commit: str | None,
-                 kept: list[Stored], checked: recordverify.Checked, partial: bool):
+                 kept: list[Stored], checked: recordverify.Checked, partial: bool, checkout: Path | None = None):
         self.item, self.repo, self.commit = item, repo.casefold(), commit
         self.clone = paths.team_repo_clone(address)
         self.revision = teamcopy.approved_revision(self.clone)
@@ -62,6 +63,7 @@ class Review:
         if partial or not item.details or len(openings) != 1 or item.status == "unverified":
             raise TugError("incomplete question history. Run `tug sync` before deciding")
         self.opening = openings[0]
+        self.inputs = reassessment.Inputs(address, checkout, self.opening["task"], repo, commit, kept, checked, partial, self.revision)
         self.scope = [r.casefold() for r in item.details["repos"]]
         self.answers = [r for r in item.events if r["question"]["action"] == "respond"]
         if any(record_path(r) not in checked.published for r in [self.opening, *self.answers]):
@@ -196,6 +198,7 @@ class Review:
             raise TugError("the exact proposal needs a review before resolution")
 
     def outcome(self) -> tuple[str, str]:
+        self.needs_reassessment = False
         self.deferrals.clear()
         status, message = self._outcome()
         pending = []
@@ -266,6 +269,23 @@ class Review:
         if rule["mode"] == "final" and not resolutions:
             return "pending", f"Waiting for a final decision by {rule['final']}."
         self.decided_proposal = digest(p)
+        if "watch" in p:
+            for r in active:
+                # A later resolution explicitly names and replaces prior resolutions.
+                if any(r["id"] in other["decision"]["seen"] and other["decision"]["action"] == "resolve"
+                       and (rule["mode"] != "all" or other["decision"]["role"] == r["decision"]["role"])
+                       for other in active):
+                    continue
+                before = r["decision"]["basis"]
+                changed, missing = reassessment.changes(before, self.inputs.snapshot(p["watch"], before))
+                if changed or missing:
+                    self.needs_reassessment = True
+                    self.decided_proposal = None
+                    if missing:
+                        changed.append("unverified inputs: " + ", ".join(missing))
+                    return ("pending" if not missing else "unverified",
+                            f"Review required for {self.item.details['scope']}. " + ". ".join(changed) +
+                            f". Earlier reason: {r['decision']['reason']} Proposal: {p['reason']}")
         if selected["choice"] == "reject":
             return "rejected", f"Rejected proposal {digest(p)[:12]}. Choose another approach."
         waiting = []
@@ -287,12 +307,13 @@ class Review:
             else:
                 waiting.append(f"Condition {number} pending for {condition['role']} on {condition['commit']}: {condition['evidence']} ({reason})")
         if waiting:
+            self.needs_reassessment = True
             return "pending", "\n".join(waiting)
         return "approved", f"Approved proposal {digest(p)[:12]} for {self.repo} only. {p['terms']}"
 
 
 def apply(address: TeamRepoAddress, items: list[Question], kept: list[Stored], checked: recordverify.Checked,
-          repo: str, commit: str | None) -> list[Question]:
+          repo: str, commit: str | None, checkout: Path | None = None) -> list[Question]:
     """Use the same result for show, list, the session brief and handovers."""
     from tugboat import questionstate, recordstore
 
@@ -306,12 +327,13 @@ def apply(address: TeamRepoAddress, items: list[Question], kept: list[Stored], c
             continue
         partial = checked.listing.cut_short or recordstore.task_path(q.events[0]["task"]).casefold() in gaps
         try:
-            review = Review(address, q, repo, commit, kept, checked, partial)
+            review = Review(address, q, repo, commit, kept, checked, partial, checkout)
             status, message = review.outcome()
             lines = [message, *review.notes]
             reference = review.decided_proposal
             dates = [date.fromisoformat(d["until"]) for d in review.deferrals if "until" in d]
-            q = q._replace(deferred=bool(review.deferrals), review_on=min(dates, default=None))
+            q = q._replace(deferred=bool(review.deferrals), review_on=min(dates, default=None),
+                           needs_reassessment=review.needs_reassessment)
         except (TugError, OSError) as error:
             reference = None
             status, lines = "unverified", [f"Decision unavailable: {error}"]

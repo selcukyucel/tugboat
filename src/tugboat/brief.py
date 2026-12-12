@@ -399,11 +399,17 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
     from tugboat import decisionstate, questionstate
 
     questions = questionstate.compute(kept, now.repo, partial=listing.cut_short, incomplete=questionstate.gaps(checked))
-    questions = decisionstate.apply(address, questions, kept, checked, now.repo, now.commit)
+    questions = decisionstate.apply(address, questions, kept, checked, now.repo, now.commit, repo)
     if shown:
         key = shown[0].state.task["key"].casefold()
         questions.sort(key=lambda q: q.key.casefold() != key)
+    from tugboat import assumptions
+
     lines = questionstate.summary(questions, at=at)
+    risks = assumptions.summaries(repo, address, now, kept, checked)
+    lines.extend(risks[:3])
+    if len(risks) > 3:
+        lines.append(f"{len(risks) - 3} more assumptions need review. Run `tug assumption list KEY`.")
     if lines and (checked.unverified or listing.unreadable or listing.cut_short):
         lines.append("Partial local history. Some questions or answers may be missing.")
     if not shown:

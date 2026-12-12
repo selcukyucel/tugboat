@@ -51,6 +51,7 @@ class Facts(NamedTuple):
     files: tuple[str, ...]  # the files changed since the base
     acceptance: dict[str, Any]  # the acceptance report recorded for this commit
     results: tuple[Any, ...]  # the newest result of each check, with what makes one stale
+    reviews: tuple[str, ...] = ()
 
 
 def _ask(repo: Path, *args: str) -> str | None:
@@ -86,7 +87,9 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     base = analysis.candidate_base(repo, state, default_branch)
     listed = _ask(repo, "diff", "--name-only", "--no-renames", base, "HEAD") if base else None
     files = tuple(path for path in (listed or "").splitlines() if path)
-    return Facts(state, now, commit, base, files, report, tuple(state.results))
+    from tugboat import assumptions
+
+    return Facts(state, now, commit, base, files, report, tuple(state.results), tuple(assumptions.alerts(repo, address, held.task["key"])))
 
 
 def render_facts(found: Facts) -> str:
@@ -108,6 +111,7 @@ def render_facts(found: Facts) -> str:
         for number, item in enumerate(report["criteria"], start=1):
             evidence = f" Evidence: {item['evidence']}" if item["evidence"] else ""
             lines.append(f"  {number}. [{item['status']}] {item['text']}{evidence}")
+    lines.extend(found.reviews)
     lines.append("Results at this commit:")
     for result in found.results:
         state = f"stale, because {' and '.join(result.stale)}" if result.stale else result.status
@@ -131,6 +135,7 @@ def _risks_from_results(found: Facts) -> list[str]:
     for number, item in enumerate(report["criteria"], start=1):
         if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}:
             lines.append(f"Criterion {number} is {item['status'].replace('-', ' ')}: {item['text']}")
+    lines.extend(found.reviews)
     return [line if len(line) <= 300 else line[:297] + "..." for line in lines]
 
 

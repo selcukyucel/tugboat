@@ -67,7 +67,7 @@ The developer picks the story. You read the list from the tracker, keep it with 
    Do not use another chat's identity. Omit both options when the host supplies no usable identity.
    In a new chat opened in the worktree, resume the task with that chat's identity when the user requests work.
 
-   Show what it printed. After a successful start, follow the daily loop once in the task checkout. Run the story change and discussion checks from `tug-story-report`. Read the configured field or description as in `tug-acceptance-report`. Run `tug acceptance compare --key <key>` with that input on standard input. Do not run the acceptance judgement yet. If the source is unavailable, mark the comparison unverified.
+   Show what it printed. After a successful start, follow the daily loop once in the task checkout. Run the story change and discussion checks from `tug-story-report`. Read the configured field or description as in `tug-acceptance-report`. Run `tug acceptance compare --key <key>` with that input on standard input. Do not run the acceptance judgement yet. If the source is unavailable, run `tug acceptance compare --key KEY --unavailable`. Report the comparison as unverified.
 
    When it warns that another machine holds the story, tell the developer who and since when; they decide whether to go on. The claim is written on this machine. Offer to publish it with `tug records publish --yes`, so that other machines see it; run that only when the developer says yes.
 

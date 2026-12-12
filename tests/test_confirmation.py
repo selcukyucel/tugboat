@@ -72,6 +72,91 @@ class PersonalDecisions(Commands, StartCase):
             self.assertIn(identifier, out)
         return identifier
 
+    def test_only_the_watched_approval_needs_review(self):
+        from test_assumptions import SERVICE, refresh
+        from test_questions import TAX
+
+        self.update_policy()
+        self.open_for_review(scope=TAX)
+        independent = self.identifier
+        self.decide()
+        self.share()
+        self.open_for_review()
+        self.draft["watch"] = ["dependency:" + SERVICE]
+        self.file.write_text(json.dumps(self.draft))
+        self.decide(error="cannot approve")
+        refresh(self, "open")
+        args = ("review", KEY, self.identifier, "--type", "design", "--file", str(self.file))
+        preview = self.question(*args)
+        self.assertIn("Watch dependency:" + SERVICE + ": open", preview)
+        vote = self.decide()
+        self.share()
+        self.assertIn("(approved)", self.show())
+        decision = next(r for r in self.mine() if r["id"] == vote)
+        self.assertEqual(decision["schema"], "tug.report/12")
+        with self.assertRaises(DataError):
+            records.validate_record({**decision, "schema": "tug.report/8"})
+        refresh(self, "done", complete=False)
+        self.assertIn("(unverified)", self.show())
+        text = refresh(self, "done")
+        self.assertIn("Review required for Fee label", text)
+        self.assertNotIn(independent, text)
+        self.assertIn("(approved)", self.question("show", KEY, independent))
+        self.assertIn("open to done", text)
+        self.assertIn("Reviewed the exact scope", text)
+        self.assertNotEqual(preview.split("Review reference: ")[1].splitlines()[0],
+                            self.question(*args).split("Review reference: ")[1].splitlines()[0])
+        self.assertIn("(pending)", self.show())
+        self.decide(action="resolve", extra=("--addresses", vote))
+        self.share()
+        self.assertIn("(approved)", self.show())
+
+    def test_changed_input_during_confirmation_aborts_and_rejection_can_need_review(self):
+        from test_assumptions import SERVICE, refresh
+        from tugboat import confirmation, profile, storychanges
+
+        self.update_policy()
+        self.open_for_review()
+        self.draft["watch"] = ["dependency:" + SERVICE]
+        self.file.write_text(json.dumps(self.draft))
+        refresh(self, "open")
+        sign = confirmation.sign
+
+        def finish(*args):
+            sign(*args)
+            storychanges.compare(self.address, profile.load(self.address).profile, KEY,
+                                 {"key": KEY, "links": [{"key": SERVICE, "kind": "depends-on", "state": "done"}]})
+
+        with mock.patch.object(confirmation, "sign", side_effect=finish):
+            self.decide(error="watched inputs changed")
+        self.decide(choice="reject")
+        self.share()
+        self.assertIn("(rejected)", self.show())
+        refresh(self, "open")
+        self.assertIn("done to open", self.show())
+        self.assertIn("(pending)", self.show())
+
+    def test_approval_uses_only_shared_confirmed_assumptions(self):
+        from test_assumptions import FIELDS, METHOD
+
+        to_contract_2(self)
+        self.update_policy()
+        self.open_for_review()
+        identifier = self.tug(self.ios, "assumption", "add", KEY, *FIELDS, *METHOD)[1].split()[2]
+        self.draft["watch"] = ["assumption:" + identifier]
+        self.file.write_text(json.dumps(self.draft))
+        self.assertEqual(self.tug(self.ios, "assumption", "assess", KEY, identifier, "--status", "confirmed", "--evidence", "Owner checked")[0], 0)
+        self.decide(error="cannot approve")
+        self.share()
+        vote = self.decide()
+        self.assertEqual(next(r for r in self.mine() if r["id"] == vote)["schema"], "tug.report/13")
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.assertEqual(self.tug(self.ios, "assumption", "assess", KEY, identifier, "--status", "disproved", "--evidence", "Scope changed")[0], 0)
+        self.assertIn("(unverified)", self.show())
+        self.share()
+        self.assertIn("confirmed to disproved", self.show())
+
     def test_requires_a_person_and_a_separate_proof_then_publication(self):
         self.update_policy()
         self.open_for_review()

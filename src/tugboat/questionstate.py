@@ -26,6 +26,7 @@ class Question(NamedTuple):
     review_on: date | None = None
     review_zone: tzinfo = timezone.utc
     calendar_missing: bool = False
+    needs_reassessment: bool = False
 
 
 def _scope(event: dict[str, Any]) -> frozenset[str]:
@@ -104,7 +105,7 @@ def summary(questions: Sequence[Question], *, at: datetime | None = None) -> lis
         lines.append(first.decision_lines[0])
     elif first.status == "conflict":
         lines.append("Answers disagree. Review both before relying on either.")
-    if first.status == "unverified":
+    if first.status == "unverified" and not first.needs_reassessment:
         lines.append("Question history is incomplete. Check the missing records.")
     if expiring(pending, at):
         lines.append("Some question history expires within 30 days. Review it before the next handover.")

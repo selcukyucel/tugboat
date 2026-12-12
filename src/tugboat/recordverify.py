@@ -289,7 +289,7 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
         else:
             unverified.append(Unverified(item.path, reason))
     published = frozenset()
-    if any(item.record.get("report") in ("question", "decision") for item in used):
+    if any(item.record.get("report") in ("question", "decision", "assumption") for item in used):
         try:
             head, remote = git("rev-parse", "HEAD", recordstore.REMOTE_REF, cwd=store).splitlines()
             if head == remote:

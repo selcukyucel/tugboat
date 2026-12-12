@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from tugboat import brief, confirmation, decisionstate, profile, questionstate, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy, waiting
+from tugboat import brief, confirmation, decisionstate, profile, questionstate, reassessment, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy, waiting
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
 from tugboat.taskstart import _base_record
@@ -72,7 +72,7 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
     items = questionstate.compute(kept, now.repo, task=task, partial=checked.listing.cut_short, incomplete=gaps)
     export = getattr(args, "proposal", None)
     if args.action not in confirmation.ACTIONS and export is None:
-        items = decisionstate.apply(address, items, kept, checked, now.repo, now.commit)
+        items = decisionstate.apply(address, items, kept, checked, now.repo, now.commit, repo)
     if not task:
         scoped = []
         for item in items:
@@ -125,7 +125,7 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
         if export is not None:
             from tugboat.strict_json import pretty_json
 
-            review = decisionstate.Review(address, selected, now.repo, now.commit, kept, checked, partial)
+            review = decisionstate.Review(address, selected, now.repo, now.commit, kept, checked, partial, repo)
             for vote in review.history:
                 if vote["id"] == export:
                     return pretty_json(vote["decision"]["proposal"]).rstrip()
@@ -135,7 +135,10 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
         if args.action == "review":
             from tugboat import decisionpolicy, paths
 
-            preview = decisionpolicy.review(paths.team_repo_clone(address), selected, args.decision_type, draft, partial=partial)
+            inputs = reassessment.Inputs(address, repo, selected.events[0]["task"], now.repo, now.commit, kept, checked,
+                                          partial, now.team_repo_revision)
+            preview = decisionpolicy.review(paths.team_repo_clone(address), selected, args.decision_type, draft,
+                                             partial=partial, inputs=inputs)
             reports = []
             history = selected.decision_lines
             if draft:
@@ -180,7 +183,7 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
 
     if not now.login or not now.commit:
         raise TugError("personal confirmation requires a team signing account and an app commit")
-    review = decisionstate.Review(address, selected, now.repo, now.commit, kept, checked, partial)
+    review = decisionstate.Review(address, selected, now.repo, now.commit, kept, checked, partial, repo)
     if now.team_repo_revision != review.revision:
         raise TugError("the app has an older team revision. Run `tug sync` before deciding")
     proposal = decisionpolicy.proposal(draft)
@@ -213,6 +216,10 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
         event.update(choice=args.choice)
         if getattr(args, "via", None) is not None:
             event.update(via=args.via)
+    if "watch" in proposal:
+        record["schema"] = records.schema_name(records.REPORT, records.WATCHED_VERSION[now.contract])
+        if event.get("choice") in ("approve", "reject"):
+            event["basis"] = review.inputs.snapshot(proposal["watch"])
     d = record["decision"] = confirmation.validate(event, record)
     rule = review.authorize(record)
     if args.action in ("delegate", "escalate", "defer") and review.outcome()[0] in ("approved", "rejected"):
@@ -222,6 +229,8 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
              selected.details["text"], f"Scope: {selected.details['scope']}", f"Team revision: {review.revision}",
              f"Proposal: {proposal['terms']}", f"Reason for proposal: {proposal['reason']}",
              "Proposed repositories: " + ", ".join(proposal["repos"])]
+    for name in proposal.get("watch", []):
+        lines.append(f"Watch {name}: {d.get('basis', {}).get(name, 'no approval')}")
     for i, c in enumerate(proposal["conditions"], 1):
         lines.append(f"Condition {i} for {c['repo']} at {c['commit']}: {c['role']} must verify {c['evidence']} "
                      f"({c.get('check', 'reviewer selects the check')}).")
@@ -242,6 +251,14 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
     confirmation.sign(address, review.clone, record, review.signers, "\n".join(lines))
     if teamcopy.approved_revision(review.clone) != review.revision or git("rev-parse", "HEAD", cwd=repo) != now.commit:
         raise TugError("the team revision or app commit changed during confirmation. Review again")
+    if "basis" in d:
+        task = review.opening["task"]
+        fresh = recordverify.load(address, task)
+        history, _ = taskstate.within_window(fresh.listing.records)
+        incomplete = fresh.listing.cut_short or bool(questionstate.gaps(fresh))
+        inputs = reassessment.Inputs(address, repo, task, now.repo, now.commit, history, fresh, incomplete, review.revision)
+        if incomplete or inputs.snapshot(proposal["watch"]) != d["basis"]:
+            raise TugError("watched inputs changed during confirmation. Review again")
     if recordcheck.prepare(record) != record:
         raise TugError("the decision changed during validation. No record was written")
     recordcheck.write(address, record)

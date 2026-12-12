@@ -215,7 +215,7 @@ def start(
     if commit is None:
         raise TugError("this repo has no commit yet, so a task cannot say where it starts.")
     if any(q.decision_lines for q in loaded.questions):
-        loaded = loaded._replace(questions=taskstate.load(address, story.task, remote.slug, commit=commit).questions)
+        loaded = loaded._replace(questions=taskstate.load(address, story.task, remote.slug, commit=commit, checkout=workspace).questions)
     current_branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
     if earlier is not None:
         written = ()
@@ -315,7 +315,7 @@ def release(
     task = _task_of(key, address)
     recordverify.fetch(address)
     commit = _ask(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-    loaded = taskstate.load(address, task, remote.slug, commit=commit)
+    loaded = taskstate.load(address, task, remote.slug, commit=commit, checkout=repo)
     if loaded.state is None or not any(claim.author.lower() == author.lower() for claim in loaded.state.claims):
         raise TugError(f"{author} holds no claim on {key} in {remote.slug}, so there is nothing to release.")
     if commit is None:
@@ -454,7 +454,7 @@ def resume(
     if commit is None:
         raise TugError("this repo has no commit yet.")
     if any(q.decision_lines for q in loaded.questions):
-        loaded = loaded._replace(questions=taskstate.load(address, task, remote.slug, commit=commit).questions)
+        loaded = loaded._replace(questions=taskstate.load(address, task, remote.slug, commit=commit, checkout=workspace).questions)
     branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
     written: tuple[Stored, ...] = ()
     new_claim = not holds or state.handover is not None

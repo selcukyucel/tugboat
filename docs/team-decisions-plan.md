@@ -130,6 +130,10 @@ A timeout, greeting or ambiguous reply selects nothing. A clear reply to one que
 
 ### Phase 4 — Manage uncertainty and delays
 
+**D11 and D13** — [Assumption tracking and review](../README.md#track-an-assumption) use explicit links to local observations and published evidence.
+Status, resume, question review and QA preparation report affected work. A tracker refresh requires input from the tracker connection.
+Existing personal decisions retain their original scope and team revision checks.
+
 **Development status** — D12 has started. Status, question history and current stand-up drafts show local reminders.
 Clock tests cover holidays, weekends, local midnight and missing opening records. No reminder sends a message or changes a decision.
 
