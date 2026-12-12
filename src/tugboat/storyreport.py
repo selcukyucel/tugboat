@@ -317,7 +317,8 @@ def _release_evidence(issue: Issue, repos: set[str], reports: dict[tuple[str, st
     return gaps
 
 
-def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Issue], version: str, complete: bool) -> list[str]:
+def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Issue], version: str, complete: bool,
+             checkout: Path | None = None) -> list[str]:
     repos = {r["github"].casefold() for r in profile["app_repos"]}
     reports = {}
     listing = recordstore.read_all(address)
@@ -325,6 +326,11 @@ def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Iss
         record = stored.record
         if record.get("report") in (records.PULL_REQUEST, records.QA_PACK) and record["task"]["tracker"] == profile["tracker"]["kind"]:
             reports[record["task"]["key"].casefold(), record["repo"].casefold(), record["report"]] = record["commit"]
+    from tugboat import recordverify, risks
+
+    checked = None
+    if any("exception" in s.record["decision"]["proposal"] for s in listing.records if s.record.get("report") == records.DECISION):
+        checked = recordverify.load(address, listing=listing)
     lines = [f"Release {one_line(version, 200)} — advisory evidence check"]
     if listing.cut_short or listing.unreadable:
         lines.append("Local record history is incomplete.")
@@ -333,12 +339,19 @@ def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Iss
     passed = 0
     for issue in issues:
         gaps = _release_evidence(issue, repos, reports)
+        decisions = []
+        if checked:
+            task = {"tracker": profile["tracker"]["kind"], "key": issue.key}
+            for entry in issue.raw.get("evidence") or []:
+                slug = entry["repo"].strip().casefold()
+                decisions.extend(risks.lines(address, task, slug, entry["commit"], checkout=checkout, checked=checked, gaps=gaps))
         if not gaps:
             passed += 1
         lines.append(issue.label + " — " + (", ".join(gaps) if gaps else "evidence complete"))
         for entry in issue.raw.get("evidence") or []:
             if entry["commit"]:
                 lines.append(f"  {entry['repo'].strip()} candidate {entry['commit'].strip()[:12]}")
+        lines.extend("  " + line for line in decisions)
         for (key, repo, kind), sha in reports.items():
             if key == issue.key.casefold():
                 lines.append(f"  Recorded {kind} in {repo} at {sha[:12]}")
@@ -407,5 +420,5 @@ def render(address: TeamRepoAddress, profile: dict[str, Any], kind: str, data: o
         if today == date.today():
             lines.extend(_waiting_questions(address, repo, selected))
     else:
-        lines.extend(_release(address, profile, selected, version, complete and not unknown))
+        lines.extend(_release(address, profile, selected, version, complete and not unknown, repo))
     return "\n".join(lines)

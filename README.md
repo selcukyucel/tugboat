@@ -1407,6 +1407,100 @@ The recipient must also sign and publish the response.
 A referral grants no permission to delegate again, verify evidence or override a final decision.
 Withdrawing the referral cancels votes that depend on it. Tugboat sends no messages and changes no tracker entries.
 
+### Review a temporary risk exception
+
+This feature is on the Phase 5 development branch. Version 0.68.0 does not include it.
+Use it when a team must decide what to do about a verified failure.
+The original result remains visible in the checkpoint, QA pack, story progress and release report.
+An accepted risk cannot authorise deployment or satisfy a required check.
+
+#### Set the authority
+
+Exceptions are disabled unless the team names a rule, source, repository and decision authority.
+The following example lets the lead review an unmet localisation criterion under the adopted rule `IOS-004`.
+
+1. Update all participating machines to a version that supports exceptions.
+2. Check that the team adopted `policies/ios/IOS-004.md`.
+3. Add this entry to the `rules` array in the [decision policy](#example-team-policy).
+
+   ```json
+   {
+     "type": "localisation-risk",
+     "repo": "acme/shop-ios",
+     "mode": "one",
+     "roles": ["lead"],
+     "exceptions": [{"rule": "IOS-004", "source": "acceptance"}]
+   }
+   ```
+
+4. Propose the amended policy for team review.
+5. Run `tug sync` after the team merges it.
+
+Each permitted source identifies one kind of evidence. A decision covers one specific failure.
+
+| Policy source | Proposal source | Required published evidence |
+|---|---|---|
+| `check:test` | `check:test` | The named check failed. |
+| `analysis` | `finding:1` | The first finding names the permitted rule in a failed analysis. |
+| `acceptance` | `criterion:1` | The first criterion has status `not-met` and supporting evidence. |
+
+#### Review the failure
+
+1. Publish the failed report for the candidate commit.
+2. Open a question about the specific scope.
+
+   ```sh
+   tug question open SHOP-123 --text "Can the pilot use the English fee label?" --owner Lead --scope "English pilot on iOS" --reason "Translation is pending."
+   ```
+
+3. Run `tug records publish`.
+4. Replace `ID` with the full question ID.
+5. Run `tug question review SHOP-123 ID --type localisation-risk` to find the report and commit IDs.
+6. Save the proposal as `risk.json`.
+
+   ```json
+   {
+     "key": "SHOP-123",
+     "question_id": "ID",
+     "type": "localisation-risk",
+     "terms": "Accept the untranslated fee label for the English pilot only.",
+     "reason": "The translation arrives after the pilot starts.",
+     "repos": ["acme/shop-ios"],
+     "conditions": [],
+     "exception": {
+       "rule": "IOS-004",
+       "source": "criterion:1",
+       "report_id": "REPORT",
+       "commit": "COMMIT",
+       "impact": "Some customers could see an English label.",
+       "mitigation": "Limit the pilot to English accounts.",
+       "corrective_action": "Add the translation and repeat the label test.",
+       "owner": "Lee",
+       "review_on": "2027-01-12",
+       "expires": "2027-01-15"
+     }
+   }
+   ```
+
+7. Replace the example identifiers, dates and terms with the actual values.
+8. Run `tug question review SHOP-123 ID --type localisation-risk --file risk.json`.
+9. Ask the authorised reviewer to check the exact terms and the failure.
+
+Only a person can sign. The reviewer can use this command in a terminal.
+
+```sh
+tug question confirm SHOP-123 ID --file risk.json --role lead --choice approve --reason "The pilot audience is limited to English accounts."
+```
+
+1. Run `tug records publish` to share the signed decision.
+2. Run `tug question show SHOP-123 ID` to check its current status.
+
+Tugboat shows `risk-accepted` only after it verifies the required signatures and conditions.
+The review date flags the follow-up. The exception ends at the start of the expiry date in UTC.
+A different commit, replacement report, changed team revision or changed watched input requires reassessment.
+Use a new signed decision for an extension. Never edit the original record.
+A release report still requires approval and passing QA for each candidate repository.
+
 ### Track an assumption
 
 A story can have several assumptions. Each one names the work that depends on it.

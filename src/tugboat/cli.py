@@ -1104,6 +1104,21 @@ def _configure_stories(parser: argparse.ArgumentParser) -> None:
     show.add_argument("--team-repo", metavar="ADDRESS", help=team)
 
 
+def _story_checkout(address):
+    """Only use observations from a checkout configured for this team."""
+    from tugboat import apprepo, teamcopy
+    from tugboat.address import parse_team_repo_address
+
+    try:
+        repo = apprepo.find_app_repo(".")
+        state = teamcopy.read_state(repo)
+        if state and parse_team_repo_address(state["team_repo"]) == address:
+            return repo
+    except TugError:
+        pass
+    return None
+
+
 def _stories(args: argparse.Namespace) -> int:
     import json
     from pathlib import Path
@@ -1154,29 +1169,22 @@ def _stories(args: argparse.Namespace) -> int:
         if args.action == "progress":
             from tugboat import teamwork
 
-            print(teamwork.progress(address, working.profile, args.key))
+            print(teamwork.progress(address, working.profile, args.key, checkout=_story_checkout(address)))
             return EXIT_OK
         if args.action in ("changes", "discussion"):
             from tugboat import storychanges
 
             compare = storychanges.discussion if args.action == "discussion" else storychanges.compare
             print(compare(address, working.profile, args.key, _local_json(args.file)))
-            if args.action == "changes":
-                from tugboat import apprepo, teamcopy
-                from tugboat.address import parse_team_repo_address
-
-                try:
-                    repo = apprepo.find_app_repo(".")
-                    state = teamcopy.read_state(repo)
-                except TugError:
-                    state = None
-                if state and parse_team_repo_address(state["team_repo"]) == address:
-                    _print_reassessment(repo, address, args.key)
+            if args.action == "changes" and (repo := _story_checkout(address)):
+                _print_reassessment(repo, address, args.key)
             return EXIT_OK
         if args.action in ("sprint", "standup", "release"):
             from tugboat import apprepo, storyreport
 
-            repo = apprepo.find_app_repo(".") if args.action == "standup" else None
+            repo = _story_checkout(address) if args.action == "release" else None
+            if args.action == "standup":
+                repo = apprepo.find_app_repo(".")
             print(storyreport.render(address, working.profile, args.action, _local_json(args.file),
                                      sprint=getattr(args, "sprint", None), version=getattr(args, "version", None),
                                      day=getattr(args, "date", None), repo=repo))

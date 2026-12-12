@@ -68,8 +68,9 @@ DECISION_VERSION = {1: 8, 2: 9}
 ASSUMPTION = "assumption"
 ASSUMPTION_VERSION = {1: 10, 2: 11}
 WATCHED_VERSION = {1: 12, 2: 13}
+EXCEPTION_VERSION = {1: 14, 2: 15}
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(WATCHED_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(EXCEPTION_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -214,7 +215,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1]):
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -734,17 +735,20 @@ def validate_report(data: object) -> dict[str, Any]:
         return {**common, **_position(record, label), **_session(record, label),
                 "team_repo_revision": _revision(record["team_repo_revision"], "assumption team revision"),
                 "report": ASSUMPTION, "assumption": assumptions.validate(record["assumption"], common)}
-    if version in DECISION_VERSION.values() or version in WATCHED_VERSION.values():
+    if version in (*DECISION_VERSION.values(), *WATCHED_VERSION.values(), *EXCEPTION_VERSION.values()):
         from tugboat import confirmation
 
         require_exact_fields(record, required=base | {"decision", "proof"}, label="decision report")
         common = _common(record, REPORT, label)
         if record["report"] != DECISION or common.get("tool", "tugboat") != "tugboat" or common["task"]["tracker"] == "none":
             raise DataError("a decision requires a Tugboat tracker story")
-        decision = confirmation.validate(record["decision"], common)
-        if ("watch" in decision["proposal"]) != (version in WATCHED_VERSION.values()):
+        position = _position(record, label)
+        decision = confirmation.validate(record["decision"], {**common, **position})
+        if ("exception" in decision["proposal"]) != (version in EXCEPTION_VERSION.values()):
+            raise DataError("risk exceptions require the matching decision schema")
+        if "exception" not in decision["proposal"] and ("watch" in decision["proposal"]) != (version in WATCHED_VERSION.values()):
             raise DataError("watched proposals require the matching decision schema")
-        return {**common, **_position(record, label), **_session(record, label),
+        return {**common, **position, **_session(record, label),
                 "team_repo_revision": _revision(record["team_repo_revision"], "decision team revision"),
                 "report": DECISION, "decision": decision,
                 "proof": confirmation.proof(record["proof"])}

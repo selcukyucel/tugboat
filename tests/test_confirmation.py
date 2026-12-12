@@ -13,7 +13,7 @@ from test_taskstart import KEY, StartCase
 from test_verify_helpers import push_signed
 
 
-class PersonalDecisions(Commands, StartCase):
+class DecisionCase(Commands, StartCase):
     def setUp(self):
         super().setUp()
         self.file = self.tmp / "terms.json"
@@ -72,6 +72,8 @@ class PersonalDecisions(Commands, StartCase):
             self.assertIn(identifier, out)
         return identifier
 
+
+class PersonalDecisions(DecisionCase):
     def test_only_the_watched_approval_needs_review(self):
         from test_assumptions import SERVICE, refresh
         from test_questions import TAX

@@ -138,6 +138,7 @@ The [decision preview](../README.md#preview-decision-authority) reads the policy
 | `substitutes` | Optional field in a role. Up to 50 additional GitHub logins. |
 | `escalate_to` | Optional field in a role. The name of another role. Escalation routes cannot form a loop. |
 | `rules` | 1 to 500 rules. Each has a decision `type` (slug), `repo`, `mode` and 1 to 50 distinct role names in `roles`. |
+| `exceptions` | Optional in a rule. One to 100 distinct pairs of an adopted `rule` ID and a permitted `source`. |
 | `final_role` | Required in a rule with mode `final`. Other modes exclude this field. |
 
 All role references must identify defined roles. Each account can occur only once within a role, including substitutes.
@@ -346,6 +347,7 @@ A record that fails is left out of every state, brief, and history, and the read
 | Question report | `tug.report/6` | Report position, session and team revision, `report` set to `question`, and a `question` object |
 | Assumption report | `tug.report/10` | Report position, session, team revision, `report: assumption` and an `assumption` object |
 | Decision with watched inputs | `tug.report/12` | Personal decision with a signed `proposal.watch` and a snapshot for approvals and rejections |
+| Risk exception | `tug.report/14` | Personal decision with an `exception` in its proposal. Approvals also require `failure_hash`. |
 | Decision report | `tug.report/8` | Report position, session and team revision, `report` set to `decision`, a `decision` object and an SSH `proof` |
 | Session summary | `tug.session-summary/1` | `branch`, `commit`, `session`, `surface` (both required), `summary`, `files_touched`, `decisions`, `open_questions` |
 | Handover note | `tug.handover/1` | `branch`, `commit`, `session`, `surface`, `reason`, `next_steps` |
@@ -394,6 +396,24 @@ Repeated delivery of one record has no additional effect. Distinct answers produ
 Incomplete history or a missing question prevents a definitive answer. The summary author attests only to the summary.
 No question event can approve work, change rules or replace a check.
 All normal signature, secret, publication and six-month retention rules apply.
+
+### Risk exceptions
+
+The [exception workflow](../README.md#review-a-temporary-risk-exception) uses the decision policy and personal signatures.
+One decision type owns each repository, rule and source combination. An exception route requires an explicit exception.
+The team must adopt the applicable rule before enabling the route. Example rules cannot authorise exceptions.
+Secret checks, permission checks and enforced path restrictions remain in force.
+Update every client before enabling the optional policy field. Earlier clients can reject the extended policy and skip the new reports.
+
+The proposal covers exactly one repository. Its conditions use the same commit.
+The `exception` object requires `rule`, `source`, `report_id`, `commit`, `impact`, `mitigation`, `corrective_action`, `owner`, `review_on` and `expires`.
+The opening supplies the scope. The proposal and each signer give their reasons.
+A policy permits a named `check:NAME`, `analysis` or `acceptance`. The proposal identifies a named check, numbered finding or numbered criterion.
+The approver signs the SHA-256 digest of the entire failed report in `failure_hash`.
+The reader requires the same latest published report for the exact story, repository, commit and team revision.
+Simultaneous results, missing evidence and incomplete history cannot establish acceptance.
+Review and expiry dates use UTC. The review must precede expiry. The decision ceases to apply on the expiry date.
+A replacement decision needs its own signatures. Technical results keep their original status.
 
 ### Personal decisions
 

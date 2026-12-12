@@ -87,9 +87,11 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     base = analysis.candidate_base(repo, state, default_branch)
     listed = _ask(repo, "diff", "--name-only", "--no-renames", base, "HEAD") if base else None
     files = tuple(path for path in (listed or "").splitlines() if path)
-    from tugboat import assumptions
+    from tugboat import assumptions, risks
 
-    return Facts(state, now, commit, base, files, report, tuple(state.results), tuple(assumptions.alerts(repo, address, held.task["key"])))
+    reviews = risks.lines(address, state.task, now.repo, commit, checkout=repo)
+    reviews.extend(assumptions.alerts(repo, address, held.task["key"]))
+    return Facts(state, now, commit, base, files, report, tuple(state.results), tuple(reviews))
 
 
 def render_facts(found: Facts) -> str:

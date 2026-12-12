@@ -11,7 +11,7 @@ from tugboat import recordcheck, records, recordstore, recordverify, waiting
 from tugboat.recordstore import Stored
 
 
-CLOSED = frozenset({"answered", "approved", "rejected"})
+CLOSED = frozenset({"answered", "approved", "rejected", "risk-accepted"})
 
 
 class Question(NamedTuple):

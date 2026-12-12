@@ -134,6 +134,9 @@ Add `--file FILE` to preview proposed terms and conditions. Never infer authorit
 Keep omitted repositories pending. A preview, a review reference and a reported answer cannot grant approval.
 Only a person runs `tug question confirm`, `evidence`, `resolve`, `delegate`, `escalate`, `defer` or `withdraw` in a terminal.
 Never enter the confirmation phrase or sign for them. A referral or review date grants no approval.
+For an exception, use the approved team's decision type and one matching published failure.
+Show the original result beside the risk decision. Report pending conditions, the corrective action, owner, review date and expiry.
+An accepted risk never changes a result or authorises release. Require a new signed decision for any extension.
 Keep withdrawn approvals out of recommendations. Identify the affected scope and ask for a fresh review.
 Use `tug question show KEY ID` to check the current repository's decision and conditions after publication and sync.
 Respect objections and missing evidence. Never extend approval to another proposal, repository or build.

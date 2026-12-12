@@ -7,7 +7,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from tugboat import confirmation, decisionpolicy, paths, reassessment, records, recordverify, signing, teamcopy, waiting
+from tugboat import confirmation, decisionpolicy, paths, reassessment, records, recordverify, risks, signing, teamcopy, waiting
 from tugboat.address import TeamRepoAddress
 from tugboat.confirmation import digest
 from tugboat.errors import TugError
@@ -43,6 +43,8 @@ def describe(record: Record) -> str:
     d = record["decision"]
     p = d["proposal"]
     detail = action_text(d)
+    if "exception" in p:
+        detail += " " + risks.details(p["exception"])
     if d["action"] == "resolve":
         detail += " after reviewing " + ", ".join(sorted(d["seen"]))
     return (f"{record['id']} {record['author']} ({d['role']}): {detail}. Reason: {d['reason']}\n"
@@ -75,7 +77,8 @@ class Review:
         self.notes: list[str] = []
         self.decided_proposal: str | None = None
         self.deferrals: list[Record] = []
-        for r in related(item, kept):
+        self.prior = related(item, kept)
+        for r in self.prior:
             if r["repo"].casefold() != self.repo:
                 self.notes.append(f"{r['repo']}: review separately in that repository ({r['id']}).")
                 continue
@@ -134,6 +137,7 @@ class Review:
         rule = self.policy["rules"].get((p["type"], self.repo))
         if not rule:
             raise TugError("no assigned authority for this decision type and repository")
+        risks.authorize(rule, p)
         roles = self.policy["roles"]
         if d["action"] == "withdraw":
             original = self.by_id.get(d["response"])
@@ -225,7 +229,7 @@ class Review:
             elif status == "pending":
                 pending.append(f"{d['role']}: {action_text(d)} ({r['id']}).")
         if pending:
-            if status in ("approved", "rejected"):
+            if status in ("approved", "rejected", "risk-accepted"):
                 self.decided_proposal = None
                 return "pending", "\n".join(pending)
             message = "\n".join([*pending, message])
@@ -233,6 +237,9 @@ class Review:
 
     def _outcome(self) -> tuple[str, str]:
         if not self.votes:
+            if not self.history and any("exception" in r["decision"]["proposal"] and r["repo"].casefold() == self.repo
+                                        for r in self.prior):
+                return "pending", "Earlier team revision. The exception needs a new decision."
             return ("conflict" if self.item.status == "conflict" else "pending", "Waiting for an authorised response.")
         kinds = {r["decision"]["proposal"]["type"] for r in self.votes}
         if len(kinds) != 1:
@@ -288,6 +295,16 @@ class Review:
                             f". Earlier reason: {r['decision']['reason']} Proposal: {p['reason']}")
         if selected["choice"] == "reject":
             return "rejected", f"Rejected proposal {digest(p)[:12]}. Choose another approach."
+        exception = p.get("exception")
+        if exception:
+            try:
+                fingerprint, finding = risks.evidence(self.inputs, exception)
+                if any(r["decision"]["failure_hash"] != fingerprint for r in active):
+                    raise TugError("failure evidence changed")
+            except (TugError, OSError) as error:
+                self.decided_proposal = None
+                self.needs_reassessment = True
+                return "pending", f"Exception inactive: {error}. Review {self.item.details['scope']}."
         waiting = []
         for number, condition in enumerate(p["conditions"], 1):
             if condition["repo"] != self.repo:
@@ -309,6 +326,13 @@ class Review:
         if waiting:
             self.needs_reassessment = True
             return "pending", "\n".join(waiting)
+        if exception:
+            authors = ", ".join(sorted({r["author"] + " (" + r["decision"]["role"] + ")" for r in active}))
+            due = "Review due" if exception["review_on"] <= risks.today() else "Review"
+            return ("risk-accepted", f"Risk accepted by {authors}. {due} {exception['review_on']}. "
+                    f"Expires {exception['expires']} UTC. Owner: {exception['owner']}. "
+                    f"Scope: {self.item.details['scope']}. Failure: {finding}. "
+                    f"Reason: {p['reason']} Mitigation: {exception['mitigation']} Corrective action: {exception['corrective_action']}")
         return "approved", f"Approved proposal {digest(p)[:12]} for {self.repo} only. {p['terms']}"
 
 

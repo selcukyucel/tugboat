@@ -49,6 +49,8 @@ def validate(value: object, common: dict[str, Any]) -> dict[str, Any]:
     proposal = decisionpolicy.proposal(data.get("proposal"))
     if "watch" in proposal and action in ("confirm", "resolve") and data.get("choice") in ("approve", "reject"):
         fields.add("basis")
+    if "exception" in proposal and action in ("confirm", "resolve") and data.get("choice") == "approve":
+        fields.add("failure_hash")
     require_exact_fields(data, required=frozenset(fields), optional=optional, label="decision")
     if proposal["key"] != common["task"]["key"] or common["repo"].casefold() not in proposal["repos"]:
         raise DataError("the proposal does not cover this story and repository")
@@ -58,6 +60,11 @@ def validate(value: object, common: dict[str, Any]) -> dict[str, Any]:
     result = {"action": action, "opening": _hash(data["opening"]), "proposal": proposal,
               "role": validate_slug(data["role"], "role"), "reason": decisionpolicy.line(data["reason"], "decision reason"),
               "seen": {records._record_id(k, "reviewed event"): _hash(v) for k, v in seen.items()}}
+    if "failure_hash" in fields:
+        item = proposal["exception"]
+        if common["commit"] != item["commit"] or common["at"][:10] > item["review_on"]:
+            raise DataError("the exception needs its exact commit and a current or future review date")
+        result["failure_hash"] = _hash(data["failure_hash"])
     if "basis" in fields:
         from tugboat import reassessment
 

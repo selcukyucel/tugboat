@@ -88,6 +88,7 @@ class Inputs:
     def __init__(self, address: TeamRepoAddress, checkout: Path | None, task: dict[str, str], repo: str,
                  commit: str | None, kept: list[Stored], checked: recordverify.Checked, partial: bool, revision: str | None = None):
         self.address, self.checkout, self.task = address, checkout, task
+        self.repo = repo.casefold()
         self.commit, self.partial, self.revision = commit, partial, revision
         self.published = checked.published
         self.records = [s.record for s in kept if s.record["repo"].casefold() == repo.casefold()

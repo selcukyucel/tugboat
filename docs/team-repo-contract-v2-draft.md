@@ -34,6 +34,7 @@ Version 2 lets a second tool, Piper, use the same team repo as Tugboat. Version 
 | Advisory question report | `tug.report/6` | `tug.report/7` | Adds `tool: tugboat`. Only Jira and GitHub stories use questions. |
 | [Assumption report](team-repo-contract.md#assumptions-and-reassessment) | `tug.report/10` | `tug.report/11` | Adds `tool: tugboat`. |
 | [Decision with watched inputs](team-repo-contract.md#assumptions-and-reassessment) | `tug.report/12` | `tug.report/13` | Adds `tool: tugboat`. Keeps personal confirmation. |
+| [Risk exception](team-repo-contract.md#risk-exceptions) | `tug.report/14` | `tug.report/15` | Adds `tool: tugboat`. Retains the signed failure reference and expiry. |
 | [Personal decision report](team-repo-contract.md#personal-decisions) | `tug.report/8` | `tug.report/9` | Adds `tool: tugboat`. Requires an enabled team policy and a separate confirmation signature. |
 | Session summary | `tug.session-summary/1` | `tug.session-summary/2` | C1, C3, C4, C5 |
 | Handover note | `tug.handover/1` | `tug.handover/2` | C1, C3, C4, C5 |

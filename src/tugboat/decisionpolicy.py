@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from tugboat import formats, records, secretscan, teamcopy
+from tugboat import formats, frontmatter, records, secretscan, teamcopy
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import git
 from tugboat.questionstate import Question
@@ -35,7 +35,7 @@ def validate(raw: object, profile: dict[str, Any] | None) -> dict[str, Any]:
         raise DataError("a decision policy needs a project profile")
     if any(secretscan.find(text) for text in records.text_values(data)):
         raise DataError("the decision policy contains sensitive text")
-    repos = {entry["github"].casefold() for entry in profile["app_repos"]}
+    repos = {entry["github"].casefold(): entry["platform"] for entry in profile["app_repos"]}
     roles = {}
     for value in require_list(data["roles"], "roles", minimum=1, maximum=100):
         role = require_object(value, "role")
@@ -63,10 +63,11 @@ def validate(raw: object, profile: dict[str, Any] | None) -> dict[str, Any]:
             target = roles[target]["escalate_to"]
 
     rules = {}
+    assigned = set()
     for value in require_list(data["rules"], "rules", minimum=1, maximum=500):
         rule = require_object(value, "decision rule")
         require_exact_fields(rule, required=frozenset({"type", "repo", "mode", "roles"}),
-                             optional=frozenset({"final_role"}), label="decision rule")
+                             optional=frozenset({"final_role", "exceptions"}), label="decision rule")
         kind = validate_slug(rule["type"], "decision type")
         repo = validate_repo_ref(rule["repo"], "decision repository").casefold()
         if repo not in repos:
@@ -82,6 +83,15 @@ def validate(raw: object, profile: dict[str, Any] | None) -> dict[str, Any]:
         if any(r not in roles for r in required) or (final and final not in roles):
             raise DataError(f"{kind} for {repo} names an unknown role")
         rules[kind, repo] = {"mode": mode, "roles": required, "final": final}
+        if "exceptions" in rule:
+            from tugboat import risks
+
+            exceptions = risks.allowed(rule["exceptions"], repos[repo])
+            for pair in exceptions:
+                if (repo, pair) in assigned:
+                    raise DataError("each permitted exception needs one authority per repository")
+                assigned.add((repo, pair))
+            rules[kind, repo]["exceptions"] = exceptions
     confirmation = require_choice(data.get("confirmation", "off"), "confirmation", frozenset({"off", "ssh"}))
     return {"roles": roles, "rules": rules, "confirmation": confirmation}
 
@@ -91,17 +101,28 @@ def _approved(clone: Path, revision: str) -> dict[str, Any] | None:
     if not git("ls-tree", revision, "--", FILE, cwd=clone):
         return None
 
-    def document(path: str) -> Any:
+    def read(path: str) -> str:
         info = git("ls-tree", "-l", revision, "--", path, cwd=clone).split()
         if len(info) < 4 or info[0] not in {"100644", "100755"} or int(info[3]) > MAX_BYTES:
             raise DataError(f"{path} must be a regular file of at most {MAX_BYTES} bytes")
-        return parse_json(git("show", f"{revision}:{path}", cwd=clone))
+        return git("show", f"{revision}:{path}", cwd=clone)
+
+    def document(path: str) -> Any:
+        return parse_json(read(path))
 
     contract = formats.contract_of(formats.validate_marker(document("tugboat.json")))
     profile = formats.validate_profile(document("profile.json"))
     if profile["schema"] != f"tug.profile/{contract}":
         raise DataError("the approved profile does not match the team repository contract")
-    return validate(document(FILE), profile)
+    policy = validate(document(FILE), profile)
+    for identifier in {key for rule in policy["rules"].values() for key, _ in rule.get("exceptions", ())}:
+        from tugboat import risks
+
+        path = f"policies/{formats.rule_scope(identifier)}/{identifier}.md"
+        rule = formats.validate_rule(*frontmatter.parse(read(path)), contract=contract)
+        if rule["id"] != identifier or not risks.eligible(rule):
+            raise DataError(f"{identifier} is not an eligible adopted rule")
+    return policy
 
 
 def _contacts(roles: dict[str, Any], name: str) -> str:
@@ -126,7 +147,7 @@ def line(value: object, label: str) -> str:
 def proposal(raw: object) -> dict[str, Any]:
     data = require_object(raw, "proposal")
     require_exact_fields(data, required=frozenset({"key", "question_id", "type", "terms", "reason", "repos", "conditions"}),
-                         optional=frozenset({"watch"}), label="proposal")
+                         optional=frozenset({"watch", "exception"}), label="proposal")
     key = records._line(data["key"], "story key", 200)
     identifier = records._record_id(data["question_id"], "question ID")
     kind = validate_slug(data["type"], "decision type")
@@ -146,6 +167,14 @@ def proposal(raw: object) -> dict[str, Any]:
             condition["check"] = validate_slug(item["check"], "check name", 60)
         conditions.append(condition)
     extra = {}
+    if "exception" in data:
+        from tugboat import risks
+
+        if len(repos) != 1:
+            raise DataError("an exception covers exactly one repository")
+        extra["exception"] = risks.validate(data["exception"])
+        if any(c["commit"] != extra["exception"]["commit"] for c in conditions):
+            raise DataError("conditions must cover the same exception commit")
     if "watch" in data:
         from tugboat import reassessment
 
@@ -211,6 +240,10 @@ def review(clone: Path, item: Question, decision_type: str, draft: object | None
             mode = {"one": "One listed account can decide.", "all": "Every listed role must agree.",
                     "final": "Each listed role reviews before the final decision."}[rule["mode"]]
             lines.append(f"{repo}: {mode}")
+            if inputs and repo == inputs.repo and ("exceptions" in rule or proposal and "exception" in proposal):
+                from tugboat import risks
+
+                lines.extend(risks.preview(rule, proposal, inputs))
             lines.extend("  " + _contacts(roles, role) for role in rule["roles"])
             if rule["final"]:
                 lines.append("  Final decision by " + _contacts(roles, rule["final"]))

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from tugboat import brief, confirmation, decisionstate, profile, questionstate, reassessment, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy, waiting
+from tugboat import brief, confirmation, decisionstate, profile, questionstate, reassessment, recordcheck, records, recordstore, recordverify, risks, stories, storyreview, taskstate, teamcopy, waiting
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
 from tugboat.taskstart import _base_record
@@ -220,15 +220,23 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
         record["schema"] = records.schema_name(records.REPORT, records.WATCHED_VERSION[now.contract])
         if event.get("choice") in ("approve", "reject"):
             event["basis"] = review.inputs.snapshot(proposal["watch"])
+    if "exception" in proposal:
+        record["schema"] = records.schema_name(records.REPORT, records.EXCEPTION_VERSION[now.contract])
+        if event.get("choice") == "approve":
+            event["failure_hash"], finding = risks.evidence(review.inputs, proposal["exception"])
     d = record["decision"] = confirmation.validate(event, record)
     rule = review.authorize(record)
-    if args.action in ("delegate", "escalate", "defer") and review.outcome()[0] in ("approved", "rejected"):
+    if args.action in ("delegate", "escalate", "defer") and review.outcome()[0] in ("approved", "rejected", "risk-accepted"):
         raise TugError("this proposal is already decided. Withdraw the prior response before changing its review")
     lines = [f"Team: {address.host}/{address.slug}   Account: {now.login}   Role: {d['role']}",
              f"Story: {selected.key}   Question: {selected.identifier}   Type: {proposal['type']}",
              selected.details["text"], f"Scope: {selected.details['scope']}", f"Team revision: {review.revision}",
              f"Proposal: {proposal['terms']}", f"Reason for proposal: {proposal['reason']}",
              "Proposed repositories: " + ", ".join(proposal["repos"])]
+    if "exception" in proposal:
+        lines.append(risks.details(proposal["exception"]))
+        if "failure_hash" in d:
+            lines.append(f"Failure: {finding}. Accepting this risk leaves the result failed. It grants no release approval.")
     for name in proposal.get("watch", []):
         lines.append(f"Watch {name}: {d.get('basis', {}).get(name, 'no approval')}")
     for i, c in enumerate(proposal["conditions"], 1):
@@ -251,14 +259,16 @@ def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: ques
     confirmation.sign(address, review.clone, record, review.signers, "\n".join(lines))
     if teamcopy.approved_revision(review.clone) != review.revision or git("rev-parse", "HEAD", cwd=repo) != now.commit:
         raise TugError("the team revision or app commit changed during confirmation. Review again")
-    if "basis" in d:
+    if "basis" in d or "failure_hash" in d:
         task = review.opening["task"]
         fresh = recordverify.load(address, task)
         history, _ = taskstate.within_window(fresh.listing.records)
         incomplete = fresh.listing.cut_short or bool(questionstate.gaps(fresh))
         inputs = reassessment.Inputs(address, repo, task, now.repo, now.commit, history, fresh, incomplete, review.revision)
-        if incomplete or inputs.snapshot(proposal["watch"]) != d["basis"]:
+        if incomplete or ("basis" in d and inputs.snapshot(proposal["watch"]) != d["basis"]):
             raise TugError("watched inputs changed during confirmation. Review again")
+        if "failure_hash" in d and risks.evidence(inputs, proposal["exception"])[0] != d["failure_hash"]:
+            raise TugError("failure evidence changed during confirmation. Review again")
     if recordcheck.prepare(record) != record:
         raise TugError("the decision changed during validation. No record was written")
     recordcheck.write(address, record)

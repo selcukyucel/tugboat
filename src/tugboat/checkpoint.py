@@ -51,6 +51,7 @@ class View(NamedTuple):
     unpublished: int
     drafts: tuple[str, ...]  # notes and decision records waiting to be proposed
     commit: str
+    exceptions: tuple[str, ...] = ()
 
 
 def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
@@ -61,7 +62,7 @@ def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
 
 def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     """The checkpoint of the task this machine holds, for the commit that is checked out."""
-    from tugboat import acceptance, capture, decisions, detect, paths, recordstore, taskstate
+    from tugboat import acceptance, capture, decisions, detect, paths, recordstore, risks, taskstate
     from tugboat.gitrun import git
 
     commit = git("rev-parse", "HEAD", cwd=repo)
@@ -103,7 +104,9 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
         + [f"decision record: {draft.name}" for draft in decisions.scan(repo, github.slug if github else None) if draft.status == decisions.NEW]
     )
     unpublished = len(recordstore.unpublished(address))
-    return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit)
+    exceptions = risks.lines(address, state.task, now.repo, commit, checkout=repo)
+    return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit,
+                tuple(exceptions))
 
 
 def question(view: View) -> str:
@@ -131,6 +134,7 @@ def render(view: View) -> list[str]:
             lines.append(f"  {label.capitalize()}: {'stale' if not result.current else result.status}{f'. {one_line(result.summary, 200)}' if result.summary else ''}")
             if result.stale:
                 lines.append("  Reason: " + " and ".join(result.stale))
+    lines.extend("  " + line for line in view.exceptions)
     for number, finding in enumerate(view.findings, start=1):
         line = f":{finding['line']}" if finding["line"] else ""
         where = f" ({finding['path']}{line})" if finding["path"] else ""

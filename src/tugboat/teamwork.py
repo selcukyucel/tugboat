@@ -46,11 +46,14 @@ def _states(address: TeamRepoAddress, profile: dict[str, Any], *, key: str | Non
     return states, notes
 
 
-def progress(address: TeamRepoAddress, profile: dict[str, Any], key: str, *, at: datetime | None = None) -> str:
+def progress(address: TeamRepoAddress, profile: dict[str, Any], key: str, *, at: datetime | None = None,
+             checkout: Path | None = None) -> str:
     key = storyreview.scoped_key(profile, key)
     states, notes = _states(address, profile, key=key, at=at)
     by_repo = {state.repo.casefold(): state for state in states}
     lines = [f"Recorded progress for {key}", *notes]
+    from tugboat import risks
+
     for app in profile["app_repos"]:
         slug = app["github"]
         label = f"{app['platform']} — {slug}"
@@ -67,6 +70,8 @@ def progress(address: TeamRepoAddress, profile: dict[str, Any], key: str, *, at:
         for result in state.results:
             freshness = " (different commit)" if state.commit and result.commit != state.commit else ""
             lines.append(f"  {brief.one_line(result.name, 80)}: {result.status}{freshness}")
+        for line in risks.lines(address, state.task, slug, state.commit, checkout=checkout):
+            lines.append("  " + line)
         pr = reports.get(records.PULL_REQUEST)
         if pr:
             info = pr["pull_request"]

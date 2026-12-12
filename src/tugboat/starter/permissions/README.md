@@ -14,6 +14,12 @@ Choose `ssh` for separate signatures with registered team keys.
 Only a person runs `tug question confirm`, `evidence`, `resolve`, `delegate`, `escalate`, `defer` or `withdraw` in a terminal.
 A substitute can review the named proposal only after the authorised reviewer publishes a delegation.
 
+### Risk exceptions
+
+Teams can add `exceptions` to a decision rule. Each entry names an adopted engineering rule and a specific evidence source.
+Omitting this list permits no exceptions. Update all clients before adding this field.
+Accepting a risk requires personal confirmation for the exact commit and failure. The technical result stays unchanged.
+
 ## `protected-paths.json`
 
 Files the agent must not edit without asking. Each entry has:

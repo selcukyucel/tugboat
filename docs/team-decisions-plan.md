@@ -155,6 +155,10 @@ Handle an absent owner, a departed developer, an unanswered request, missing QA 
 
 ### Phase 5 — Separate accepted risk from technical results
 
+**Development status** — The [Phase 5 workflow](../README.md#review-a-temporary-risk-exception) binds personal signatures to an explicit exception and its published failure.
+Checkpoint, QA, progress and release reports show both facts. Team policies allow exceptions only for named sources and adopted rules.
+The release checks remain independent. A live team trial remains outstanding.
+
 **D14 · Validate exceptions.** Let the team identify which rules allow exceptions and who can accept each risk. Treat missing authority or unspecified exceptions as ineligible. Keep secret checks, permissions and required evidence intact.
 
 Require a specific finding, scope, reason, impact, mitigation, authorised person, corrective action, owner, review date and expiry. Expire the exception when its time ends. Reassess it if its scope, evidence or governing rule changes. Require a new decision for an extension.
