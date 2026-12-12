@@ -150,6 +150,13 @@ class DecideTests(unittest.TestCase):
 
         return pretool.decide(payload, Path(self.REPO), PROTECTED, lambda folder: branch, ("main",))
 
+    def test_personal_decisions_are_terminal_only(self):
+        for claude in (True, False):
+            for action in ("confirm", "resolve", "evidence"):
+                command = f"cd app && /opt/tug question {action} SHOP-123 ID"
+                self.assertEqual(self.decide("Bash", {"command": command}, claude=claude).action, "deny")
+            self.assertEqual(self.decide("Bash", {"command": "tug question review SHOP-123 ID"}, claude=claude).action, "allow")
+
     def test_a_write_that_holds_a_secret_is_denied_and_the_secret_is_not_repeated(self):
         for tool, tool_input in (
             ("Write", {"file_path": f"{self.REPO}/Sources/Config.swift", "content": f'let token = "{GITHUB_TOKEN}"\n'}),

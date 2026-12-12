@@ -1206,7 +1206,7 @@ Publication still requires the corresponding signing key.
 The task brief, `tug status`, task start, handover and resume show a count and one question to review.
 A test run, checkpoint choice or later session cannot answer a question.
 A reported answer grants no approval. A conflicting answer leaves the question outstanding. Use `show` to compare responses.
-This phase records disagreements. It does not settle them.
+Use [personal confirmation](#confirm-a-decision) to decide a proposal under the team policy.
 
 Questions use the same six-month history as other task records.
 Checkpoints and handovers save fresh summaries of outstanding questions. A summary preserves the question without renewing any approval.
@@ -1216,7 +1216,7 @@ Other machines can have unpublished work. A local list cannot establish that eve
 
 ### Preview decision authority
 
-This Phase 3 preview is available in the development branch. Version 0.66.0 covers phases 1 and 2.
+Phase 3 is available in the development branch. Version 0.66.0 covers phases 1 and 2.
 The preview reads the last fetched version of the team repository's `main` branch.
 Local edits, proposed policies and question owners cannot assign authority.
 If the policy or a matching rule is missing, Tugboat shows that authority is unknown.
@@ -1232,12 +1232,16 @@ The command records no decision. It leaves the question and all task records unc
 #### Example team policy
 
 This example requires Product and QA to agree on product decisions for iOS.
+It enables personal confirmation with the team's registered SSH signing keys.
+Omit `confirmation` to keep the policy read-only. Use `"touch"` to require a physical SSH security key.
+Update all participants before enabling confirmations. Older versions skip decision records.
 The team can also allow one eligible account to decide or assign the final decision to a specific role.
 See the [policy format](docs/team-repo-contract.md#permissionsdecision-authorityjson) for the three modes.
 
 ```json
 {
   "schema": "tug.decision-authority/1",
+  "confirmation": "ssh",
   "roles": [
     {"name": "product", "accounts": ["lee"], "substitutes": ["sam"], "escalate_to": "lead"},
     {"name": "qa", "accounts": ["kim"]},
@@ -1271,7 +1275,7 @@ This example covers only iOS. If the original question also covers Android, the 
   "reason": "Pricing is late.",
   "repos": ["acme/shop-ios"],
   "conditions": [
-    {"repo": "acme/shop-ios", "role": "qa", "commit": "cccccccccccccccccccccccccccccccccccccccc", "evidence": "Check the fee label."}
+    {"repo": "acme/shop-ios", "role": "qa", "commit": "cccccccccccccccccccccccccccccccccccccccc", "check": "ui-tests", "evidence": "Check the fee label."}
   ]
 }
 ```
@@ -1283,8 +1287,82 @@ This example covers only iOS. If the original question also covers Android, the 
 
 Use an empty `conditions` list when the proposal has no conditions.
 The review reference changes when the terms, question history or team revision change.
-The preview checks the format of the commit ID. It does not verify the build or the evidence.
-All conditions remain pending. A reference or a signed report cannot confirm approval or delegation.
+The preview lists matching published check reports. It leaves the decision unchanged.
+
+### Confirm a decision
+
+Only a person can use these commands in a terminal. An agent can prepare the proposal and show the review.
+The team must register each reviewer's public key in `signers`. Each reviewer uses the same proposal file.
+The signing prompt shows the exact question, scope, terms, conditions, prior responses and choice.
+After the first reviewer publishes, others can retrieve the exact terms using that reviewer's response ID.
+Run `tug question show SHOP-123 ID --proposal RESPONSE_ID > proposal.json` in a folder without an existing proposal file.
+
+1. Publish the opening question with `tug records publish`.
+2. Run `tug sync` in the affected app repository.
+3. Replace `ID` with the full question ID in the commands below.
+4. As the Product reviewer, run the following command.
+
+   ```sh
+   tug question confirm SHOP-123 ID --file proposal.json --role product --choice approve --reason "An estimate is acceptable with the label check."
+   ```
+
+5. Review the displayed terms.
+6. To confirm, type the exact phrase displayed in the terminal.
+7. Run `tug records publish` to share the signed response.
+8. As the QA reviewer, repeat steps 2 through 7 with `--role qa` and your own reason.
+9. Run `tug sync` to retrieve other reviewers' published decisions.
+10. Run `tug question show SHOP-123 ID` to see the decision for this repository.
+
+Use `--choice object` to raise an objection or `--choice reject` to reject the terms.
+Any other reply at the prompt cancels the signature. The commands have no automatic confirmation option.
+Tugboat verifies the account signature separately from the Git publication signature.
+A software key alone cannot prove who operated the terminal. Use `touch` when physical presence is required.
+
+### Verify a condition
+
+An approval remains pending until each condition for this repository has matching evidence.
+An authorised reviewer must confirm the named passing check for the exact candidate commit.
+
+1. Run the required check on the candidate commit.
+2. Publish its Tugboat checks report with `tug records publish`.
+3. As the evidence reviewer, run `tug sync` on the same commit.
+4. Run `tug question review SHOP-123 ID --type product --file proposal.json`.
+5. Replace `REPORT` below with the matching report ID from the review.
+6. Run the evidence command.
+
+   ```sh
+   tug question evidence SHOP-123 ID --file proposal.json --role qa --condition 1 --report REPORT --check ui-tests --reason "The fee label test covers the estimate."
+   ```
+
+7. Confirm the displayed condition and result with the requested phrase.
+8. Run `tug records publish`.
+9. Run `tug question show SHOP-123 ID` to check what remains pending.
+
+Tugboat verifies the signed report and the reviewer's confirmation. It does not independently run the test or inspect the build.
+A different commit, missing evidence or a later unsuccessful check prevents approval for that build.
+Each repository has its own outcome. An iOS approval cannot close an Android objection.
+
+### Resolve a disagreement
+
+An objection or competing terms leave the scope in conflict. Tugboat keeps the original responses and their reasons.
+In `final` mode, the designated person must resolve the proposal after every required role reviews it.
+In `all` mode, every role must sign the same resolution. In `one` mode, one eligible account can resolve it.
+
+1. Run `tug sync`.
+2. Run `tug question show SHOP-123 ID` to review the full response IDs.
+3. Supply one `--addresses` option for each reported answer, current review and previous resolution in this repository.
+4. Run the resolution command with the selected proposal, your role and your reason.
+
+   ```sh
+   tug question resolve SHOP-123 ID --file proposal.json --role product --choice approve --addresses FIRST --addresses SECOND --reason "The required label check addresses the concern."
+   ```
+
+5. Confirm the displayed resolution with the requested phrase.
+6. Run `tug records publish`.
+
+New objections reopen the dispute. A resolution cannot remove an evidence requirement from the selected proposal.
+The decision applies to the fetched team revision. After that revision changes, review the terms again.
+Only published records from the last six months count. Local results cannot account for unpublished decisions on another machine.
 
 ### Inversion report
 

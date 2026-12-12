@@ -60,6 +60,7 @@ class Unverified(NamedTuple):
 class Checked(NamedTuple):
     listing: Listing  # the records that may be used, with the files that could not be read
     unverified: tuple[Unverified, ...]  # published records that are not used, with the reason
+    published: frozenset[str] = frozenset()  # verified paths also present on the last fetched records branch
 
 
 class Fetched(NamedTuple):
@@ -287,7 +288,15 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
             used.append(item)
         else:
             unverified.append(Unverified(item.path, reason))
-    return Checked(listing._replace(records=tuple(used)), tuple(unverified))
+    published = frozenset()
+    if any(item.record.get("report") in ("question", "decision") for item in used):
+        try:
+            head, remote = git("rev-parse", "HEAD", recordstore.REMOTE_REF, cwd=store).splitlines()
+            if head == remote:
+                published = frozenset(item.path for item in used if item.path in tracked)
+        except GitError:
+            pass  # A local commit or an unavailable branch cannot establish publication.
+    return Checked(listing._replace(records=tuple(used)), tuple(unverified), published)
 
 
 def render(checked: Checked, limit: int = 10) -> list[str]:

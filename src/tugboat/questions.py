@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from tugboat import brief, profile, questionstate, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy
+from tugboat import brief, decisionstate, profile, questionstate, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
 from tugboat.taskstart import _base_record
@@ -27,10 +27,10 @@ def remember(address: TeamRepoAddress, parent: dict[str, Any], contract: int,
              items: tuple[questionstate.Question, ...] | None = None) -> None:
     """Carry unresolved work forward separately. Never copy an answer as an approval."""
     if items is None:
-        items = taskstate.load(address, parent["task"], parent["repo"]).questions
+        items = taskstate.load(address, parent["task"], parent["repo"], commit=parent["commit"]).questions
     for item in items:
-        if item.status in ("open", "conflict") and item.details:
-            _write(address, parent, contract, {**item.details, "action": "summary", "conflict": item.status == "conflict"})
+        if item.status not in questionstate.CLOSED and item.details:
+            _write(address, parent, contract, {**item.details, "action": "summary", "conflict": questionstate._state(item.events, False).status == "conflict"})
 
 
 def _show(item: questionstate.Question) -> list[str]:
@@ -47,6 +47,7 @@ def _show(item: questionstate.Question) -> list[str]:
         q = event["question"]
         lines.append(f"{event['at']} {event['author']} {q['action']} {event['id']}" +
                      (f" — {q['answer']}" if "answer" in q else ""))
+    lines.extend(item.decision_lines)
     lines.append("A reported answer grants no approval.")
     return lines
 
@@ -67,6 +68,9 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
     gaps = questionstate.gaps(checked)
     partial = checked.listing.cut_short or bool(gaps if not task else recordstore.task_path(task).casefold() in gaps)
     items = questionstate.compute(kept, now.repo, task=task, partial=checked.listing.cut_short, incomplete=gaps)
+    export = getattr(args, "proposal", None)
+    if args.action not in ("confirm", "resolve", "evidence") and export is None:
+        items = decisionstate.apply(address, items, kept, checked, now.repo, now.commit)
     if not task:
         scoped = []
         for item in items:
@@ -84,7 +88,7 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
     if questionstate.expiring(items):
         notes.append("Some question history expires within 30 days. Review it before the next handover.")
     if args.action == "list":
-        shown = [item for item in items if args.all or item.status != "answered"]
+        shown = [item for item in items if args.all or item.status not in questionstate.CLOSED]
         lines = [f"{len(shown)} {'question' if len(shown) == 1 else 'questions'} shown for {now.repo}."]
         for item in shown:
             info = f"{item.details['owner']} — {item.details['text']}" if item.details else "Missing question"
@@ -113,11 +117,38 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
         selected = next((item for item in items if item.identifier == args.identifier), None)
         if not selected:
             raise TugError("no matching question in the last six months for this story and repository. Run `tug sync` to check shared history.")
+        if export is not None:
+            from tugboat.strict_json import pretty_json
+
+            review = decisionstate.Review(address, selected, now.repo, now.commit, kept, checked, partial)
+            for vote in review.votes:
+                if vote["id"] == export:
+                    return pretty_json(vote["decision"]["proposal"]).rstrip()
+            raise TugError("no verified response with that ID in the current repository and team revision")
+        if args.action in ("confirm", "resolve", "evidence"):
+            return _decide(repo, address, now, selected, args, draft, kept, checked, partial)
         if args.action == "review":
             from tugboat import decisionpolicy, paths
 
             preview = decisionpolicy.review(paths.team_repo_clone(address), selected, args.decision_type, draft, partial=partial)
-            return "\n".join([preview, *notes])
+            reports = []
+            history = selected.decision_lines
+            if draft:
+                proposal = decisionpolicy.proposal(draft)
+                if selected.decided_proposal and selected.decided_proposal != decisionstate.digest(proposal):
+                    history = ("Different proposal. The existing decision does not apply to these terms.", *history[1:])
+                for i, c in enumerate(proposal["conditions"], 1):
+                    if c["repo"] != now.repo.casefold() or "check" not in c:
+                        continue
+                    for stored in kept:
+                        r = stored.record
+                        if (stored.path in checked.published and r.get("report") == records.CHECKS and r["task"] == selected.events[0]["task"]
+                                and r["repo"].casefold() == c["repo"] and r["commit"] == c["commit"]
+                                and r["team_repo_revision"] == now.team_repo_revision):
+                            for result in r["checks"]:
+                                if result["name"] == c["check"]:
+                                    reports.append(f"Condition {i} report {r['id']}: {result['name']} {result['status']} by {r['author']}.")
+            return "\n".join([preview, *reports, *history, *notes])
         if args.action == "show":
             return "\n".join([*_show(selected), *notes])
         if selected.status != "open" or not selected.details:
@@ -135,3 +166,64 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
     message = "Opened question" if args.action == "open" else "Recorded an answer to"
     return (f"{message} {task['key']} {identifier} on this machine. No approval was granted.\n"
             "Use `tug records publish` to share it." + ("\n" + notes[1] if partial else ""))
+
+
+def _decide(repo: Path, address: TeamRepoAddress, now: brief.Now, selected: questionstate.Question,
+            args: argparse.Namespace, draft: object, kept: list[recordstore.Stored], checked: recordverify.Checked, partial: bool) -> str:
+    from tugboat import confirmation, decisionpolicy
+    from tugboat.gitrun import git
+
+    if not now.login or not now.commit:
+        raise TugError("personal confirmation requires a team signing account and an app commit")
+    review = decisionstate.Review(address, selected, now.repo, now.commit, kept, checked, partial)
+    if now.team_repo_revision != review.revision:
+        raise TugError("the app has an older team revision. Run `tug sync` before deciding")
+    proposal = decisionpolicy.proposal(draft)
+    if proposal["question_id"] != selected.identifier:
+        raise TugError("the proposal names a different question")
+    if any(r["decision"]["proposal"]["type"] != proposal["type"] for r in review.votes):
+        raise TugError("a different decision type is already in use for this question")
+    record = _base_record(records.REPORT, review.opening["task"], now.repo, now.platform, now.login, now.machine,
+                          datetime.now(timezone.utc), contract=now.contract)
+    record.update(schema=records.write_schema(records.REPORT, now.contract, records.DECISION), report=records.DECISION,
+                  team_repo_revision=review.revision, branch=now.branch, commit=now.commit, session=None, surface=None)
+    event = {"action": args.action, "opening": confirmation.digest(review.opening), "proposal": proposal,
+             "role": args.role, "reason": args.reason, "seen": review.seen}
+    if args.action == "evidence":
+        report = next((r for r in review.checks if r["id"] == args.report), None)
+        if not report:
+            raise TugError("a matching published check report is required")
+        event.update(condition=args.condition, report_id=args.report, check=args.check, report_hash=confirmation.digest(report))
+    else:
+        event.update(choice=args.choice)
+    d = record["decision"] = confirmation.validate(event, record)
+    rule = review.authorize(record)
+    lines = [f"Team: {address.host}/{address.slug}   Account: {now.login}   Role: {d['role']}",
+             f"Story: {selected.key}   Question: {selected.identifier}   Type: {proposal['type']}",
+             selected.details["text"], f"Scope: {selected.details['scope']}", f"Team revision: {review.revision}",
+             f"Proposal: {proposal['terms']}", f"Reason for proposal: {proposal['reason']}",
+             "Proposed repositories: " + ", ".join(proposal["repos"])]
+    for i, c in enumerate(proposal["conditions"], 1):
+        lines.append(f"Condition {i} for {c['repo']} at {c['commit']}: {c['role']} must verify {c['evidence']} "
+                     f"({c.get('check', 'reviewer selects the check')}).")
+    lines.extend(f"Reported by {r['author']} ({r['id']}): {r['question']['answer']}" for r in review.answers)
+    lines.extend(review.notes)
+    if args.action == "resolve":
+        if set(args.addresses) != set(review.seen) or len(args.addresses) != len(review.seen):
+            raise TugError("use --addresses ID once for each reported answer, review and previous resolution in this repository")
+        review.require_reviews(proposal, rule, review.seen)
+        lines.append("Addresses: " + ", ".join(sorted(review.seen)))
+    if args.action == "evidence":
+        if not any(r["decision"]["proposal"] == proposal and r["decision"]["choice"] == "approve" for r in review.votes):
+            raise TugError("evidence needs a published approval for the exact proposal")
+        report = review.check_report(d)
+        lines.append(f"Report {report['id']} from {report['author']}: {d['check']} passed. Confirm condition {d['condition']}.")
+    lines.extend([f"This action applies only to {now.repo}. Current commit: {now.commit}.",
+                  f"Action: {args.action} {d.get('choice', '')}   Reason: {d['reason']}"])
+    confirmation.sign(address, review.clone, record, review.signers, review.policy["confirmation"], "\n".join(lines))
+    if teamcopy.approved_revision(review.clone) != review.revision or git("rev-parse", "HEAD", cwd=repo) != now.commit:
+        raise TugError("the team revision or app commit changed during confirmation. Review again")
+    if recordcheck.prepare(record) != record:
+        raise TugError("the decision changed during validation. No record was written")
+    recordcheck.write(address, record)
+    return f"Signed {args.action} {record['id']} locally. Run `tug records publish` to share it. Only verified shared decisions count."

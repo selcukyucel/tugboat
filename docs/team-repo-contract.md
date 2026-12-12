@@ -132,6 +132,7 @@ The [decision preview](../README.md#preview-decision-authority) reads the policy
 | Field | Value |
 |---|---|
 | `schema` | `"tug.decision-authority/1"` |
+| `confirmation` | Optional. `off` (default) enables preview only. `ssh` enables personal signatures. `touch` restricts them to SSH security keys. |
 | `roles` | 1 to 100 roles. Each has a unique `name` (slug) and 1 to 50 GitHub logins in `accounts`. |
 | `substitutes` | Optional field in a role. Up to 50 additional GitHub logins. |
 | `escalate_to` | Optional field in a role. The name of another role. Escalation routes cannot form a loop. |
@@ -148,6 +149,9 @@ Tugboat ignores differences in letter case for repository names and logins.
 
 The preview lists possible substitutes and escalation contacts. It grants no delegation or approval.
 Without a matching rule, the preview reports that the team has assigned no authority for that decision.
+Enabling confirmation authorises the accounts' registered signing keys for the separate `tugboat-decision-v1` namespace.
+Tugboat preserves key validity dates. It restricts each confirmation to the account listed in the fetched `signers` file.
+Older clients skip decision records. Update the participating clients before enabling this field.
 
 ### `estate/estate.json`
 
@@ -326,6 +330,7 @@ A record that fails is left out of every state, brief, and history, and the read
 | Task event | `tug.task-event/1` | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `step`, `results`, `next_action`, `agent`; and `story` at the step `started`, `choice` at `choice-made`, `state` at `checkpoint` |
 | Report | `tug.report/1`; `tug.report/2` for a pull request report; `tug.report/4` for analysis with ownership | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
 | Question report | `tug.report/6` | Report position, session and team revision, `report` set to `question`, and a `question` object |
+| Decision report | `tug.report/8` | Report position, session and team revision, `report` set to `decision`, a `decision` object and an SSH `proof` |
 | Session summary | `tug.session-summary/1` | `branch`, `commit`, `session`, `surface` (both required), `summary`, `files_touched`, `decisions`, `open_questions` |
 | Handover note | `tug.handover/1` | `branch`, `commit`, `session`, `surface`, `reason`, `next_steps` |
 
@@ -358,6 +363,31 @@ Repeated delivery of one record has no additional effect. Distinct answers produ
 Incomplete history or a missing question prevents a definitive answer. The summary author attests only to the summary.
 No question event can approve work, change rules or replace a check.
 All normal signature, secret, publication and six-month retention rules apply.
+
+### Personal decisions
+
+The [decision commands](../README.md#confirm-a-decision) add independent reports for one question in one repository.
+The signature covers the canonical JSON object with fields `team` and `record`.
+`team` contains the lowercase host, owner and repository separated by slashes.
+`record` contains the validated report without `proof`. The proof contains the OpenSSH signature.
+Publication adds a separate signed Git commit. Both signatures must identify the report author.
+
+Every decision contains an action, role, reason, proposal and SHA-256 digest of the opening record in `opening`.
+`seen` maps prior response IDs to their SHA-256 digests. It excludes evidence and summaries.
+The proposal contains the tracker key, question ID, type, terms, reason, affected repositories and conditions.
+Each signed condition specifies a repository, full commit ID, role, check name and required evidence.
+
+| Action | Additional fields | Effect |
+|---|---|---|
+| `confirm` | `choice` | Approve, reject or object to the exact proposal. |
+| `evidence` | `condition`, `check`, `report_id`, `report_hash` | Link a numbered condition to a published passing check and its report digest. |
+| `resolve` | `choice` | Approve or reject after addressing the named history in `seen`. |
+
+The reader checks the fetched policy, original question, account, role, repository and exact terms again.
+A concurrent response that the resolution missed keeps the decision open.
+An approval applies only when all required roles agree or the designated final role resolves the reviews.
+All conditions in that repository must also hold. A failed, blocked or untested repeat check invalidates earlier passing evidence.
+Incomplete history, stale authority or a missing signature cannot establish approval. A handover summary cannot renew approval.
 
 
 ## 11. What version 1 cannot hold for another reader

@@ -1,0 +1,245 @@
+import json
+from unittest import mock
+
+from tugboat import brief, checkrun, decisionpolicy, paths, publish, records, recordverify, signing
+from tugboat.errors import DataError
+
+from test_decisionpolicy import POLICY, RULE, proposal
+from test_formats import PROFILE
+from test_init import ANDROID_FILES, IOS_FILES, TEAM, to_contract_2
+from test_questions import Commands, OTHER, PRODUCT, REPO
+from test_signing import make_key
+from test_taskstart import KEY, StartCase
+from test_verify_helpers import push_signed
+
+
+class PersonalDecisions(Commands, StartCase):
+    def setUp(self):
+        super().setUp()
+        self.file = self.tmp / "terms.json"
+        self.keys = {"pat-dev": self.key}
+        self.policy = {**POLICY, "confirmation": "ssh", "roles": [
+            {"name": "product", "accounts": ["pat-dev"]},
+            {"name": "qa", "accounts": ["kim"]},
+            {"name": "lead", "accounts": ["lee"]},
+        ]}
+
+    def register(self, *names):
+        for name in names:
+            path = make_key(self.tmp, name)
+            self.keys[name] = path
+            self.list_key(name, signing.parse_public_key((self.tmp / f"{name}.pub").read_text()))
+
+    def switch(self, name):
+        signing.use_key(self.clone, str(self.keys[name]))
+
+    def update_policy(self, **changes):
+        self.policy.update(changes)
+        (self.work / decisionpolicy.FILE).write_text(json.dumps(self.policy))
+        self.git(self.work, "add", decisionpolicy.FILE)
+        self.git(self.work, "commit", "--quiet", "-m", "Decision policy")
+        self.git(self.work, "push", "--quiet", "origin", "HEAD:main")
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+
+    def share(self):
+        publish.publish(self.address, publish.plan(self.address))
+
+    def open_for_review(self, kind="design", *, scope=PRODUCT, conditions=None):
+        self.identifier = self.open_question(scope)
+        self.draft = {**proposal(self.identifier), "type": kind, "conditions": conditions or []}
+        self.file.write_text(json.dumps(self.draft))
+        self.share()
+
+    def show(self, repo=None):
+        return self.question("show", KEY, self.identifier, repo=repo)
+
+    def decide(self, role="product", choice="approve", *, action="confirm", extra=(), error=None, answer=True, repo=None):
+        identifier = records.new_id()
+        args = ["question", action, KEY, self.identifier, "--role", role, "--reason", "Reviewed the exact scope.",
+                "--file", str(self.file), *extra]
+        if action != "evidence":
+            args.extend(["--choice", choice])
+        answers = [f"{choice if action != 'evidence' else action} {identifier[-8:]}"] if answer is True else answer
+        with mock.patch.object(records, "new_id", return_value=identifier):
+            code, out, err = self.tug(repo or self.ios, *args, answers=answers)
+        if error:
+            self.assertEqual(code, 1, (out, err))
+            self.assertIn(error, err)
+            self.assertNotIn(identifier, [r["id"] for r in self.mine()])
+        else:
+            self.assertEqual((code, err), (0, ""), out)
+            self.assertIn(self.draft["terms"], out)
+            self.assertIn(identifier, out)
+        return identifier
+
+    def test_requires_a_person_and_a_separate_proof_then_publication(self):
+        self.update_policy()
+        self.open_for_review()
+        self.decide(answer=None, error="interactive terminal")
+        self.decide(answer=["yes"], error="cancelled")
+        self.decide("qa", error="cannot take this action")
+        identifier = self.decide()
+        self.assertIn("unpublished", self.show())
+        self.assertIn(self.identifier, self.question("list", KEY))
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.assertNotIn(self.identifier, self.question("list", KEY))
+        self.assertEqual(json.loads(self.question("show", KEY, self.identifier, "--proposal", identifier)), self.draft)
+        self.file.write_text(json.dumps({**self.draft, "terms": "A materially different offer."}))
+        preview = self.question("review", KEY, self.identifier, "--type", "design", "--file", str(self.file))
+        self.assertIn("Different proposal", preview)
+        self.assertNotIn("Approved proposal", preview)
+        decision = next(r for r in self.mine() if r["id"] == identifier)
+        self.assertEqual(decision["schema"], "tug.report/8")
+        with mock.patch.dict(records.VERSIONS, report=7), self.assertRaises(records.NewerSchema):
+            records.validate_record(decision)
+        with self.assertRaises(DataError):
+            records.validate_record({**decision, "proof": "yes"})
+        # Even a valid publication signature by the right account cannot change the confirmed terms.
+        changed = {**decision["decision"], "choice": "reject"}
+        push_signed(self, {**decision, "decision": changed}, self.key)
+        recordverify.fetch(self.address)
+        self.assertIn("(unverified)", self.show())
+        code, out, _ = self.tug(self.ios, "question", "show", KEY, self.identifier, "--proposal", identifier)
+        self.assertEqual((code, out), (1, ""))
+
+    def test_opt_in_and_current_policy(self):
+        self.update_policy(confirmation="off")
+        self.open_for_review()
+        self.decide(error="disabled")
+        self.update_policy(confirmation="touch")
+        self.decide(error="physical touch")
+        self.update_policy(confirmation="ssh")
+        self.decide()
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.update_policy(rules=[RULE])
+        self.assertIn("Earlier team revision", self.show())
+        self.assertIn("(pending)", self.show())
+
+    def test_final_decider_must_address_the_reviews_and_dissent_remains_visible(self):
+        self.register("kim", "lee")
+        self.update_policy()
+        self.open_for_review("release")
+        first = self.decide()
+        self.share()
+        self.switch("lee")
+        self.decide("lead", action="resolve", extra=("--addresses", first), error="waiting for review")
+        self.switch("kim")
+        second = self.decide("qa", "object")
+        self.share()
+        self.assertIn("(conflict)", self.show())
+        refs = ("--addresses", first, "--addresses", second)
+        self.decide("qa", action="resolve", extra=refs, error="cannot take this action")
+        self.switch("lee")
+        self.decide("lead", action="resolve", extra=("--addresses", second), error="once for each")
+        self.decide("lead", "reject", action="resolve", extra=refs)
+        self.share()
+        text = self.show()
+        for expected in ("(rejected)", second, "object", "lee (lead)", "resolve reject"):
+            self.assertIn(expected, text)
+
+    def test_all_roles_and_new_objection_reopens_the_dispute(self):
+        self.register("kim")
+        self.update_policy()
+        self.open_for_review("product")
+        first = self.decide()
+        self.share()
+        self.assertIn("Waiting for qa", self.show())
+        self.switch("kim")
+        second = self.decide("qa")
+        self.share()
+        self.assertIn("(approved)", self.show())
+        third = self.decide("qa", "object")
+        self.share()
+        self.assertIn("(conflict)", self.show())
+        refs = ("--addresses", first, "--addresses", second, "--addresses", third)
+        fourth = self.decide("qa", action="resolve", extra=refs)
+        self.share()
+        self.assertIn("Waiting for product", self.show())
+        self.switch("pat-dev")
+        self.decide(action="resolve", extra=(*refs, "--addresses", fourth))
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.decide(choice="object")
+        self.share()
+        self.assertIn("(conflict)", self.show())
+
+    def test_conditional_approval_and_verified_check_are_local_to_one_build(self):
+        self.register("kim", "lee")
+        to_contract_2(self, app_repos=PROFILE["app_repos"])
+        self.update_policy(rules=[{**RULE, "mode": "one", "roles": ["product"]}, {**RULE, "repo": OTHER, "mode": "one"}])
+        android = self.app("android", ANDROID_FILES, OTHER)
+        self.ok(android, "--yes", "--team-repo", TEAM)
+        self.assertEqual(self.start_cli(KEY)[0], 0)
+        condition = {"repo": REPO, "commit": self.git(self.ios, "rev-parse", "HEAD"),
+                     "role": "qa", "evidence": "Verify the fee label.", "check": "ui-tests"}
+        self.open_for_review("product", scope=(*PRODUCT, "--repo", OTHER), conditions=[condition])
+        vote = self.decide()
+        self.share()
+        self.assertEqual(next(r["schema"] for r in self.mine() if r["id"] == vote), "tug.report/9")
+        self.assertIn("Condition 1 pending", self.show())
+        def check(status):
+            checkrun.record(self.ios, self.address, [checkrun.Outcome("ui-tests", status, None, 3, None)])
+            self.share()
+            return next(r["id"] for r in self.mine() if r.get("report") == records.CHECKS and r["checks"][0]["status"] == status)
+        report = check("passed")
+        self.assertIn(report, self.question("review", KEY, self.identifier, "--type", "product", "--file", str(self.file)))
+        refs = ("--condition", "1", "--report", report, "--check", "ui-tests")
+        self.decide(action="evidence", extra=refs, error="must match")
+        self.switch("kim")
+        self.decide("qa", action="evidence", extra=(*refs[:-1], "build"), error="must match")
+        self.decide("qa", action="evidence", extra=("--report", vote, "--condition", "1", "--check", "ui-tests"),
+                    error="matching published")
+        self.decide("qa", action="evidence", extra=refs)
+        self.share()
+        self.assertIn("(approved)", self.show())
+        self.assertIn("(pending)", self.show(android))
+        self.draft["repos"] = [OTHER]
+        self.draft["conditions"] = []
+        self.file.write_text(json.dumps(self.draft))
+        objection = self.decide("qa", "object", repo=android)
+        self.share()
+        self.assertIn("(conflict)", self.show(android))
+        self.switch("lee")
+        self.decide("lead", action="resolve", extra=("--addresses", objection), repo=android, error="cannot take this action")
+        self.assertIn("(approved)", self.show())
+        self.assertNotIn("Outstanding questions", brief.build(self.ios, self.address))
+        self.switch("pat-dev")
+        self.assertNotIn(self.identifier, self.start_cli(KEY)[1])
+        check("failed")
+        self.assertIn("subsequent", self.show())
+        self.assertIn("Outstanding questions", brief.build(self.ios, self.address))
+        self.git(self.ios, "commit", "--allow-empty", "-qm", "Next build")
+        self.assertIn("differs from the candidate", self.show())
+
+    def test_independent_checkouts_reconcile_competing_proposals(self):
+        self.register("kim")
+        self.update_policy()
+        self.open_for_review()
+        other = self.app("another", IOS_FILES, REPO)
+        self.use_home("other", TUG_MACHINE="kim-mac")
+        self.ok(other, "--yes", "--team-repo", TEAM)
+        self.assertEqual(self.tug(other, "sync")[0], 0)
+        signing.use_key(paths.team_repo_clone(self.address), str(self.keys["kim"]))
+        self.file.write_text(json.dumps({**self.draft, "terms": "Show a fee range."}))
+        self.draft = json.loads(self.file.read_text())
+        remote_vote = self.decide("qa", repo=other)
+        self.use_home("home", TUG_MACHINE="pats-macbook")
+        self.draft["terms"] = "Show an estimate."
+        self.file.write_text(json.dumps(self.draft))
+        local_vote = self.decide()
+        self.share()
+        self.use_home("other", TUG_MACHINE="kim-mac")
+        self.share()
+        self.assertIn("(conflict)", self.show(other))
+        self.use_home("home", TUG_MACHINE="pats-macbook")
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.assertIn("(conflict)", self.show())
+        self.decide(action="resolve", extra=("--addresses", local_vote, "--addresses", remote_vote))
+        self.share()
+        self.use_home("other", TUG_MACHINE="kim-mac")
+        self.assertEqual(self.tug(other, "sync")[0], 0)
+        text = self.show(other)
+        for expected in ("(approved)", "Show a fee range.", "Show an estimate.", "resolve approve"):
+            self.assertIn(expected, text)

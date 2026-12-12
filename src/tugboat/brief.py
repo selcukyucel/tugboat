@@ -396,9 +396,10 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
     # First every task of this repo, without the comparisons that ask Git. Then those only for the task that is shown in full.
     states = [state for stored in by_task.values() if (state := taskstate.compute(stored, stored[0].record["task"], now.repo)) is not None]
     shown = choose(states, now)
-    from tugboat import questionstate
+    from tugboat import decisionstate, questionstate
 
     questions = questionstate.compute(kept, now.repo, partial=listing.cut_short, incomplete=questionstate.gaps(checked))
+    questions = decisionstate.apply(address, questions, kept, checked, now.repo, now.commit)
     if shown:
         key = shown[0].state.task["key"].casefold()
         questions.sort(key=lambda q: q.key.casefold() != key)

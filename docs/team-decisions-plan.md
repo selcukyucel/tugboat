@@ -10,7 +10,7 @@
 |---|---|---|
 | 1 | [Read-only options](../README.md#compare-options-for-a-story) passed local Jira and GitHub examples. | Exercise the skill with live agent tools. |
 | 2 | [Independent questions](../README.md#keep-story-questions-open) passed the two-clone handover and conflict tests. | Repeat with real team accounts and live agent sessions. |
-| 3 | [Decision preview](../README.md#preview-decision-authority) reads team rules and displays proposed conditions. | Verify human confirmation, record responses, check evidence and resolve disagreements. |
+| 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test hardware keys and live team use. External reviews and additional response types remain open. |
 | 4 through 6 | Planned | Time limits, exceptions and recovery remain separate work. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.
@@ -93,10 +93,10 @@ Show facts, sources, assumptions, missing information, affected work and reversi
 
 ### Phase 3 — Record what the team decided
 
-**Development status** — The read-only preview covers policy lookup in D08 and proposed terms in D09.
-Local tests cover both contracts, unmerged policies, local edits and a signed report of someone else's answer.
-The preview leaves omitted repositories and all conditions pending.
-It cannot verify a human decision, accept evidence or settle disagreement. The external review route remains disabled.
+**Development status** — The team policy now supports opt-in terminal confirmation for each repository.
+Local tests cover both contracts, separate SSH signatures, conditional approval, failed checks and disagreements between two checkouts.
+The current actions cover approval, rejection, objection, evidence confirmation and resolution.
+The external review route remains disabled. The remaining response types below are planned.
 
 **D08 · Define decision authority.** Propose an optional team policy through the team repository review process. Map decision types and scope to roles, accounts, required reviewers, substitutes and escalation routes. Support one authorised person, all required roles or a designated final decision maker. Make unresolved ownership visible.
 

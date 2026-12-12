@@ -291,7 +291,7 @@ def compute(
     without `rules_changed` every other team repo revision is one.
     """
     # Questions can precede a claim or follow a handover. They never start or resume work.
-    mine = sorted((item for item in stored if item.record.get("report") != records.QUESTION and _same_task(item.record, task, repo)),
+    mine = sorted((item for item in stored if item.record.get("report") not in (records.QUESTION, records.DECISION) and _same_task(item.record, task, repo)),
                   key=lambda item: (_moment(item.record["at"]), item.record["id"]))
     if not mine:
         return None
@@ -407,12 +407,13 @@ def load(
     same_content: SameContent | None = None,
 ) -> Loaded:
     """Read the story's records from the store and work out the task's state. Expired records are dropped before anything else."""
-    from tugboat import recordverify
+    from tugboat import decisionstate, recordverify
 
     checked = recordverify.load(address, dict(task))
     listing = checked.listing
     kept, expired = within_window(listing.records, now)
     state = compute(kept, task, repo, commit=commit, team_repo_revision=team_repo_revision, rules_changed=rules_changed, criteria=criteria, same_content=same_content)
+    questions = questionstate.compute(kept, repo, task=dict(task), partial=bool(checked.unverified or listing.unreadable or listing.cut_short))
     return Loaded(
         state,
         expired,
@@ -420,5 +421,5 @@ def load(
         tuple(item for item in listing.unreadable if not item.newer),
         listing.cut_short,
         checked.unverified,
-        tuple(questionstate.compute(kept, repo, task=dict(task), partial=bool(checked.unverified or listing.unreadable or listing.cut_short))),
+        tuple(decisionstate.apply(address, questions, kept, checked, repo, commit)),
     )

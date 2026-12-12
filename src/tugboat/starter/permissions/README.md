@@ -9,6 +9,9 @@ Tugboat uses two required files for agent settings and checks. A change here nee
 This policy identifies who can decide each type of question in each app repository.
 Run `tug question review KEY ID --type TYPE` to see the roles and accounts from the last fetched team policy.
 The command only shows a preview. A reported answer grants no approval.
+The optional `confirmation` field defaults to `off`. Update all participants before enabling it.
+Choose `ssh` for separate signatures with registered team keys or `touch` for SSH security keys.
+Only a person runs `tug question confirm`, `tug question evidence` or `tug question resolve` in a terminal.
 
 ## `protected-paths.json`
 

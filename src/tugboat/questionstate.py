@@ -11,12 +11,17 @@ from tugboat import recordcheck, records, recordstore, recordverify
 from tugboat.recordstore import Stored
 
 
+CLOSED = frozenset({"answered", "approved", "rejected"})
+
+
 class Question(NamedTuple):
     key: str
     identifier: str
     status: str
     details: dict[str, Any] | None
     events: tuple[dict[str, Any], ...]  # includes the authors of responses, never inferred decision authority
+    decision_lines: tuple[str, ...] = ()
+    decided_proposal: str | None = None
 
 
 def _scope(event: dict[str, Any]) -> frozenset[str]:
@@ -75,13 +80,13 @@ def expiring(questions: Sequence[Question], at: datetime | None = None) -> bool:
     from tugboat.taskstate import cutoff
 
     soon = cutoff((at or datetime.now(timezone.utc)) + timedelta(days=30))
-    return any(q.status != "answered" and all(datetime.fromisoformat(event["at"]) < soon for event in q.events)
+    return any(q.status not in CLOSED and all(datetime.fromisoformat(event["at"]) < soon for event in q.events)
                for q in questions)
 
 
 def summary(questions: Sequence[Question], *, at: datetime | None = None) -> list[str]:
     """One next action, independent of the developer's checkpoint choice."""
-    pending = [q for q in questions if q.status != "answered"]
+    pending = [q for q in questions if q.status not in CLOSED]
     if not pending:
         return []
     first = pending[0]
@@ -89,7 +94,9 @@ def summary(questions: Sequence[Question], *, at: datetime | None = None) -> lis
     if first.details:
         d = first.details
         lines.extend([f"Owner: {d['owner']}. Question: {d['text']}", f"Scope: {d['scope']}", f"Reason: {d['reason']}"])
-    if first.status == "conflict":
+    if first.decision_lines:
+        lines.append(first.decision_lines[0])
+    elif first.status == "conflict":
         lines.append("Answers disagree. Review both before relying on either.")
     if first.status == "unverified":
         lines.append("Question history is incomplete. Check the missing records.")

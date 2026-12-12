@@ -63,8 +63,10 @@ OWNERSHIP_REPORT_VERSION = {1: 4, 2: 5}
 # Advisory question events are reports, never workflow steps or check results.
 QUESTION = "question"
 QUESTION_VERSION = {1: 6, 2: 7}
+DECISION = "decision"
+DECISION_VERSION = {1: 8, 2: 9}
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(QUESTION_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(DECISION_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -119,6 +121,8 @@ class NewerSchema(DataError):
 
 def write_schema(kind: str, contract: int, report: str | None = None) -> str:
     """The schema a record of this kind is written with, in a team repo of this contract version."""
+    if kind == REPORT and report == DECISION:
+        return schema_name(kind, DECISION_VERSION[contract])
     if kind == REPORT and report == QUESTION:
         return schema_name(kind, QUESTION_VERSION[contract])
     if contract >= 2:
@@ -205,7 +209,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1]):
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -714,6 +718,17 @@ def validate_report(data: object) -> dict[str, Any]:
     base = common_fields(record) | _POSITION | _SESSION | frozenset({"team_repo_revision", "report"})
     if "report" not in record:
         raise DataError(f"{label} is missing fields: report")
+    if schema_of(record)[1] in DECISION_VERSION.values():
+        from tugboat import confirmation
+
+        require_exact_fields(record, required=base | {"decision", "proof"}, label="decision report")
+        common = _common(record, REPORT, label)
+        if record["report"] != DECISION or common.get("tool", "tugboat") != "tugboat" or common["task"]["tracker"] == "none":
+            raise DataError("a decision requires a Tugboat tracker story")
+        return {**common, **_position(record, label), **_session(record, label),
+                "team_repo_revision": _revision(record["team_repo_revision"], "decision team revision"),
+                "report": DECISION, "decision": confirmation.validate(record["decision"], common),
+                "proof": confirmation.proof(record["proof"])}
     if schema_of(record)[1] in QUESTION_VERSION.values():
         return _question(record, base)
     kind = require_choice(record["report"], f"{label} report", REPORT_KINDS)

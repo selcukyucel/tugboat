@@ -1271,15 +1271,29 @@ def _configure_question(parser: argparse.ArgumentParser) -> None:
     opening = actions.add_parser("open", help="raise a question for a saved story or task")
     listing = actions.add_parser("list", help="list outstanding questions in this app repository")
     show = actions.add_parser("show", help="show the question and its history")
+    show.add_argument("--proposal", metavar="RESPONSE_ID", help="print the verified response's proposal as JSON")
     respond = actions.add_parser("respond", help="record an explicit answer without granting approval")
     review = actions.add_parser("review", help="preview decision authority and proposed conditions without recording approval")
     review.add_argument("--type", dest="decision_type", required=True, help="the decision type in the team policy")
     review.add_argument("--file", metavar="FILE", help="optional proposal as JSON, or - for standard input")
-    for action in (opening, show, respond, review):
+    confirm = actions.add_parser("confirm", help="personally sign an approval, objection or rejection")
+    confirm.add_argument("--choice", required=True, choices=("approve", "object", "reject"))
+    evidence = actions.add_parser("evidence", help="confirm a condition using a published check result")
+    evidence.add_argument("--condition", required=True, type=int, help="condition number from review")
+    evidence.add_argument("--report", required=True, help="full ID of a published checks report")
+    evidence.add_argument("--check", required=True, help="name of the passing check")
+    resolve = actions.add_parser("resolve", help="sign a resolution that explicitly addresses the prior responses")
+    resolve.add_argument("--choice", required=True, choices=("approve", "reject"))
+    resolve.add_argument("--addresses", required=True, action="append", metavar="ID", help="repeat for each response being resolved")
+    for action in (confirm, evidence, resolve):
+        action.add_argument("--file", required=True, help="proposal JSON file")
+        action.add_argument("--role", required=True, help="your role in the team policy")
+        action.add_argument("--reason", required=True, help="why you made this choice")
+    for action in (opening, show, respond, review, confirm, evidence, resolve):
         action.add_argument("key", metavar="KEY")
     listing.add_argument("key", nargs="?", metavar="KEY")
     listing.add_argument("--all", action="store_true", help="include answered questions")
-    for action in (show, respond, review):
+    for action in (show, respond, review, confirm, evidence, resolve):
         action.add_argument("identifier", metavar="ID", help="the full question ID from the list")
     for action in (opening, respond):
         action.add_argument("--login", metavar="ACCOUNT", help="your account when no signing key is configured")
@@ -1296,7 +1310,9 @@ def _question(args: argparse.Namespace) -> int:
     from tugboat.validate import require_object
 
     draft = None
-    if args.action == "review" and args.file is not None:
+    if args.action in ("confirm", "resolve", "evidence") and args.file == "-":
+        raise TugError("personal confirmation requires a proposal file and an interactive terminal")
+    if args.action in ("review", "confirm", "resolve", "evidence") and args.file is not None:
         draft = require_object(_local_json(args.file), "proposal")
     print(questions.run(apprepo.find_app_repo("."), _team_repo_of(None), args, draft=draft))
     return EXIT_OK

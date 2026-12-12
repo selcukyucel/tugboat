@@ -604,6 +604,8 @@ def decide(
     problem = git_problem(command, cwd, shared, current_branch)
     if problem:
         return Decision(DENY, f"Tugboat: this git command is not allowed, because {problem}. A shared branch is changed through a pull request. If the developer wants this, they run it themselves.")
+    if any(runs_tug(command, "question", action) for action in ("confirm", "evidence", "resolve")):
+        return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
     if removes_tugboat(command):
         what = "Tugboat: `tug remove` takes Tugboat's checks out of this repo."
         if surface == CLAUDE:

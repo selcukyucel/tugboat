@@ -27,7 +27,8 @@ def _accounts(raw: object, label: str, minimum: int = 0) -> list[str]:
 
 def validate(raw: object, profile: dict[str, Any] | None) -> dict[str, Any]:
     data = require_object(raw, "decision policy")
-    require_exact_fields(data, required=frozenset({"schema", "roles", "rules"}), label="decision policy")
+    require_exact_fields(data, required=frozenset({"schema", "roles", "rules"}),
+                         optional=frozenset({"confirmation"}), label="decision policy")
     if data["schema"] != SCHEMA:
         raise DataError(f"expected {SCHEMA}")
     if not profile:
@@ -81,7 +82,8 @@ def validate(raw: object, profile: dict[str, Any] | None) -> dict[str, Any]:
         if any(r not in roles for r in required) or (final and final not in roles):
             raise DataError(f"{kind} for {repo} names an unknown role")
         rules[kind, repo] = {"mode": mode, "roles": required, "final": final}
-    return {"roles": roles, "rules": rules}
+    confirmation = require_choice(data.get("confirmation", "off"), "confirmation", frozenset({"off", "ssh", "touch"}))
+    return {"roles": roles, "rules": rules, "confirmation": confirmation}
 
 
 def _approved(clone: Path, revision: str) -> dict[str, Any] | None:
@@ -114,34 +116,47 @@ def _contacts(roles: dict[str, Any], name: str) -> str:
     return text
 
 
-def _terms(raw: object, question: Question, kind: str, scope: list[str]) -> dict[str, Any]:
+def line(value: object, label: str) -> str:
+    text = records._line(value, label, 500)
+    if not text.isprintable() or secretscan.find(text) or secretscan.looks_like_transcript(text):
+        raise DataError(f"{label} must contain visible text without secrets or transcripts")
+    return text
+
+
+def proposal(raw: object) -> dict[str, Any]:
     data = require_object(raw, "proposal")
     require_exact_fields(data, required=frozenset({"key", "question_id", "type", "terms", "reason", "repos", "conditions"}),
                          label="proposal")
-    if (data["key"], data["question_id"], data["type"]) != (question.key, question.identifier, kind):
-        raise DataError("the proposal names a different story, question or decision type")
-
-    def line(value: object, label: str) -> str:
-        text = records._line(value, label, 500)
-        if not text.isprintable() or secretscan.find(text):
-            raise DataError(f"{label} must contain visible text without secrets")
-        return text
-
+    key = records._line(data["key"], "story key", 200)
+    identifier = records._record_id(data["question_id"], "question ID")
+    kind = validate_slug(data["type"], "decision type")
     repos = require_unique([validate_repo_ref(repo, "proposal repo").casefold() for repo in
                             require_list(data["repos"], "proposal repos", minimum=1, maximum=50)], "proposal repos")
-    if not set(repos).issubset(scope):
-        raise DataError("the proposal extends beyond the question scope")
     conditions = []
     for raw_condition in require_list(data["conditions"], "conditions", maximum=50):
         item = require_object(raw_condition, "condition")
-        require_exact_fields(item, required=frozenset({"repo", "commit", "role", "evidence"}), label="condition")
+        require_exact_fields(item, required=frozenset({"repo", "commit", "role", "evidence"}),
+                             optional=frozenset({"check"}), label="condition")
         repo = validate_repo_ref(item["repo"], "condition repo").casefold()
         if repo not in repos:
             raise DataError("the condition is outside the proposed scope")
-        conditions.append({"repo": repo, "commit": records._revision(item["commit"], "candidate commit"),
-                           "role": validate_slug(item["role"], "evidence role"), "evidence": line(item["evidence"], "required evidence")})
-    return {"terms": line(data["terms"], "terms"), "reason": line(data["reason"], "reason"),
+        condition = {"repo": repo, "commit": records._revision(item["commit"], "candidate commit"),
+                     "role": validate_slug(item["role"], "evidence role"), "evidence": line(item["evidence"], "required evidence")}
+        if "check" in item:
+            condition["check"] = validate_slug(item["check"], "check name", 60)
+        conditions.append(condition)
+    return {"key": key, "question_id": identifier, "type": kind,
+            "terms": line(data["terms"], "terms"), "reason": line(data["reason"], "reason"),
             "repos": sorted(repos), "conditions": conditions}
+
+
+def _terms(raw: object, question: Question, kind: str, scope: list[str]) -> dict[str, Any]:
+    data = proposal(raw)
+    if (data["key"], data["question_id"], data["type"]) != (question.key, question.identifier, kind):
+        raise DataError("the proposal names a different story, question or decision type")
+    if not set(data["repos"]).issubset(scope):
+        raise DataError("the proposal extends beyond the question scope")
+    return data
 
 
 def review(clone: Path, item: Question, decision_type: str, draft: object | None = None, *, partial: bool = False) -> str:
@@ -182,14 +197,19 @@ def review(clone: Path, item: Question, decision_type: str, draft: object | None
             lines.extend("  " + _contacts(roles, role) for role in rule["roles"])
             if rule["final"]:
                 lines.append("  Final decision by " + _contacts(roles, rule["final"]))
-        for condition in (proposal["conditions"] if proposal else ()):
+        for number, condition in enumerate(proposal["conditions"] if proposal else (), 1):
             if condition["repo"] == repo:
                 name = condition["role"]
                 contact = _contacts(roles, name) if name in roles else f"{name}: authority unknown"
-                lines.append(f"  Pending evidence for {condition['commit']}: {condition['evidence']} ({contact})")
+                check = condition.get("check", "add a check name before signing")
+                label = "Required evidence" if item.decision_lines else "Pending evidence"
+                lines.append(f"  {label} {number} for {condition['commit']}: {condition['evidence']} ({contact}, {check})")
     if proposal:
         context = {"team_revision": revision, "task": item.events[0]["task"], "id": item.identifier, "type": kind,
                    "history": list(item.events), "incomplete": incomplete, "proposal": proposal}
         lines.append("Review reference: " + hashlib.sha256(canonical_json(context).encode()).hexdigest())
-    lines.append("Preview only. No approval or delegation has been verified.")
+    if item.decision_lines:
+        lines.append("Preview only. The shared decision history follows separately.")
+    else:
+        lines.append("Preview only. No approval or delegation has been verified.")
     return "\n".join(lines)

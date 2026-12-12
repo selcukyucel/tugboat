@@ -32,6 +32,7 @@ Version 2 lets a second tool, Piper, use the same team repo as Tugboat. Version 
 | Task event | `tug.task-event/1` | `tug.task-event/2` | C1, C3, C4, C5 |
 | Report | `tug.report/1`, `/2` for a pull request, `/4` for analysis with ownership | `tug.report/3` for all other reports, `/5` for analysis with ownership | C1, C3, C4, C5 |
 | Advisory question report | `tug.report/6` | `tug.report/7` | Adds `tool: tugboat`. Only Jira and GitHub stories use questions. |
+| [Personal decision report](team-repo-contract.md#personal-decisions) | `tug.report/8` | `tug.report/9` | Adds `tool: tugboat`. Requires an enabled team policy and a separate confirmation signature. |
 | Session summary | `tug.session-summary/1` | `tug.session-summary/2` | C1, C3, C4, C5 |
 | Handover note | `tug.handover/1` | `tug.handover/2` | C1, C3, C4, C5 |
 
