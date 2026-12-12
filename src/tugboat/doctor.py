@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from tugboat import aitools, apprepo, appsync, aiuse, checksprofile, detect, formats, hostfiles, observed, paths, permissions, profile, releases, settingsmerge, sync, teamcopy, update
+from tugboat import aitools, apprepo, appsync, aiuse, checksprofile, codexhooks, detect, formats, hostfiles, observed, paths, permissions, profile, releases, settingsmerge, sync, teamcopy, update
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
@@ -734,7 +734,7 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
             working = profile.load(address)
         except TugError as error:
             problem = str(error)
-    # Only the agent tools Tugboat supports are checked. A profile may also name one that only another tool uses, such as Codex.
+    # Codex session sync is local to this checkout and checked separately from the full integrations.
     surfaces = [name for name in working.profile["surfaces"] if name in formats.TUGBOAT_SURFACES] if working is not None and working.profile else [name for name, _ in profile.SURFACES]
 
     checks: list[Check] = []
@@ -765,6 +765,11 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
     checks += check_copy(repo, address, state)
     checks += check_host_files(repo)
     checks += check_hooks(repo)
+    try:
+        if codexhooks.installed(repo):
+            checks.append(Check(ADVISORY, codexhooks.status(repo)))
+    except TugError as error:
+        checks.append(Check(UNTESTED, f"Codex session sync could not be verified. {error}"))
     checks += check_protected_paths(repo)
     checks += check_git_sees_nothing(repo)
     checks += check_project(repo, address, working, problem)

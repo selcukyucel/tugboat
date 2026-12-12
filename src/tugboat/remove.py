@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import apprepo, ciworkflows, detect, hostfiles, initrepo, paths, profile, prompts, recordstore, repolist, settingsmerge, sync, teamcopy, teampr, update
+from tugboat import apprepo, ciworkflows, codexhooks, detect, hostfiles, initrepo, paths, profile, prompts, recordstore, repolist, settingsmerge, sync, teamcopy, teampr, update
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import EXIT_ERROR, EXIT_OK, DataError, TugError
 from tugboat.gitrun import GitError, git
@@ -70,10 +70,11 @@ class Plan(NamedTuple):
     excludes: tuple[str, ...]  # the lines of Tugboat's block in the local exclude file
     callers: tuple[tuple[str, str], ...]  # (path, one of the CALLER_ values) for each caller workflow that is there
     drafts: tuple[str, ...]  # drafts nobody proposed yet, from `.tugboat/capture/`
+    codex: bool = False
 
     @property
     def anything(self) -> bool:
-        return bool(self.hooks or self.rules or self.generated or self.local_folder or self.excludes or any(what == CALLER_REMOVE for _path, what in self.callers))
+        return bool(self.codex or self.hooks or self.rules or self.generated or self.local_folder or self.excludes or any(what == CALLER_REMOVE for _path, what in self.callers))
 
 
 class Result(NamedTuple):
@@ -171,7 +172,11 @@ def read_plan(repo: Path) -> Plan:
     tracked = _tracked(repo, present)
     generated = [path for path in present if path not in tracked]
     edited = [path for path in generated if listed[path] is not None and _digest(repo / path) != listed[path]]
+    codex = False
+    with contextlib.suppress(TugError):
+        codex = bool(codexhooks.installed(repo))
     return Plan(
+        codex=codex,
         repo=repo,
         address=address,
         github=remote.slug if remote else None,
@@ -221,6 +226,8 @@ def render_plan(found: Plan) -> str:
     team = f", for the team repo {found.address.url}" if found.address else ""
     lines = [f"Tugboat is set up in {found.repo}{name}{team}.", "`tug remove` takes out:"]
     settings = settingsmerge.SETTINGS_FILE
+    if found.codex:
+        lines.append(f"- Tugboat's SessionStart hook in {codexhooks.FILE}. Other Codex hooks stay.")
     if (found.hooks or found.rules) and not found.settings_tracked:
         parts = [_count(len(found.hooks), "hook")] if found.hooks else []
         parts += [_count(found.rules, "permission rule")] if found.rules else []
@@ -324,6 +331,12 @@ def execute(found: Plan, unpublished: str | None = None) -> Result:
     problems: list[str] = []
     settings = settingsmerge.SETTINGS_FILE
     before = _status(repo)
+
+    if found.codex:
+        try:
+            done.append(codexhooks.configure(repo, None))
+        except (OSError, TugError) as error:
+            problems.append(f"Could not remove Tugboat's Codex hook: {error}")
 
     if (found.hooks or found.rules) and not found.settings_tracked:
         # Reads the record of Tugboat's own rules from `.tugboat/`, so it runs before that folder goes.

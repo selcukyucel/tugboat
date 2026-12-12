@@ -213,6 +213,22 @@ def _sync(args: argparse.Namespace) -> int:
     return EXIT_OK if usable else EXIT_ERROR
 
 
+def _configure_codex(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("action", choices=("install", "status", "remove"), help="manage session sync in this checkout")
+
+
+def _codex(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, codexhooks, hostfiles
+
+    repo = apprepo.find_app_repo(".")
+    if args.action == "status":
+        print(codexhooks.status(repo))
+    else:
+        program = hostfiles.resolve_tug_command() if args.action == "install" else None
+        print(codexhooks.configure(repo, program))
+    return EXIT_OK
+
+
 def _configure_hook(parser: argparse.ArgumentParser) -> None:
     from tugboat.hook import EVENTS
 
@@ -2116,6 +2132,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),
     Command("remove", "Take Tugboat out of this repo, or out of every repo on this machine", _remove, _configure_remove),
     Command("team", "Start, check, or propose a change to a team repo: `tug team new`, `check`, `propose`", _team, _configure_team),
+    Command("codex", "Manage automatic sync at Codex session start", _codex, _configure_codex),
     Command("hook", "Called by the agent tool's hooks. Not typed by a developer.", _hook, _configure_hook),
 )
 

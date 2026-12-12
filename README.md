@@ -4,11 +4,12 @@ Tugboat is a governance layer for teams that build software with AI coding agent
 It gives every developer's agent the same rules and team knowledge from one shared team repo, and keeps task history that any machine can resume.
 A tugboat guides a large ship into harbour and does not steer it. Tugboat guides the agent and leaves the decisions to the developer.
 
-It runs beside Claude Code, GitHub Copilot CLI, and GitHub Copilot in VS Code. It adds no hosted service.
+Tugboat supports Claude Code, GitHub Copilot CLI and GitHub Copilot in VS Code.
+[Codex session sync](#codex-session-sync) is available separately in the development build. It adds no hosted service.
 
 ## Status
 
-Early. This version can start and check a team repo, set up an app repo with `tug init`, save the project's choices in the team repo, keep a read-only copy of the team content inside the app repo, and generate the files the agent tools load. It syncs at the start of each agent session. It checks each write and each shell command before the agent makes it. It works out where the work on a task stopped from the task records on the machine, and shows that at the start of a session and with `tug status`.
+Early. This version can start and check a team repo, set up an app repo with `tug init`, save the project's choices in the team repo, keep a read-only copy of the team content inside the app repo, and generate the files the agent tools load. The Claude Code and Copilot integrations sync at session start. They check writes and shell commands before execution. It works out where the work on a task stopped from the task records on the machine, and shows that at the start of a session and with `tug status`.
 A command that is not written yet is listed and answers "not built yet". Nothing here is ready for daily use.
 
 ## Requirements
@@ -98,7 +99,32 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 
 **7. When the report says `Setup is not finished`**, it names the step. For a project that is already running there is normally none. See "The first agent session".
 
-After that there is nothing to run by hand. Each session starts with a sync, and the report says when a newer Tugboat is released.
+After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
+
+### Codex session sync
+
+The development build adds an optional Codex installer for an app checkout that already has Tugboat.
+The hook itself uses the existing `tug sync` and `tug status` commands. It works with the 0.70.0 executable.
+The published 0.70.0 command does not include the installer.
+
+1. Open the app repository in Terminal.
+2. Run `tug codex install` using the development build.
+3. Run `codex` in the same folder.
+4. Type `/hooks`.
+5. Inspect the project's `SessionStart` command in `.codex/hooks.json`.
+6. Trust the hook only if you accept the displayed commands.
+7. Start a new Codex session in the app repository.
+8. Ask `What does the Tugboat sync report from the start of this session say?`
+
+Codex returns the sync report and current task brief as session context.
+The hook runs on startup, resume, clear and fork. It skips context compaction.
+It does not start tasks, approve decisions, install skills or check Codex tool calls.
+A sync refreshes the team copy and generated agent files. It leaves the app branch and local edits intact.
+
+Run `tug codex status` to check the local configuration. Codex controls [hook review and trust](https://developers.openai.com/codex/hooks/#review-and-trust-hooks).
+Review the hook again if its command changes. A configured hook can still await trust.
+Run `tug codex remove` with the development build to remove only the Tugboat hook.
+The installer preserves unrelated hooks and leaves tracked or malformed hook files unchanged.
 
 ## Update
 
