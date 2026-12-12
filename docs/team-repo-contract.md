@@ -30,6 +30,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 | `permissions/protected-paths.json` | Yes | JSON | `tug.protected-paths/1` | Files an agent must not change unasked |
 | `permissions/ai-tools.json` | Yes | JSON | `tug.ai-tools/1` | The approved agent tools, models, and MCP servers |
 | `permissions/decision-authority.json` | No | JSON | `tug.decision-authority/1` | Roles and accounts for the decision preview |
+| `permissions/review-calendar.json` | No | JSON | `tug.review-calendar/1` | Local review reminders for open questions |
 | `knowledge/**/*.md` | No | Markdown | — | One note about the code per file. Sub-folders are allowed. |
 | `decisions/DEC-NNNN-*.md` | No | Markdown | — | One decision record per file |
 | `estate/estate.json` | Yes | JSON | `tug.estate/1` | Apps, modules, owners, environments |
@@ -152,6 +153,19 @@ Without a matching rule, the preview reports that the team has assigned no autho
 Enabling confirmation authorises the accounts' registered signing keys for the separate `tugboat-decision-v1` namespace.
 Tugboat preserves key validity dates. It restricts each confirmation to the account listed in the fetched `signers` file.
 Older clients skip decision records. Update the participating clients before enabling this field.
+
+### `permissions/review-calendar.json`
+
+Both contracts use the same optional [review calendar](../README.md#optional-team-review-calendar).
+Tugboat reads it from the last fetched team revision. Explicit signed dates and event deferrals take precedence.
+
+| Field | Value |
+|---|---|
+| `schema` | `"tug.review-calendar/1"` |
+| `timezone` | A time zone name such as `Europe/London` |
+| `working_days` | 1 to 7 distinct weekday numbers. Monday is 1. |
+| `holidays` | Up to 500 distinct local dates in `YYYY-MM-DD` format |
+| `review_after_days` | 1 to 365 working days after the original request date |
 
 ### `estate/estate.json`
 

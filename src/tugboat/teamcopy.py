@@ -49,7 +49,7 @@ KINDS = ("Rule", "AI use policy", "Permissions", "Note", "Skill", "Decision reco
 _ACTIONS = {"A": "added", "M": "changed", "D": "removed", "T": "changed"}
 _REVISION = re.compile(r"^[0-9a-f]{40,64}$")
 _PERMISSION_FILES = {"protected-paths.json": "protected paths", "ai-tools.json": "approved AI tools",
-                     "decision-authority.json": "decision authority"}
+                     "decision-authority.json": "decision authority", "review-calendar.json": "review calendar"}
 
 
 class Change(NamedTuple):

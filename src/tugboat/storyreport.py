@@ -230,6 +230,31 @@ def _standup(issues: list[Issue], profile: dict[str, Any], repo: Path, today: da
     return lines
 
 
+def _waiting_questions(address: TeamRepoAddress, repo: Path, issues: list[Issue]) -> list[str]:
+    from tugboat import brief, decisionstate, questionstate, recordverify, taskstate, waiting
+
+    keys = {i.key.casefold() for i in issues if not i.done}
+    if not keys or not recordstore.folder(address).is_dir():
+        return []
+    now = brief.position(repo, address)
+    if not now:
+        return []
+    checked = recordverify.load(address)
+    kept, _ = taskstate.within_window(checked.listing.records)
+    questions = questionstate.compute(kept, now.repo, partial=checked.listing.cut_short, incomplete=questionstate.gaps(checked))
+    selected = [q for q in questions if q.key.casefold() in keys]
+    reviewed = decisionstate.apply(address, selected, kept, checked, now.repo, now.commit)
+    lines = []
+    for q in reviewed:
+        if reminder := waiting.reminder(q):
+            owner = q.details["owner"] if q.details else "unknown owner"
+            scope = q.details["scope"] if q.details else "unknown scope"
+            lines.append(f"{q.key} — {owner}, {scope}. {reminder}")
+            if q.decision_lines:
+                lines.append(q.decision_lines[0])
+    return ["Waiting for review (local records)", *lines] if lines else []
+
+
 def _release_evidence(issue: Issue, repos: set[str], reports: dict[tuple[str, str, str], str]) -> list[str]:
     """Only verified approvals and passing QA on the candidate count. A QA handoff is context."""
     gaps = []
@@ -379,6 +404,8 @@ def render(address: TeamRepoAddress, profile: dict[str, Any], kind: str, data: o
         if today == date.min or repo is None:
             raise DataError("stand-up requires an app repository and a date with a preceding day")
         lines.extend(_standup(selected, profile, repo, today, user))
+        if today == date.today():
+            lines.extend(_waiting_questions(address, repo, selected))
     else:
         lines.extend(_release(address, profile, selected, version, complete and not unknown))
     return "\n".join(lines)

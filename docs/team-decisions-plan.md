@@ -11,7 +11,8 @@
 | 1 | [Read-only options](../README.md#compare-options-for-a-story) passed local Jira and GitHub examples. | Exercise the skill with live agent tools. |
 | 2 | [Independent questions](../README.md#keep-story-questions-open) passed the two-clone handover and conflict tests. | Repeat with real team accounts and live agent sessions. |
 | 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test with live team accounts. External reviews and additional response types remain open. |
-| 4 through 6 | Planned | Time limits, exceptions and recovery remain separate work. |
+| 4 | [Local review reminders](../README.md#local-review-reminders) use the original opening time, signed deferrals and an optional team calendar. | Material assumptions, wider dependency checks and targeted reassessment remain open. |
+| 5 and 6 | Planned | Exceptions, recovery and team trials remain separate work. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.
 Piper verified the published reports without treating them as claims or handovers.
@@ -128,6 +129,9 @@ The external review route remains disabled. The remaining response types below a
 A timeout, greeting or ambiguous reply selects nothing. A clear reply to one question cannot resolve another. Partial and conditional answers can apply together.
 
 ### Phase 4 — Manage uncertainty and delays
+
+**Development status** — D12 has started. Status, question history and current stand-up drafts show local reminders.
+Clock tests cover holidays, weekends, local midnight and missing opening records. No reminder sends a message or changes a decision.
 
 **D11 · Track material assumptions.** Capture the statement, source, confidence, impact if wrong, verification method, owner and dependent work. Use the existing planning risk report to suggest checks. Distinguish unverified, confirmed, disproved and outdated assumptions. Record the evidence for each change.
 

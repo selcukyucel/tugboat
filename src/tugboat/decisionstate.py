@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from tugboat import confirmation, decisionpolicy, paths, records, recordverify, signing, teamcopy
+from tugboat import confirmation, decisionpolicy, paths, records, recordverify, signing, teamcopy, waiting
 from tugboat.address import TeamRepoAddress
 from tugboat.confirmation import digest
 from tugboat.errors import TugError
@@ -72,6 +72,7 @@ class Review:
         self.history: list[Record] = []
         self.notes: list[str] = []
         self.decided_proposal: str | None = None
+        self.deferrals: list[Record] = []
         for r in related(item, kept):
             if r["repo"].casefold() != self.repo:
                 self.notes.append(f"{r['repo']}: review separately in that repository ({r['id']}).")
@@ -195,6 +196,7 @@ class Review:
             raise TugError("the exact proposal needs a review before resolution")
 
     def outcome(self) -> tuple[str, str]:
+        self.deferrals.clear()
         status, message = self._outcome()
         pending = []
         for r in self.actions:
@@ -215,6 +217,7 @@ class Review:
                     continue  # Check the remaining evidence independently.
                 pending.append(f"Withdrawn {d['response']}. Review affected work in {self.repo}: {self.item.details['scope']} ({d['proposal']['terms']}).")
             elif d["action"] == "defer":
+                self.deferrals.append(d)
                 pending.append(f"{d['role']} chose to {action_text(d)}. Review remains open.")
             elif status == "pending":
                 pending.append(f"{d['role']}: {action_text(d)} ({r['id']}).")
@@ -307,8 +310,10 @@ def apply(address: TeamRepoAddress, items: list[Question], kept: list[Stored], c
             status, message = review.outcome()
             lines = [message, *review.notes]
             reference = review.decided_proposal
+            dates = [date.fromisoformat(d["until"]) for d in review.deferrals if "until" in d]
+            q = q._replace(deferred=bool(review.deferrals), review_on=min(dates, default=None))
         except (TugError, OSError) as error:
             reference = None
             status, lines = "unverified", [f"Decision unavailable: {error}"]
         result.append(q._replace(status=status, decision_lines=tuple(lines), decided_proposal=reference))
-    return result
+    return waiting.schedule(address, result)

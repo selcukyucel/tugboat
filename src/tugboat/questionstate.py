@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, NamedTuple
 
-from tugboat import recordcheck, records, recordstore, recordverify
+from tugboat import recordcheck, records, recordstore, recordverify, waiting
 from tugboat.recordstore import Stored
 
 
@@ -22,6 +22,10 @@ class Question(NamedTuple):
     events: tuple[dict[str, Any], ...]  # includes the authors of responses, never inferred decision authority
     decision_lines: tuple[str, ...] = ()
     decided_proposal: str | None = None
+    deferred: bool = False
+    review_on: date | None = None
+    review_zone: tzinfo = timezone.utc
+    calendar_missing: bool = False
 
 
 def _scope(event: dict[str, Any]) -> frozenset[str]:
@@ -89,8 +93,10 @@ def summary(questions: Sequence[Question], *, at: datetime | None = None) -> lis
     pending = [q for q in questions if q.status not in CLOSED]
     if not pending:
         return []
-    first = pending[0]
+    now = at or datetime.now(timezone.utc)
+    first = min(pending, key=lambda q: waiting.priority(q, now))
     lines = [f"Outstanding questions: {len(pending)}. {first.key} ({first.status})"]
+    lines.append(waiting.reminder(first, now))
     if first.details:
         d = first.details
         lines.extend([f"Owner: {d['owner']}. Question: {d['text']}", f"Scope: {d['scope']}", f"Reason: {d['reason']}"])

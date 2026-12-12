@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from tugboat import brief, confirmation, decisionstate, profile, questionstate, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy
+from tugboat import brief, confirmation, decisionstate, profile, questionstate, recordcheck, records, recordstore, recordverify, stories, storyreview, taskstate, teamcopy, waiting
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
 from tugboat.taskstart import _base_record
@@ -47,6 +47,8 @@ def _show(item: questionstate.Question) -> list[str]:
         q = event["question"]
         lines.append(f"{event['at']} {event['author']} {q['action']} {event['id']}" +
                      (f" — {q['answer']}" if "answer" in q else ""))
+    if reminder := waiting.reminder(item):
+        lines.append(reminder)
     lines.extend(item.decision_lines)
     lines.append("A reported answer grants no approval.")
     return lines
@@ -90,9 +92,12 @@ def run(repo: Path, address: TeamRepoAddress, args: argparse.Namespace, *, draft
     if args.action == "list":
         shown = [item for item in items if args.all or item.status not in questionstate.CLOSED]
         lines = [f"{len(shown)} {'question' if len(shown) == 1 else 'questions'} shown for {now.repo}."]
-        for item in shown:
+        now_utc = datetime.now(timezone.utc)
+        for item in sorted(shown, key=lambda q: waiting.priority(q, now_utc)):
             info = f"{item.details['owner']} — {item.details['text']}" if item.details else "Missing question"
             lines.append(f"{item.key} {item.identifier} ({item.status}) {info}")
+            if reminder := waiting.reminder(item, now_utc):
+                lines.append("  " + reminder)
         return "\n".join([*lines, *notes])
 
     assert task is not None

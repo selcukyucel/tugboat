@@ -1406,6 +1406,42 @@ The recipient must also sign and publish the response.
 A referral grants no permission to delegate again, verify evidence or override a final decision.
 Withdrawing the referral cancels votes that depend on it. Tugboat sends no messages and changes no tracker entries.
 
+### Local review reminders
+
+This Phase 4 feature is on the development branch. Version 0.67.0 records deferrals without automatic reminders.
+
+Run `tug question list` to see how long each open question has waited.
+The clock starts when someone opens the question. A handover, new reviewer or status check does not restart it.
+If only a summary remains, Tugboat shows that the original waiting time is unknown.
+
+An explicit review date uses UTC. An event deferral stays open until someone reviews it.
+The session brief and `tug status` prioritise overdue and due reviews.
+Today's stand-up includes reminders for assigned, unfinished stories in the current repository.
+Reminders appear when you read these reports. They send no messages and grant no approval.
+
+#### Optional team review calendar
+
+Without a team calendar or an explicit review date, Tugboat shows only elapsed time.
+The following example schedules a review after two working days. Monday is 1 and Sunday is 7.
+Counting starts on the day after the request in the team's time zone. Holidays and nonworking days do not count.
+
+```json
+{
+  "schema": "tug.review-calendar/1",
+  "timezone": "Europe/London",
+  "working_days": [1, 2, 3, 4, 5],
+  "holidays": ["2026-12-25", "2026-12-28"],
+  "review_after_days": 2
+}
+```
+
+1. Save the team settings in `calendar.json`.
+2. Run `tug team propose --title "Set question review days" --file permissions/review-calendar.json=calendar.json`.
+3. Run `tug sync` after the team merges the change.
+
+An active signed deferral takes precedence over this calendar.
+The calendar changes the team revision. Existing decisions require fresh review after that change.
+
 ### Inversion report
 
 For a risky story, use `tug-inversion-report` during planning, after you agree on the outcome. The skill records how the outcome or an existing criterion could fail. Each scenario names the condition, the observable failure, and a way to check it within the agreed scope.
