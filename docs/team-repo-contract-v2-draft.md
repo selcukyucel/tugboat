@@ -31,8 +31,13 @@ Version 2 lets a second tool, Piper, use the same team repo as Tugboat. Version 
 | Claim | `tug.claim/1` | `tug.claim/2` | C1, C4, C5 |
 | Task event | `tug.task-event/1` | `tug.task-event/2` | C1, C3, C4, C5 |
 | Report | `tug.report/1`, `/2` for a pull request, `/4` for analysis with ownership | `tug.report/3` for all other reports, `/5` for analysis with ownership | C1, C3, C4, C5 |
+| Advisory question report | `tug.report/6` | `tug.report/7` | Adds `tool: tugboat`. Only Jira and GitHub stories use questions. |
 | Session summary | `tug.session-summary/1` | `tug.session-summary/2` | C1, C3, C4, C5 |
 | Handover note | `tug.handover/1` | `tug.handover/2` | C1, C3, C4, C5 |
+
+Question fields and history follow the [advisory question rules](team-repo-contract.md#advisory-question-events).
+Tugboat reads both versions. Piper verifies published reports without deriving a claim or handover from a question.
+No change to the marker, profile or existing workflow record formats is required.
 
 Markdown files have no schema field. Their changes are covered by the marker.
 

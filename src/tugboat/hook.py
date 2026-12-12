@@ -169,7 +169,11 @@ def pre_compact(raw: str) -> str | None:
         "agent": {"produced": False, "files": []},
         "state": saved,
     }
-    return recordcheck.write(address, event, keep=True).path
+    from tugboat import questions
+
+    saved_path = recordcheck.write(address, event, keep=True).path
+    questions.remember(address, event, now.contract)
+    return saved_path
 
 
 def after_compaction(payload: dict) -> str:

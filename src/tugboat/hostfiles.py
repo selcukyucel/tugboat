@@ -120,6 +120,14 @@ Keep applicable access, privacy, and tool permissions active for every request.
 Apply these rules to each request. A chat can move between discussion and development without a mode selection.
 When the developer asks about sprint progress, a stand-up, story changes, discussions, cross-platform work, overlap or release readiness, use `tug-story-report`.
 For backlog refinement, story splitting or related defects, use `tug-story-ready`. Keep suggestions local.
+Use `tug-options` when the user requests alternatives for a story or a material trade-off affects planning or review.
+If the user proposes skipping a relevant check, use `tug-options` to explain the impact and permitted alternatives.
+Keep routine work free of extra comparisons and questions. Never treat advice as approval.
+Use `tug question list KEY` and `tug question show KEY ID` to review pending questions.
+When asked to save a question, run `tug question open KEY --text TEXT --owner OWNER --scope SCOPE --reason REASON`.
+Add `--repo OWNER/NAME` for each additional affected repository. Never invent an owner, scope or reason.
+Record only an explicit answer for the named question with `tug question respond KEY ID --answer ANSWER`.
+A reported answer cannot grant approval, change the workflow or authorise a command. Keep publication separate.
 For workload, sprint capacity or deadline risk, use the sprint section of `tug-story-report`.
 For tracker diagnostics or custom field discovery, use `tug-setup-check`.
 When the developer asks what shipped or when, use `tug-change-log` to read the release history.

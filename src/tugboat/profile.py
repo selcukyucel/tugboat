@@ -162,21 +162,24 @@ def where(pending: Pending) -> str:
     return pending.pull_request or pending.open_link or "a pull request that was not opened"
 
 
-def load(address: TeamRepoAddress) -> Working:
+def load(address: TeamRepoAddress, *, read_only: bool = False) -> Working:
     """The profile to work from: the approved one, or this machine's proposal while it waits.
 
     A proposal is dropped as soon as `main` holds it, and also when `main`
-    moved to some other profile: the approved profile always wins.
+    moved to some other profile: the approved profile always wins. A read-only
+    preview leaves the proposal file for the next regular load to clean up.
     """
     current = approved(paths.team_repo_clone(address))
     pending = read_pending(address)
     if pending is None:
         return Working(current, current, None, None)
     if current == pending.profile:
-        clear_pending(address)
+        if not read_only:
+            clear_pending(address)
         return Working(current, current, None, "The profile change that this machine proposed was merged.")
     if current != pending.base:
-        clear_pending(address)
+        if not read_only:
+            clear_pending(address)
         note = "The approved profile changed after this machine proposed its own change, so that proposal was set aside."
         if pending.branch:
             note += f" If its pull request is still open, close it: {where(pending)}"

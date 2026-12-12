@@ -485,6 +485,7 @@ def _configure_profile(parser: argparse.ArgumentParser) -> None:
         help="Print the project profile this machine works from",
         description="Print the project profile this machine works from: the approved one, or this machine's own proposal while it waits for its merge. Needs no network.",
     )
+    show.add_argument("--read-only", action="store_true", help="leave the local proposal file unchanged")
     criteria = actions.add_parser(
         "set-criteria",
         help="Save where the project's stories keep their acceptance criteria",
@@ -505,7 +506,7 @@ def _profile(args: argparse.Namespace) -> int:
     if args.profile_command == "show":
         if not (paths.team_repo_clone(address) / ".git").exists():
             raise TugError(f"this machine has no copy of the team repo {address.url} yet. Run `tug sync` first.")
-        working = profile.load(address)
+        working = profile.load(address, read_only=args.read_only)
         if working.note:
             print(working.note)
         if working.profile is None:
@@ -1265,6 +1266,51 @@ def _change_log(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_question(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", required=True)
+    opening = actions.add_parser("open", help="raise a question for a saved story or task")
+    listing = actions.add_parser("list", help="list outstanding questions in this app repository")
+    show = actions.add_parser("show", help="show the question and its history")
+    respond = actions.add_parser("respond", help="record an explicit answer without granting approval")
+    for action in (opening, show, respond):
+        action.add_argument("key", metavar="KEY")
+    listing.add_argument("key", nargs="?", metavar="KEY")
+    listing.add_argument("--all", action="store_true", help="include answered questions")
+    for action in (show, respond):
+        action.add_argument("identifier", metavar="ID", help="the full question ID from the list")
+    for action in (opening, respond):
+        action.add_argument("--login", metavar="ACCOUNT", help="your account when no signing key is configured")
+    opening.add_argument("--text", required=True, help="the question")
+    opening.add_argument("--owner", required=True, help="who should follow up")
+    opening.add_argument("--scope", required=True, help="the work affected")
+    opening.add_argument("--reason", required=True, help="why the answer matters")
+    opening.add_argument("--repo", action="append", default=[], help="another affected app repository, repeatable")
+    respond.add_argument("--answer", required=True, help="the explicit answer")
+
+
+def _question(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, questions
+
+    print(questions.run(apprepo.find_app_repo("."), _team_repo_of(None), args))
+    return EXIT_OK
+
+
+def _configure_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("key", metavar="KEY", help="a Jira key or a full GitHub issue key such as owner/name#123")
+    parser.add_argument("--file", metavar="FILE", default="-", help="JSON draft, or - for standard input (the default)")
+    parser.add_argument("--team-repo", metavar="ADDRESS", help="the team repo when outside an app checkout")
+
+
+def _options(args: argparse.Namespace) -> int:
+    from tugboat import options, profile
+
+    working = profile.load(_team_repo_of(args.team_repo), read_only=True)
+    if working.profile is None:
+        raise TugError("this project has no profile yet. Run `tug init` first.")
+    print(options.render(working.profile, args.key, _local_json(args.file)))
+    return EXIT_OK
+
+
 def _configure_inversion(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("key", metavar="KEY", help="a saved story key, such as SHOP-123 or owner/name#123")
     parser.add_argument("--file", metavar="FILE", default="-", help="the report draft as JSON, or - for standard input (the default)")
@@ -1366,6 +1412,8 @@ def _task(args: argparse.Namespace) -> int:
         print(f"Released your claim on {args.key} with a handover note. Written on this machine. The tracker was not changed.")
         for warning in released.warnings:
             print(f"Warning: {warning}.")
+        for line in released.questions:
+            print(line)
         return _offer_publish(address, "the handover note")
     if args.action == "resume":
         done = taskstart.resume(repo, address, args.key, checkout=args.checkout, worktree=args.worktree, login=args.login, session=args.session, surface=args.surface)
@@ -1955,6 +2003,8 @@ COMMANDS: tuple[Command, ...] = (
     Command("signing", "Set up signed commits for the team repo: `tug signing use`, `propose`, `check`", _signing, _configure_signing),
     Command("stories", "Discover tracker fields, filter assignments, compare stories and discussions, and report progress and release readiness.", _stories, _configure_stories),
     Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
+    Command("question", "Keep independent story questions and answers across sessions", _question, _configure_question),
+    Command("options", "Preview alternatives for a story without starting work or recording a choice", _options, _configure_options),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start, resume, release or trace a story with `tug task`", _task, _configure_task),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),

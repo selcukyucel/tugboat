@@ -36,7 +36,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import recordstore, records
+from tugboat import questionstate, recordstore, records
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.gitrun import GitError, git
@@ -107,6 +107,7 @@ class Loaded(NamedTuple):
     unreadable: tuple[Unreadable, ...]  # files that could not be read as records. They were left out.
     cut_short: bool = False
     unverified: tuple[Any, ...] = ()  # published records left out because their signature or author did not check out
+    questions: tuple[questionstate.Question, ...] = ()
 
 
 def _moment(stamp: str) -> datetime:
@@ -289,7 +290,9 @@ def compute(
     is not judged. Without `same_content` every other commit is a change;
     without `rules_changed` every other team repo revision is one.
     """
-    mine = sorted((item for item in stored if _same_task(item.record, task, repo)), key=lambda item: (_moment(item.record["at"]), item.record["id"]))
+    # Questions can precede a claim or follow a handover. They never start or resume work.
+    mine = sorted((item for item in stored if item.record.get("report") != records.QUESTION and _same_task(item.record, task, repo)),
+                  key=lambda item: (_moment(item.record["at"]), item.record["id"]))
     if not mine:
         return None
     by_kind: dict[str, list[dict[str, Any]]] = {kind: [] for kind in records.KINDS}
@@ -417,4 +420,5 @@ def load(
         tuple(item for item in listing.unreadable if not item.newer),
         listing.cut_short,
         checked.unverified,
+        tuple(questionstate.compute(kept, repo, task=dict(task), partial=bool(checked.unverified or listing.unreadable or listing.cut_short))),
     )

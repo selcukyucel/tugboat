@@ -38,7 +38,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.65.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.66.0
 tug version
 ```
 
@@ -170,6 +170,8 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug stories changes KEY` | Compares fresh descriptions, priorities, assignments, links and statuses | Local hashes only |
 | `tug stories sprint`, `standup`, `release VERSION` | Reports sprint workload, capacity, deadline risks, daily activity and release evidence | Read-only. Use `tug-story-report`. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, with filters for sprint, component, issue type, priority, status, release, epic, milestone, repository and project | Works. Run by the skill `tug-pick-story`. |
+| `tug question open`, `list`, `show`, `respond` | Keeps story questions across sessions and handovers | Local records with signed publication |
+| `tug options KEY` | Compares alternatives, supporting facts and missing evidence for a story | Read-only preview from the `tug-options` skill or a JSON draft |
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
@@ -1143,6 +1145,75 @@ tug change-log collect --since 2026-12-01 --until 2026-12-11 | tug change-log re
 
 The skill looks up story references from included commits. When a commit title names a pull request, Tugboat verifies its merge commit before it uses that pull request for references. The skill passes the tracker results to `tug change-log render --stories FILE`. The log marks any remaining references as unverified.
 
+### Compare options for a story
+
+Ask the agent a question such as “Pricing is late for SHOP-123. What can we finish safely this sprint?”
+The `tug-options` skill can compare alternatives before task start and during review.
+Routine work needs no extra step.
+
+The agent gathers evidence and drafts the options. It compares benefits, costs, risks, verification and how to reverse each choice.
+It separates facts from assumptions and identifies work that can continue.
+For a proposed shortcut, it explains affected components, missing evidence and permitted alternatives.
+A recommendation needs a reason and references to supplied facts. When evidence is insufficient, the agent identifies what to find out first.
+You can suggest another approach or combine options. Required checks and the developer checkpoint still apply.
+
+The command validates the draft and prints the preview. It cannot verify the truth of supplied statements or grant approval.
+It makes no tracker request, starts no task and saves no report or decision.
+The agent can inspect the project settings with `tug profile show --read-only` without removing an old local proposal.
+
+Run `tug options SHOP-123` with JSON on standard input or use `--file FILE`.
+For GitHub, use the full issue key, such as `acme/shop-ios#311`.
+The [skill example](src/tugboat/skills/tug-options/SKILL.md) shows the complete draft.
+The `story` object uses the same format as `tug stories inspect`.
+Set `comparison` to `null` to show readiness alone.
+Supply 2 to 10 distinct options for a comparison. Number facts and options from one.
+Set `recommendation` to `null` when the evidence cannot support a choice.
+Put the most useful question first in `missing`.
+
+### Keep story questions open
+
+You can ask the agent to save a specific question for a saved story or an existing task.
+This starts no work. It makes no change to the tracker.
+An owner follows up on the question. Ownership grants no decision authority.
+
+1. Open a question in the affected app repository.
+
+   ```sh
+   tug question open SHOP-123 --text "May checkout show an estimate?" --owner Product --scope "Fee label" --reason "Pricing is late."
+   ```
+
+   Add `--repo acme/shop-android` to include another configured app repository.
+   Repeat the option for each additional repository. An answer covers the listed scope.
+   Open separate questions when repositories need separate answers.
+   For GitHub, use the full issue key, such as `acme/shop-ios#311`.
+
+2. Run `tug question list SHOP-123` to find the open questions.
+3. Replace `ID` in the commands below with the full question ID.
+4. Run `tug question show SHOP-123 ID` to review the owner, scope, reason and history.
+5. Record the explicit answer when available.
+
+   ```sh
+   tug question respond SHOP-123 ID --answer "Show the actual fee only."
+   ```
+
+6. Run `tug records publish` when you want to share the records.
+7. Run `tug sync` on another machine to retrieve published answers.
+
+Use `tug question list` for outstanding questions in the current repository.
+Add `--all` to include answered questions. Without a configured signing account, local writers can supply `--login ACCOUNT`.
+Publication still requires the corresponding signing key.
+
+The task brief, `tug status`, task start, handover and resume show a count and one question to review.
+A test run, checkpoint choice or later session cannot answer a question.
+A reported answer grants no approval. A conflicting answer leaves the question outstanding. Use `show` to compare responses.
+This phase records disagreements. It does not settle them.
+
+Questions use the same six-month history as other task records.
+Checkpoints and handovers save fresh summaries of outstanding questions. A summary preserves the question without renewing any approval.
+The brief warns when the newest copy of an outstanding question will expire within 30 days.
+Missing or incomplete history cannot prove that a question was answered.
+Other machines can have unpublished work. A local list cannot establish that everyone has replied.
+
 ### Inversion report
 
 For a risky story, use `tug-inversion-report` during planning, after you agree on the outcome. The skill records how the outcome or an existing criterion could fail. Each scenario names the condition, the observable failure, and a way to check it within the agreed scope.
@@ -1607,7 +1678,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-story-report`, `tug-suggest-rule`. A team skill with the same name replaces one. |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-options`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-story-report`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 

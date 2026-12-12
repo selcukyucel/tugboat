@@ -299,6 +299,7 @@ A record that fails is left out of every state, brief, and history, and the read
 | Claim | `tug.claim/1` | None |
 | Task event | `tug.task-event/1` | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `step`, `results`, `next_action`, `agent`; and `story` at the step `started`, `choice` at `choice-made`, `state` at `checkpoint` |
 | Report | `tug.report/1`; `tug.report/2` for a pull request report; `tug.report/4` for analysis with ownership | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
+| Question report | `tug.report/6` | Report position, session and team revision, `report` set to `question`, and a `question` object |
 | Session summary | `tug.session-summary/1` | `branch`, `commit`, `session`, `surface` (both required), `summary`, `files_touched`, `decisions`, `open_questions` |
 | Handover note | `tug.handover/1` | `branch`, `commit`, `session`, `surface`, `reason`, `next_steps` |
 
@@ -308,6 +309,30 @@ A record that fails is left out of every state, brief, and history, and the read
 - A check result is `passed`, `failed`, `blocked`, or `untested`. The four stay distinct: blocked and untested are never shown as passed.
 - The nested fields of events and reports are defined in `src/tugboat/records.py`.
 - An analysis with ownership has `ownership.owners` and `ownership.reason`. Each owner row has `app`, `module` and `owner`. `module` is `null` for an app owner. If ownership is unavailable, `owners` is empty and `reason` gives the cause. Older readers skip the newer report schema.
+
+### Advisory question events
+
+Each change adds one report. Older readers skip the higher report version and identify it as newer.
+A question can precede a claim. Exclude these reports from workflow steps, check results, claims and handovers.
+The reporting commit records context. Changing commits does not resolve questions.
+
+The `question` object has `action`, `question_id` and `repos`.
+The opening record ID identifies the question. Every later event has its own record ID.
+The scope contains 1 to 50 distinct app repositories, including the reporting repository.
+
+| Action | Additional fields | Effect |
+|---|---|---|
+| `open` | `text`, `owner`, `scope`, `reason` | Start an independent question. |
+| `respond` | `answer` | Record the author's reported answer. |
+| `summary` | Opening fields and a Boolean `conflict` | Carry an unresolved question across a checkpoint or handover. |
+
+The owner field allows 120 characters. Other question text fields allow 500 characters each. All use one visible line.
+Use the full tracker key, question ID and repository scope to match events.
+Repeated delivery of one record has no additional effect. Distinct answers produce a conflict even if their timestamps differ.
+Incomplete history or a missing question prevents a definitive answer. The summary author attests only to the summary.
+No question event can approve work, change rules or replace a check.
+All normal signature, secret, publication and six-month retention rules apply.
+
 
 ## 11. What version 1 cannot hold for another reader
 

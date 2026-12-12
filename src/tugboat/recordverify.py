@@ -241,11 +241,13 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
     """
     listing = recordstore.read_all(address, task) if listing is None else listing
     store = recordstore.folder(address)
-    if not listing.records or not recordstore.is_worktree(store):
+    if not recordstore.is_worktree(store):
         return Checked(listing, ())
     try:
         tracked = set(git("ls-files", "-z", cwd=store).split("\0"))
         last = _last_commits(store)
+        # The signature covers committed content, never a subsequent edit in the local worktree.
+        changed = set(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", "HEAD", "--", cwd=store).split("\0")) if last else set()
         wanted = {last[item.path] for item in listing.records if item.path in tracked and item.path in last}
         verdicts = signatures(address, store, [sha for sha in dict.fromkeys(last.values()) if sha in wanted], budget=QUICK_BUDGET if quick else None)
     except (GitError, OSError) as error:
@@ -259,7 +261,15 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
         return Checked(listing._replace(records=used), tuple(Unverified(item.path, reason) for item in listing.records if item.path in tracked))
     used: list[Stored] = []
     unverified: list[Unverified] = []
+    # A deleted response is absent from the listing. Its loss can hide a conflict.
+    prefix = recordstore.task_path(task) + "/" if task else ""
+    for path in sorted(changed.difference(item.path for item in listing.records)):
+        if path in last and path.startswith(prefix):
+            unverified.append(Unverified(path, "a published record is missing or unreadable in the local copy"))
     for item in listing.records:
+        if item.path in changed:
+            unverified.append(Unverified(item.path, "the local file differs from the signed revision"))
+            continue
         if item.path not in tracked:
             used.append(item)  # written here and not committed: it never left this machine
             continue

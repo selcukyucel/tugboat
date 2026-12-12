@@ -111,11 +111,16 @@ def write(address: TeamRepoAddress, record: object, *, keep: bool = False) -> St
     record is written all the same and stays on the machine until it is
     discarded.
     """
+    return recordstore.write(address, prepare(record, keep=keep))
+
+
+def prepare(record: object, *, keep: bool = False) -> dict[str, Any]:
+    """Check a record before a related set of writes begins."""
     checked = records.validate_record(record)
     reasons = findings(checked)
     if reasons and not keep:
         raise Refused(reasons)
-    return recordstore.write(address, checked)
+    return checked
 
 
 def check_one(address: TeamRepoAddress, path: str) -> Stored | Held:

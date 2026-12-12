@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import brief, detect, hostfiles, recordcheck, recordstore, recordverify, records, stories, taskstate, teamcopy
+from tugboat import brief, detect, hostfiles, questionstate, recordcheck, recordstore, recordverify, records, stories, taskstate, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.gitrun import GitError, git
@@ -47,6 +47,7 @@ class Started(NamedTuple):
     written: tuple[Stored, ...]  # claim and first event, or a resume event linking another chat to existing work
     others: tuple[taskstate.Claim, ...]  # claims of other machines on the same story and repo
     earlier: TaskStateSummary | None  # set when the task was started before
+    questions: tuple[str, ...] = ()
 
 
 def _ask(repo: Path, *args: str) -> str | None:
@@ -222,7 +223,7 @@ def start(
                 branch=current_branch, commit=commit, session=session, surface=surface, revision=state_of_app["revision"],
             )
             written = (recordcheck.write(address, event),)
-        return Started(workspace, current_branch, commit, written, others, earlier)
+        return Started(workspace, current_branch, commit, written, others, earlier, tuple(questionstate.summary(loaded.questions)))
 
     moment = datetime.now(timezone.utc)
     claim = _base_record(records.CLAIM, story.task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
@@ -243,7 +244,7 @@ def start(
     from tugboat import agentlines
 
     agentlines.clear(workspace)  # the task's lines are counted from its start
-    return Started(workspace, current_branch, commit, written, others, None)
+    return Started(workspace, current_branch, commit, written, others, None, tuple(questionstate.summary(loaded.questions)))
 
 
 def render(key: str, started: Started, repo: Path) -> list[str]:
@@ -258,7 +259,7 @@ def render(key: str, started: Started, repo: Path) -> list[str]:
         lines.append(f"Written on this machine: a claim and the task's first event ({len(started.written)} records). The tracker was not changed.")
     for claim in started.others:
         lines.append(f"Warning: {claim.author} on {claim.machine} holds this story too, since {brief.when(claim.at)}. A claim locks nothing: you can go on. Agree with them who does what.")
-    return lines
+    return lines + list(started.questions)
 
 
 # ------------------------------------------------------------------ release
@@ -267,6 +268,7 @@ def render(key: str, started: Started, repo: Path) -> list[str]:
 class Released(NamedTuple):
     written: Stored  # the handover note
     warnings: tuple[str, ...]  # what the next holder could not get from GitHub
+    questions: tuple[str, ...] = ()
 
 
 def unshared_work(repo: Path) -> tuple[str, ...]:
@@ -325,7 +327,16 @@ def release(
         "reason": reason,
         "next_steps": next_steps,
     }
-    return Released(recordcheck.write(address, note), unshared_work(repo))
+    from tugboat import questions
+
+    # Release the claim only after all outstanding question summaries are safe.
+    if loaded.questions:
+        app = teamcopy.read_state(repo)
+        if not app:
+            raise TugError("the app setup is unavailable. The claim was not released.")
+        recordcheck.prepare(note)
+        questions.remember(address, {**note, "team_repo_revision": app["revision"]}, contract, loaded.questions)
+    return Released(recordcheck.write(address, note), unshared_work(repo), tuple(questionstate.summary(loaded.questions)))
 
 
 def _task_of(key: str, address: TeamRepoAddress) -> dict[str, str]:
@@ -352,6 +363,7 @@ class Resumed(NamedTuple):
     others: tuple[taskstate.Claim, ...]  # other machines that still hold it
     handover: dict[str, Any] | None  # the note that released it, when it was released
     moved: str | None  # what was done to the workspace, in words. None when nothing was.
+    questions: tuple[str, ...] = ()
 
 
 def _fetch_branch(repo: Path, branch: str) -> bool:
@@ -456,7 +468,7 @@ def resume(
         from tugboat import agentlines
 
         agentlines.clear(workspace)  # this machine's lines are counted from here
-    return Resumed(workspace, branch, commit, state.branch, state.commit, state.step, written, others, state.handover, moved)
+    return Resumed(workspace, branch, commit, state.branch, state.commit, state.step, written, others, state.handover, moved, tuple(questionstate.summary(loaded.questions)))
 
 
 def render_resume(key: str, done: Resumed, repo: Path) -> list[str]:
@@ -478,4 +490,4 @@ def render_resume(key: str, done: Resumed, repo: Path) -> list[str]:
         lines.append(f"The records were made for commit {done.recorded_commit[:12]}, and {done.commit[:12]} is checked out. Results made for another commit show as stale in `tug status`, unless the files are the same.")
     for claim in done.others:
         lines.append(f"Warning: {claim.author} on {claim.machine} still holds this story, since {brief.when(claim.at)}. A claim locks nothing.")
-    return lines
+    return lines + list(done.questions)

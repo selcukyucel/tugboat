@@ -260,7 +260,7 @@ RULES = (
 )
 
 
-def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, observed: taskstate.CriteriaRead | None = None, at: datetime | None = None, limit: int = BRIEF_MAX) -> str:
+def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, observed: taskstate.CriteriaRead | None = None, at: datetime | None = None, limit: int = BRIEF_MAX, questions: Sequence[str] = ()) -> str:
     """The brief as text. Never longer than `limit`."""
     if not shown:
         return NO_TASK
@@ -268,7 +268,7 @@ def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, obser
     main, others = shown[0], shown[1:]
     title = f"Tugboat task brief, worked out from the task records on this machine ({moment.day} {_MONTHS[moment.month - 1]} {moment.year}, {moment:%H:%M} UTC)."
     # In the order of what matters: a part that does not fit any more is left out, and the brief says so.
-    must = ["\n".join([title, "", *_head(main, now)]), "\n".join(RULES)]
+    must = ["\n".join([title, "", *_head(main, now), *questions]), "\n".join(RULES)]
     from tugboat import pullrequest
 
     results = _results(main.state)
@@ -396,8 +396,17 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
     # First every task of this repo, without the comparisons that ask Git. Then those only for the task that is shown in full.
     states = [state for stored in by_task.values() if (state := taskstate.compute(stored, stored[0].record["task"], now.repo)) is not None]
     shown = choose(states, now)
+    from tugboat import questionstate
+
+    questions = questionstate.compute(kept, now.repo, partial=listing.cut_short, incomplete=questionstate.gaps(checked))
+    if shown:
+        key = shown[0].state.task["key"].casefold()
+        questions.sort(key=lambda q: q.key.casefold() != key)
+    lines = questionstate.summary(questions, at=at)
+    if lines and (checked.unverified or listing.unreadable or listing.cut_short):
+        lines.append("Partial local history. Some questions or answers may be missing.")
     if not shown:
-        return NO_TASK
+        return "\n".join([NO_TASK, *lines, *RULES]) if lines else NO_TASK
     main = recordstore.task_path(shown[0].state.task)
     from tugboat import acceptance
 
@@ -413,4 +422,4 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
         same_content=taskstate.same_content_in(repo),
     )
     assert judged is not None  # the same records gave a state a moment ago
-    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), observed=observed, at=at)
+    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), observed=observed, at=at, questions=lines)

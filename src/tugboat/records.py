@@ -60,8 +60,11 @@ CLAIM, EVENT, REPORT, SUMMARY, HANDOVER = "claim", "task-event", "report", "sess
 KINDS = (CLAIM, EVENT, REPORT, SUMMARY, HANDOVER)
 # Ownership extends only the analysis report. The two contracts keep their own common fields.
 OWNERSHIP_REPORT_VERSION = {1: 4, 2: 5}
+# Advisory question events are reports, never workflow steps or check results.
+QUESTION = "question"
+QUESTION_VERSION = {1: 6, 2: 7}
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(OWNERSHIP_REPORT_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(QUESTION_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -116,6 +119,8 @@ class NewerSchema(DataError):
 
 def write_schema(kind: str, contract: int, report: str | None = None) -> str:
     """The schema a record of this kind is written with, in a team repo of this contract version."""
+    if kind == REPORT and report == QUESTION:
+        return schema_name(kind, QUESTION_VERSION[contract])
     if contract >= 2:
         return schema_name(kind, CONTRACT_2[kind])
     return schema_name(kind, REPORT_VERSION[report] if kind == REPORT and report else None)
@@ -200,7 +205,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version == OWNERSHIP_REPORT_VERSION[1]:
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -658,6 +663,50 @@ _REPORTS: dict[str, tuple[frozenset[str], Callable[[Mapping[str, Any], str], dic
 }
 
 
+# What does not choose anything: an empty answer, or a greeting or a thank-you on its own.
+_NO_CHOICE = re.compile(r"^\W*(?:hi|hello|hey|hej|merhaba|selam|good (?:morning|afternoon|evening)|thanks?|thank you|ok|okay|sure|yes|yep|no|hmm+|continue|go on|\?+)?\W*$", re.IGNORECASE)
+
+
+def explicit_answer(said: str) -> bool:
+    return not _NO_CHOICE.match(said or "")
+
+
+def _question(record: Mapping[str, Any], base: frozenset[str]) -> dict[str, Any]:
+    label = "question report"
+    event = require_object(record.get("question"), "question")
+    require_exact_fields(record, required=base | {"question"}, label=label)
+    if record["report"] != QUESTION:
+        raise DataError("only questions can use the question report schema")
+    common = _common(record, REPORT, label)
+    if common.get("tool", "tugboat") != "tugboat" or common["task"]["tracker"] == "none":
+        raise DataError("a question needs a Tugboat tracker story")
+    action = require_choice(event.get("action"), "question action", frozenset({"open", "respond", "summary"}))
+    fields = {"action", "question_id", "repos"}
+    fields.update({"answer"} if action == "respond" else {"text", "owner", "scope", "reason"})
+    if action == "summary":
+        fields.add("conflict")
+    require_exact_fields(event, required=frozenset(fields), label="question")
+    identifier = _record_id(event["question_id"], "question ID")
+    if (action == "open") != (identifier == common["id"]):
+        raise DataError("only the opening record must have the question ID")
+    repos = [validate_repo_ref(repo, "affected repository") for repo in require_list(event["repos"], "repos", minimum=1, maximum=50)]
+    if common["repo"].casefold() not in require_unique([repo.casefold() for repo in repos], "affected repositories"):
+        raise DataError("the reporting repository must be in the question scope")
+    checked = {"action": action, "question_id": identifier, "repos": repos}
+    for name in ("answer",) if action == "respond" else ("text", "owner", "scope", "reason"):
+        line = _line(event[name], f"question {name}", 120 if name == "owner" else 500)
+        if not line.isprintable():
+            raise DataError(f"question {name} must use visible text")
+        checked[name] = line
+    if action == "respond" and not explicit_answer(checked["answer"]):
+        raise DataError("give an explicit answer to this question. A greeting or a bare yes or no is insufficient")
+    if action == "summary":
+        checked["conflict"] = require_bool(event["conflict"], "question conflict")
+    return {**common, **_position(record, label), **_session(record, label),
+            "team_repo_revision": _revision(record["team_repo_revision"], "question team repo revision"),
+            "report": QUESTION, "question": checked}
+
+
 def validate_report(data: object) -> dict[str, Any]:
     """A report, bound to the commit it was made for: check results, analysis findings, the acceptance report, or the QA pack."""
     label = "report"
@@ -665,6 +714,8 @@ def validate_report(data: object) -> dict[str, Any]:
     base = common_fields(record) | _POSITION | _SESSION | frozenset({"team_repo_revision", "report"})
     if "report" not in record:
         raise DataError(f"{label} is missing fields: report")
+    if schema_of(record)[1] in QUESTION_VERSION.values():
+        return _question(record, base)
     kind = require_choice(record["report"], f"{label} report", REPORT_KINDS)
     fields, check = _REPORTS[kind]
     label = f"{kind} report"

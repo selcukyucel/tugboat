@@ -22,7 +22,6 @@ question stays open. The five choices:
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -38,8 +37,6 @@ WORDS = {
     "pause": "pause",
     "switch-task": "switch task",
 }
-# What does not choose anything: an empty answer, or a greeting or a thank-you on its own.
-_NO_CHOICE = re.compile(r"^\W*(?:hi|hello|hey|hej|merhaba|selam|good (?:morning|afternoon|evening)|thanks?|thank you|ok|okay|sure|yes|yep|no|hmm+|continue|go on|\?+)?\W*$", re.IGNORECASE)
 
 
 class View(NamedTuple):
@@ -175,7 +172,10 @@ def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa:
         "agent": {"produced": False, "files": []},
         "state": saved,
     }
+    from tugboat import questions
+
     recordcheck.write(address, event, keep=True)
+    questions.remember(address, event, now.contract)
 
 
 def _branch(repo: Path) -> str | None:
@@ -189,7 +189,7 @@ def _branch(repo: Path) -> str | None:
 
 def is_a_choice(said: str) -> bool:
     """False for words that choose nothing: nothing at all, a greeting, a thank-you, a bare yes or ok."""
-    return not _NO_CHOICE.match(said or "")
+    return records.explicit_answer(said)
 
 
 def choose(repo: Path, address, state, now, view: View, choice: str, *, said: str, finding: int | None = None, detail: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
