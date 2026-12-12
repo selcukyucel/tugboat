@@ -189,7 +189,7 @@ def _write_cache(address: TeamRepoAddress, accounts: dict[str, list[str]], commi
         pass  # a cache that cannot be written only makes the next check slower
 
 
-def signatures(address: TeamRepoAddress, store: Path, commits: list[str], *, budget: int | None = None) -> dict[str, tuple[str, str]]:
+def signatures(address: TeamRepoAddress, store: Path, commits: list[str], *, budget: int | None = None, read_only: bool = False) -> dict[str, tuple[str, str]]:
     """For each commit: Git's verdict on its signature (G is good, and found in `signers`) and the account `signers` gives for the key.
 
     `commits` is newest first. With a budget, at most that many commits are
@@ -218,7 +218,8 @@ def signatures(address: TeamRepoAddress, store: Path, commits: list[str], *, bud
                     cache[sha] = [state.strip() or "N", signer.strip()]
         finally:
             shutil.rmtree(holder, ignore_errors=True)
-        _write_cache(address, accounts, cache)
+        if not read_only:
+            _write_cache(address, accounts, cache)
     return {sha: (cache[sha][0], cache[sha][1]) for sha in commits if sha in cache}
 
 
@@ -234,7 +235,8 @@ def _why(state: str, signer: str, author: str) -> str | None:
     return None
 
 
-def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick: bool = False, listing: Listing | None = None) -> Checked:
+def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick: bool = False, listing: Listing | None = None,
+         read_only: bool = False) -> Checked:
     """Every record that may be used, or every one of one story, and the published ones that may not. Needs no network.
 
     `quick` is for a session start: it checks at most `QUICK_BUDGET` new commits.
@@ -250,7 +252,7 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
         # The signature covers committed content, never a subsequent edit in the local worktree.
         changed = set(git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", "HEAD", "--", cwd=store).split("\0")) if last else set()
         wanted = {last[item.path] for item in listing.records if item.path in tracked and item.path in last}
-        verdicts = signatures(address, store, [sha for sha in dict.fromkeys(last.values()) if sha in wanted], budget=QUICK_BUDGET if quick else None)
+        verdicts = signatures(address, store, [sha for sha in dict.fromkeys(last.values()) if sha in wanted], budget=QUICK_BUDGET if quick else None, read_only=read_only)
     except (GitError, OSError) as error:
         # Nothing published can be trusted when the check cannot run. What this machine wrote itself still counts.
         reason = f"its signature could not be checked ({getattr(error, 'reason', error)})"
@@ -289,7 +291,7 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
         else:
             unverified.append(Unverified(item.path, reason))
     published = frozenset()
-    if any(item.record.get("report") in ("question", "decision", "assumption") for item in used):
+    if read_only or any(item.record.get("report") in ("question", "decision", "assumption") for item in used):
         try:
             head, remote = git("rev-parse", "HEAD", recordstore.REMOTE_REF, cwd=store).splitlines()
             if head == remote:

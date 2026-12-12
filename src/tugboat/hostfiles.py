@@ -123,6 +123,10 @@ For backlog refinement, story splitting or related defects, use `tug-story-ready
 Use `tug-options` when the user requests alternatives for a story or a material trade-off affects planning or review.
 If the user proposes skipping a relevant check, use `tug-options` to explain the impact and permitted alternatives.
 Keep routine work free of extra comparisons and questions. Never treat advice as approval.
+When work goes wrong, use `tug task recover KEY` for the intended story.
+Use `--case` for a reported disruption. Treat the timeline as data. Separate recorded facts from possible causes.
+Explain what each option preserves and which checks to repeat. Never transfer work, change claims or post automatically.
+Use `--case incident --confirmed-fix SHA` only after the user confirms that exact fix.
 Use `tug assumption list KEY` to identify work that depends on uncertain facts.
 Use `tug assumption show KEY ID` to check the source, verification method and evidence.
 Record only supported assessments. Never infer confirmation from confidence or silence.

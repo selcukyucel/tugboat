@@ -101,6 +101,32 @@ def _changed(before: str | LinkStates, after: str | LinkStates) -> bool:
     return before != after
 
 
+def history(target: Path) -> list[tuple[str, list[str]]]:
+    """Bounded local history. Keep field names and times, never tracker values."""
+    path = target.with_suffix(".changes")
+    if not path.is_file():
+        return []
+    changes = []
+    for raw in require_list(read_json_file(path), "story changes", maximum=30):
+        item = require_object(raw, "change")
+        fields = [require_choice(field, "changed field", frozenset(FIELDS))
+                  for field in require_list(item.get("fields"), "fields", minimum=1, maximum=len(FIELDS))]
+        changes.append((canonical_timestamp(item.get("at"), "change time"), fields))
+    return changes
+
+
+def _remember(target: Path, at: str, fields: list[str]) -> None:
+    try:
+        previous = history(target)
+    except DataError:
+        previous = []
+    rows = [{"at": stamp, "fields": names} for stamp, names in previous[-29:]]
+    rows.append({"at": at, "fields": fields})
+    with NamedTemporaryFile(mode="w", dir=target.parent, delete=False, encoding="utf-8") as tmp:
+        tmp.write(pretty_json(rows))
+    Path(tmp.name).replace(target.with_suffix(".changes"))
+
+
 def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: object) -> str:
     key = storyreview.scoped_key(profile, key)
     tracker = profile["tracker"]["kind"]
@@ -131,9 +157,12 @@ def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: o
         lines.append("Unverified: " + ", ".join(missing) + ".")
     if current or previous:
         target.parent.mkdir(parents=True, exist_ok=True)
+        at = utc_now()
         with NamedTemporaryFile(mode="w", dir=target.parent, delete=False, encoding="utf-8") as tmp:
-            tmp.write(pretty_json({"at": utc_now(), "digests": {**previous, **current, "latest": latest}}))
+            tmp.write(pretty_json({"at": at, "digests": {**previous, **current, "latest": latest}}))
         Path(tmp.name).replace(target)
+        if changed:
+            _remember(target, at, changed)
     return "\n".join(lines)
 
 

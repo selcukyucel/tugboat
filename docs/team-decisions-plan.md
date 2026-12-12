@@ -13,7 +13,7 @@
 | 3 | [Personal decisions](../README.md#confirm-a-decision) support signed responses, conditions, check evidence and explicit resolutions. | Test with live team accounts. External reviews and additional response types remain open. |
 | 4 | [Local review reminders](../README.md#local-review-reminders) use the original opening time, signed deferrals and an optional team calendar. | Assumption tracking and targeted reassessment passed local tests. A live team trial remains open. |
 | 5 | [Time-limited exceptions](../README.md#review-a-temporary-risk-exception) preserve the technical results. | Verify the workflow with live reviewers. |
-| 6 | Planned | Recovery and team trials remain open. |
+| 6 | [Recovery preview](../README.md#recover-interrupted-work) implemented. The [isolated team trial](phase-6-team-trial.md) covers all nine cases. | Two real participants and live sessions in each agent tool remain unverified. |
 
 The Phase 2 trial used two temporary signing identities and a local Git remote.
 Piper verified the published reports without treating them as claims or handovers.

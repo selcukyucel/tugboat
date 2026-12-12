@@ -69,7 +69,7 @@ class RiskTests(DecisionCase):
         with self.assertRaises(DataError):
             records.validate_record({**decision, "schema": "tug.report/8"})
         self.assertIn("(risk-accepted)", self.show())
-        for args in (("checkpoint", "show"), ("qa-pack", "prepare"), ("stories", "progress", KEY)):
+        for args in (("checkpoint", "show"), ("qa-pack", "prepare"), ("stories", "progress", KEY), ("task", "recover", KEY)):
             code, out, err = self.tug(self.ios, *args)
             self.assertEqual((code, err), (0, ""), out)
             self.assertIn("Risk accepted by pat-dev", out)
@@ -85,6 +85,10 @@ class RiskTests(DecisionCase):
         self.git(self.ios, "commit", "--quiet", "--allow-empty", "-m", "Candidate B")
         other = self.git(self.ios, "rev-parse", "HEAD")
         self.assertIn("another commit", self.show())
+        code, preview, err = self.tug(self.ios, "task", "recover", KEY)
+        self.assertEqual((code, err), (0, ""), preview)
+        self.assertIn("another commit", preview)
+        self.assertNotIn("(risk-accepted)", preview)
         self.assertNotIn("Risk accepted by", self.release(other))
         self.assertIn("QA failed", self.release(other))
 

@@ -1420,9 +1420,14 @@ def _inversion(args: argparse.Namespace) -> int:
 
 
 def _configure_task(parser: argparse.ArgumentParser) -> None:
-    from tugboat import formats
+    from tugboat import formats, recovery
 
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+
+    recover = actions.add_parser("recover", help="compare local history and suggest recovery options without changing work")
+    recover.add_argument("key", metavar="KEY", help="the intended tracker story")
+    recover.add_argument("--case", choices=sorted(recovery.CASES), help="focus on a reported disruption")
+    recover.add_argument("--confirmed-fix", metavar="SHA", help="full commit ID of a confirmed incident fix")
     overlap = actions.add_parser("overlap", help="compare planned and changed paths with active claims in this repository")
     overlap.add_argument("key", metavar="KEY")
     overlap.add_argument("--session", metavar="ID", help="check for paths touched by another session on this machine")
@@ -1462,6 +1467,11 @@ def _task(args: argparse.Namespace) -> int:
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
     address = parse_team_repo_address(state["team_repo"])
+    if args.action == "recover":
+        from tugboat import recovery
+
+        print(recovery.review(repo, address, args.key, case=args.case, confirmed_fix=args.confirmed_fix))
+        return EXIT_OK
     if args.action == "overlap":
         from tugboat import profile, teamwork
 

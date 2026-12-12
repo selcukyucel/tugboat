@@ -150,6 +150,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug checks new`, `show` | Writes this app repo's build and test profile from what is in the repo, and shows what each check runs | Works. Tried on a real iOS repo. Not yet on a real Android repo. |
 | `tug checkpoint show`, `choose` | Shows the three reports with one recommendation and the other choices, and records the developer's explicit choice | Works. Run by the skill `tug-checkpoint`. Seen on Claude Code. |
 | `tug stories inspect KEY` | Reviews issue links, hierarchy and repository evidence for either tracker | Local review from JSON |
+| `tug task recover KEY` | Shows a local timeline and recovery options for the intended story | Read-only preview |
 | `tug task trace` | Checks the current branch, commit messages and recorded pull request for the story key | Advisory |
 | `tug acceptance compare --key KEY` | Compares freshly read acceptance criteria with the previous read and the acceptance report | Local comparison |
 | `tug acceptance criteria`, `record` | Takes the story's acceptance criteria out of its text, and records each criterion's status and evidence, with a readable page | Works. Run by the skill `tug-acceptance-report`. Seen on Claude Code. |
@@ -167,7 +168,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug stories discussion KEY` | Identifies new and edited comments, decisions and clarifications | Local hashes only |
 | `tug stories progress KEY` | Shows each app repository's recorded work, pull request and QA handoff | Local records |
 | `tug task overlap KEY` | Checks active claims, feature branches and file paths for possible duplicate work | Advisory |
-| `tug stories changes KEY` | Compares fresh descriptions, priorities, assignments, links and statuses | Local hashes only |
+| `tug stories changes KEY` | Compares fresh descriptions, priorities, assignments, links and statuses | Local hashes, field names and times |
 | `tug stories sprint`, `standup`, `release VERSION` | Reports sprint workload, capacity, deadline risks, daily activity and release evidence | Read-only. Use `tug-story-report`. |
 | `tug stories save`, `list`, `show` | Keeps the developer's assigned stories as the agent read them from the tracker, and shows them with their age, with filters for sprint, component, issue type, priority, status, release, epic, milestone, repository and project | Works. Run by the skill `tug-pick-story`. |
 | `tug assumption add`, `list`, `show`, `assess` | Tracks assumptions and changed evidence for one story | Local records with signed publication |
@@ -1070,7 +1071,9 @@ Use `--status` to filter by the original name.
 The agent checks story changes after task start and resume. It can repeat the check during development.
 The first read establishes a baseline for each field. Missing fields retain the last verified baseline.
 A complete list of links can include unknown states. Tugboat still detects new links, removed links and other verified state changes.
-Tugboat stores hashes and a timestamp locally. It cannot recover previous wording or detect changes between reads.
+Tugboat stores hashes and a timestamp locally.
+It also keeps the field names and times for the last 30 changes per story in a local `.changes` file.
+The file contains no field values. Tugboat cannot recover previous wording or detect changes between reads.
 
 ```sh
 tug stories changes SHOP-123 <<'JSON'
@@ -1698,6 +1701,46 @@ The agent must supply a new read to detect changes. Tugboat does not poll either
 When criteria change, `tug status` marks the affected acceptance report and QA pack as stale.
 The checkpoint and QA handoff require an updated acceptance report. A new judgement cannot use criteria that changed during review.
 The original reports remain in the task history.
+
+### Recover interrupted work
+
+The Phase 6 preview needs the development build of Tugboat and an approved project profile.
+The published version 0.69.0 does not include this command.
+
+1. Open the affected app checkout.
+2. Replace `SHOP-123` with the intended Jira key or GitHub issue, such as `acme/shop-ios#311`.
+3. Run `tug task recover SHOP-123`.
+
+The preview uses the latest local information. It works offline.
+It does not sync, switch branches, move edits, change claims, sign decisions or post to a tracker.
+Review the recorded facts first. Tugboat lists possible causes separately.
+The first status column shows staged changes. The second shows unstaged changes. Two question marks identify an untracked file.
+
+Use `--case` when you know what happened. For example, run `tug task recover SHOP-123 --case wrong-branch`.
+
+| Case | What to check |
+|---|---|
+| `wrong-story` | Compare the intended key with branch and commit references. |
+| `wrong-branch` | Check the last recorded branch and local edits before transferring work. |
+| `requirements` | Compare changed criteria, earlier evidence, decisions and affected files. |
+| `earlier-review` | Compare the reviewed commit with the current candidate. |
+| `misunderstanding` | Compare the actual behaviour with the decision terms and tests. |
+| `duplicate` | Check each owner's branch, commit and test results before combining work. |
+| `missing-step` | Find the earliest missing evidence and the checks that depend on it. |
+| `reopened` | Check the handover, changed scope and previous results. |
+| `incident` | Compare containment, rollback and repair. |
+
+Each option describes the work it preserves, the consequences and the checks to repeat.
+A shared file or another claim cannot prove intent. Tugboat cannot decide whether the implementation satisfies an answer.
+Only use `--confirmed-fix` after a person verifies the incident fix.
+Supply the full checked-out commit ID with `--case incident --confirmed-fix SHA`.
+Tugboat then suggests `tug-bug-learning`. It creates no draft.
+
+The timeline shows up to 60 recent events. Team records cover six months.
+Git comparison uses up to 30 candidate commits and lists up to 25 paths per group.
+An incomplete history can hide relevant work. Run `tug sync` separately when the team repository is available.
+Check each disputed decision with `tug question show KEY ID` before you rely on it.
+See the [team trial results](docs/phase-6-team-trial.md) for the limits of local testing.
 
 ### Check story references in Git
 
