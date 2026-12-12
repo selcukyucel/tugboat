@@ -12,7 +12,8 @@ kept away from it.
 
 Tugboat stores local observations for each agent tool:
 
-- when its session-start hook last ran, and in which session
+- when confirmed setup last requested a fresh session, and which session preceded it
+- when its session-start hook last ran, in which session, and whether the team rules synced
 - when it checked a tool call or saved a checkpoint in that session, without the command or chat text
 - when its hook before a tool call last saw the check command, and in which session
 - the result of the last check: whether the hooks fired, and what the agent
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from tugboat import apprepo
-from tugboat.errors import DataError
+from tugboat.errors import DataError, TugError
 from tugboat.strict_json import pretty_json, read_json_file
 
 FILE = "observed.json"
@@ -114,19 +115,40 @@ def _session(value: object) -> str | None:
     return value[:MAX_SESSION] if isinstance(value, str) and value else None
 
 
-def record_hook(repo: Path, surface: str, event: str, session: object, now: datetime | None = None) -> None:
+def begin_setup(repo: Path, surface: str) -> None:
+    """Keep earlier observations for diagnostics, but require a new session for setup."""
+    surfaces = read(repo)
+    entry = surfaces.setdefault(surface, {})
+    _, previous = mark(entry, "session_start")
+    entry["setup_started"] = {"at": datetime.now(timezone.utc).isoformat(), "session": previous}
+    try:
+        _write(repo, surfaces)
+    except OSError as error:
+        raise TugError(f"Cannot record the setup attempt in {FILE}. Check local write access and retry tug setup.") from error
+
+
+def record_hook(repo: Path, surface: str, event: str, session: object, now: datetime | None = None,
+                *, sync_ok: bool | None = None) -> None:
     """Note that one hook ran. Never raises: a mark that cannot be written must not stop a session or an action."""
     with contextlib.suppress(Exception):
         surfaces = read(repo)
         entry = surfaces.setdefault(surface, {})
         identity = _session(session)
+        moment = now or datetime.now(timezone.utc)
+        # A launch and its first hook can happen in the same second.
+        observation: dict[str, Any] = {"at": moment.isoformat(), "session": identity}
         if event == "session_start":
+            previous, _ = mark(entry, event)
+            if previous and previous > moment:
+                return  # a slower sync from an earlier session finished last
+            if sync_ok is not None:
+                observation["sync_ok"] = sync_ok
             entry.pop("command_check", None)
             entry.pop("checkpoint_saved", None)
         elif event in ("command_check", "checkpoint_saved"):
             if not identity or mark(entry, "session_start")[1] != identity or mark(entry, event)[1] == identity:
                 return
-        entry[event] = {"at": _stamp(now or datetime.now(timezone.utc)), "session": identity}
+        entry[event] = observation
         _write(repo, surfaces)
 
 

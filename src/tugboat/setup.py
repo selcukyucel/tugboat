@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from tugboat import apprepo, codexhooks, hostfiles, observed, permissions, prompts, settingsmerge, teamcopy
-from tugboat.address import parse_team_repo_address
+from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import EXIT_ERROR, EXIT_OK, TugError
 
 
@@ -49,10 +49,11 @@ def _configured(repo: Path, surface: str) -> str:
     return "Hooks configured"
 
 
-def _report(repo: Path, surface: str) -> None:
+def _report(repo: Path, surface: str, address: TeamRepoAddress) -> None:
     name = observed.NAMES[surface]
     try:
         state = _configured(repo, surface)
+        contract = teamcopy.contract(repo, address) if surface == observed.CODEX and state == "Hooks configured" else None
     except TugError as error:
         print(f"{name} — {error}")
         return
@@ -64,19 +65,42 @@ def _report(repo: Path, surface: str) -> None:
             print(f"  Run tug setup {surface} for guided setup.")
         return
     events = observed.read(repo).get(surface, {})
+    attempt, previous = observed.mark(events, "setup_started")
     started, session = observed.mark(events, "session_start")
-    if started is None:
-        print("  No session start observed. " + HOSTS[surface].review)
+    if contract == 1:
+        print("  Codex checkpoints require contract 2.")
+    if started is None or not session or (attempt and (started <= attempt or session == previous)):
+        print("  No fresh session verified. " + HOSTS[surface].review)
+        print(f"  Start a new session in {repo.name} after approval.")
         return
     print(f"  Last session start {started.isoformat(timespec='seconds')}.")
+    sync_ok = events["session_start"].get("sync_ok")
+    if sync_ok is True:
+        print("  Team rules synced at session start.")
+    elif sync_ok is False:
+        print("  Sync failed or was incomplete. Team rules may be out of date.")
+    else:
+        print("  The sync result is unknown.")
     checked, caller = observed.mark(events, "command_check")
-    if session and session == caller and checked and checked >= started:
+    checked_here = session == caller and checked is not None and checked >= started
+    if checked_here:
         print("  Tugboat checked a tool call in that session.")
     else:
-        print("  No matching command check yet. Ask the agent to run git status.")
+        print("  No matching command check yet.")
     saved, owner = observed.mark(events, "checkpoint_saved")
-    if session and session == owner and saved and saved >= started:
-        print("  Tugboat saved a checkpoint in that session.")
+    if contract != 1:
+        if session == owner and saved and saved >= started:
+            print("  Tugboat saved a checkpoint in that session.")
+        else:
+            print("  Checkpoint saving is untested in that session.")
+    if sync_ok is False:
+        print("  Run tug sync to check the problem. Then start a new session.")
+    elif sync_ok is not True:
+        print("  Start a new session to verify sync.")
+    elif not checked_here:
+        print(f"  Ask {name} to run git status.")
+    else:
+        print("  Session sync and command checks verified.")
 
 
 def _open(repo: Path, surface: str, executable: str) -> int:
@@ -89,15 +113,33 @@ def _open(repo: Path, surface: str, executable: str) -> int:
         raise TugError(f"Could not start {observed.NAMES[surface]}: {error.strerror}") from error
 
 
-def run(start: str, surface: str | None, *, check: bool = False) -> int:
+def offer(repo: Path) -> int:
+    """The optional last step of interactive init. Repository setup has already finished."""
+    try:
+        if _configured(repo, observed.CODEX) == "Sync only":
+            print("Codex is configured for sync only. Full hooks add command checks and checkpoints.")
+    except TugError as error:
+        print(f"Codex settings need review. {error}")
+    choice = prompts.one("Connect a coding tool now?", [("continue", "Continue"), ("later", "Later")], default="later")
+    if choice == "later":
+        print("Run tug setup in this folder when you want to connect a coding tool.")
+        return EXIT_OK
+    try:
+        return run(repo, None)
+    except TugError as error:
+        raise TugError(f"{error} Repository setup is saved. Run tug setup to retry.") from error
+
+
+def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     repo = apprepo.find_app_repo(start)
     state = teamcopy.read_state(repo)
     if state is None:
         raise TugError("Run tug init in this app repository first. Then run tug setup.")
+    address = parse_team_repo_address(state["team_repo"])
     print(f"App repository: {repo}")
     if check or not prompts.interactive():
         for key in ([surface] if surface else HOSTS):
-            _report(repo, key)
+            _report(repo, key, address)
         print("These are local observations. Only the coding tool can show its current trust decision.")
         if not check:
             print("Run tug setup in an interactive terminal to make changes.")
@@ -108,7 +150,7 @@ def run(start: str, surface: str | None, *, check: bool = False) -> int:
                    for key, host in HOSTS.items()]
         surface = prompts.one("Which coding tool do you want to set up?", [*options, ("cancel", "Cancel")])
     if surface == "cancel":
-        print("Cancelled. No settings changed.")
+        print("Cancelled. No settings changed. Run tug setup to resume.")
         return EXIT_OK
 
     host = HOSTS[surface]
@@ -118,7 +160,6 @@ def run(start: str, surface: str | None, *, check: bool = False) -> int:
         raise TugError(f"Cannot find {host.program}. Add it to PATH and run tug setup again.")
     executable = os.path.abspath(executable)
     program = hostfiles.resolve_tug_command()
-    address = parse_team_repo_address(state["team_repo"])
     target = codexhooks.FILE if surface == observed.CODEX else settingsmerge.SETTINGS_FILE
     print(f"{name} will use {program} through {target}.")
     print("Tugboat syncs the team copy, checks tool calls and saves local checkpoints for linked tasks.")
@@ -130,7 +171,7 @@ def run(start: str, surface: str | None, *, check: bool = False) -> int:
     print("Tugboat will not grant trust. Folder trust can also enable commands from other project files.")
     print(host.review)
     if not prompts.confirm(f"Configure the local hooks and open {name} ({executable})?"):
-        print("Cancelled. No settings changed.")
+        print("Cancelled. No settings changed. Run tug setup to resume.")
         return EXIT_OK
 
     if surface == observed.CODEX:
@@ -142,12 +183,14 @@ def run(start: str, surface: str | None, *, check: bool = False) -> int:
             raise TugError(hostfiles.render(report))
     if _configured(repo, surface) != "Hooks configured":
         raise TugError("Setup is incomplete. Run tug sync and then tug setup again.")
+    observed.begin_setup(repo, surface)
     print("Approve only the settings you accept. Start a new session after approval.")
-    print("Ask the agent to run git status. Run tug setup --check in Terminal to see which hooks ran.", flush=True)
+    print(f"Ask the agent to run git status. Run tug setup {surface} --check in Terminal to see which hooks ran.", flush=True)
     result = _open(repo, surface, executable)
     if result:
         print(f"{name} exited with code {result}. The local hooks are configured. Trust remains unverified.")
+        print("Run tug setup to retry.")
         return EXIT_ERROR
     if surface != observed.COPILOT_VSCODE:
-        _report(repo, surface)
+        _report(repo, surface, address)
     return EXIT_OK

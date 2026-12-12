@@ -147,8 +147,8 @@ class ContractTwoInitTests(InitCase):
 class FirstInitTests(InitCase):
     def test_a_person_answers_the_project_questions_and_the_profile_becomes_a_pull_request(self):
         main = self.git(self.remote, "rev-parse", "main")
-        out = self.ok(self.ios, answers=["y", TEAM, "", "2", "", "", "2", "y"])
-        self.assertEqual(len(self.questions), 8)
+        out = self.ok(self.ios, answers=["y", TEAM, "", "2", "", "", "2", "y", ""])
+        self.assertEqual(len(self.questions), 9)
         self.assertIn("Team repo address", self.questions[1])
         self.assertIn("[team]", self.questions[2])
         (branch,) = self.proposals()
@@ -174,7 +174,7 @@ class FirstInitTests(InitCase):
         self.assertTrue(self.set_up(self.ios))
         self.assertFalse((self.ios / ".tugboat/team/profile.json").exists())
         self.assertEqual(self.pending().branch, branch)
-        for text in ("Tracker: GitHub Projects", "Nothing was merged.", "This repo is set up for the project 'team'.", "works from its own copy of the profile", "Next: start a new agent session", "ask the agent to run the skill `tug-criteria-source`"):
+        for text in ("Tracker: GitHub Projects", "Nothing was merged.", "This repo is set up for the project 'team'.", "works from its own copy of the profile", "Connect a coding tool now?", "Run tug setup", "ask the agent to run the skill `tug-criteria-source`"):
             self.assertIn(text, out)
 
     def test_it_completes_for_jira_and_with_every_ci_feature_from_options_alone(self):
@@ -209,7 +209,7 @@ class FirstInitTests(InitCase):
         self.assertTrue(self.untouched(self.ios))
 
     def test_a_wrong_answer_is_asked_again_and_three_wrong_answers_stop(self):
-        self.ok(self.ios, answers=["y", "not an address", TEAM, "Shop App", "shop", "9", "jira", "1,7", "1", "0", "all", "1", "y"])
+        self.ok(self.ios, answers=["y", "not an address", TEAM, "Shop App", "shop", "9", "jira", "1,7", "1", "0", "all", "1", "y", ""])
         found = self.proposed()
         self.assertEqual((found["project"], found["ci_features"], found["surfaces"]), ("shop", ["secret-scan"], ["claude-code", "copilot-cli", "copilot-vscode"]))
         code, _, err = self.init(self.app("other", IOS_FILES, "acme/other"), answers=["y", "x", "y", "z"])
@@ -244,8 +244,9 @@ class LaterInitTests(InitCase):
         self.merge()
         self.use_home("home-of-sam")
         clone = self.app("ios-sam", IOS_FILES, "acme/shop-ios")
-        out = self.ok(clone, answers=["y", TEAM])
-        self.assertEqual(len(self.questions), 2)
+        out = self.ok(clone, answers=["y", TEAM, ""])
+        self.assertEqual(len(self.questions), 3)
+        self.assertIn("Connect a coding tool now?", out)
         self.assertEqual(self.proposals(), [self.first])
         self.assertIsNone(self.pending())
         self.assertIn("Project profile, approved in the team repo:", out)
@@ -278,7 +279,7 @@ class LaterInitTests(InitCase):
 
     def test_a_second_repo_on_the_same_machine_before_the_merge_uses_the_proposed_profile(self):
         android = self.app("android", ANDROID_FILES, "acme/shop-android")
-        out = self.ok(android, answers=["y", "", "y"])
+        out = self.ok(android, answers=["y", "", "y", ""])
         self.assertIn(f"[{TEAM}]", self.questions[1])  # the one team repo this machine knows is offered
         self.assertEqual(len(self.proposals()), 2)
         self.assertEqual([repo["github"] for repo in self.proposed()["app_repos"]], ["acme/shop-ios", "acme/shop-android"])
@@ -297,9 +298,9 @@ class LaterInitTests(InitCase):
 
     def test_change_asks_again_and_enter_keeps_every_choice(self):
         self.merge()
-        self.ok(self.ios, "--change", answers=["y", "", "", "", ""])
+        self.ok(self.ios, "--change", answers=["y", "", "", "", "", ""])
         self.assertEqual(len(self.proposals()), 1)
-        out = self.ok(self.ios, "--change", answers=["y", "", "", "1,2", "1", "y"])
+        out = self.ok(self.ios, "--change", answers=["y", "", "", "1,2", "1", "y", ""])
         found = self.proposed()
         self.assertEqual((found["surfaces"], found["approval_mode"]), (["claude-code", "copilot-cli"], "teammate"))
         self.assertIn("Approval: a teammate  (was: the owner)", out)
@@ -396,7 +397,8 @@ class ProposalFailureTests(InitCase):
         with mock.patch.dict(os.environ, nobody):
             for key in IDENTITY:
                 os.environ.pop(key)
-            code, out, err = self.init(self.ios, "--yes", "--team-repo", TEAM, *FIRST)
+            code, out, err = self.init(self.ios, "--team-repo", TEAM, *FIRST, answers=["y", "", "", "", "y"])
+        self.assertNotIn("Connect a coding tool", out)
         self.assertEqual((code, err), (1, ""))
         self.assertIn("The pull request could not be made: Git does not know your name and email", out)
         self.assertIn("The profile is not proposed yet.", out)

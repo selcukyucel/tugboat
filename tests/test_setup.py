@@ -4,8 +4,9 @@ import shlex
 import sys
 from unittest import mock
 
-from tugboat import codexhooks, hook, observed, settingsmerge, setup
+from tugboat import appsync, codexhooks, hook, observed, settingsmerge, setup
 
+from test_init import IOS_FILES, TEAM
 from test_taskstart import KEY, StartCase
 
 
@@ -27,6 +28,95 @@ class GuidedSetupTests(StartCase):
                                          "TUG_COMMAND": str(tug), "OPEN_LOG": str(self.log)})
         env.start()
         self.addCleanup(env.stop)
+
+    def test_join_from_init_and_keep_tool_approval_separate(self):
+        other = self.app("new-ios", IOS_FILES, "acme/shop-ios")
+        out = self.ok(other, answers=["y", TEAM, "1", "1", "y"])
+        self.assertLess(out.index("Connect a coding tool now?"), out.index("Which coding tool"))
+        self.assertIn("No fresh session verified", out)
+        self.assertIn("Codex checkpoints require contract 2", out)
+        self.assertTrue(codexhooks.full(other))
+        self.assertFalse((other / ".codex/config.toml").exists())
+        self.assertEqual(self.log.read_text().splitlines(), [str(self.bin / "codex"), str(other)])
+        self.assertEqual(self.git(other, "status", "--porcelain"), "")
+        self.assertNotIn(observed.CODEX, observed.read(self.ios))
+
+    def test_later_and_cancel_preserve_sync_only_then_upgrade_on_retry(self):
+        codexhooks.configure(self.ios, str(self.bin / "tug"))
+        data = json.loads(self.config_file.read_text())
+        foreign = {"hooks": [{"type": "command", "command": "echo existing"}]}
+        data["hooks"]["SessionStart"].append(foreign)
+        self.config_file.write_text(json.dumps(data))
+        original = self.config_file.read_bytes()
+        for answers in (["y", ""], ["y", "2"], ["y", "1", "5"], ["y", "1", "1", "n"]):
+            out = self.ok(self.ios, answers=answers)
+            self.assertIn("Codex is configured for sync only", out)
+            self.assertIn("Run tug setup", out)
+            self.assertEqual(self.config_file.read_bytes(), original)
+            self.assertFalse(self.log.exists())
+            self.assertNotIn(observed.CODEX, observed.read(self.ios))
+        self.ok(self.ios, answers=["y", "1", "1", "y"])
+        self.assertTrue(codexhooks.full(self.ios))
+        self.assertIn(foreign, json.loads(self.config_file.read_text())["hooks"]["SessionStart"])
+        self.assertTrue(self.log.exists())
+
+    def test_yes_never_enters_setup_even_in_a_terminal(self):
+        for answers in (None, []):
+            out = self.ok(self.ios, "--yes", answers=answers)
+            self.assertNotIn("Connect a coding tool", out)
+            self.assertEqual(self.questions, [])
+        self.assertFalse(self.config_file.exists())
+        self.assertFalse(self.log.exists())
+
+    def test_setup_error_after_init_can_resume_without_reinitialising(self):
+        with mock.patch.object(setup, "_open", return_value=9):
+            code, out, _ = self.init(self.ios, answers=["y", "1", "1", "y"])
+        self.assertEqual(code, 1)
+        self.assertIn("Run tug setup to retry", out)
+        self.assertTrue(self.set_up(self.ios))
+        self.assertTrue(codexhooks.full(self.ios))
+        self.assertEqual(self.tug(self.ios, "setup", "codex", answers=["y"])[0], 0)
+        self.assertTrue(self.log.exists())
+
+    def test_new_attempt_needs_a_new_session_and_matching_tool(self):
+        def status():
+            return self.tug(self.ios, "setup", "claude-code", "--check")[1]
+
+        self.ok(self.ios, answers=["y", "1", "2", "y"])
+        observed.record_hook(self.ios, observed.CLAUDE, "session_start", "old", sync_ok=True)
+        observed.record_hook(self.ios, observed.CLAUDE, "command_check", "old")
+        self.assertIn("checked a tool call", status())
+        self.assertEqual(self.tug(self.ios, "setup", "claude-code", answers=["y"])[0], 0)
+        self.assertIn("No fresh session", status())
+        observed.record_hook(self.ios, observed.CLAUDE, "session_start", "old", sync_ok=True)
+        self.assertIn("No fresh session", status())
+        observed.record_hook(self.ios, observed.CLAUDE, "session_start", "new", sync_ok=True)
+        observed.record_hook(self.ios, observed.CODEX, "command_check", "new")
+        self.assertIn("Ask Claude Code to run git status", status())
+        observed.record_hook(self.ios, observed.CLAUDE, "command_check", "new")
+        self.assertIn("checked a tool call", status())
+        self.assertIn("Checkpoint saving is untested", status())
+        self.assertIn("Session sync and command checks verified", status())
+        observed.record_hook(self.ios, observed.CLAUDE, "session_start", "older-client")
+        observed.record_hook(self.ios, observed.CLAUDE, "command_check", "older-client")
+        self.assertIn("sync result is unknown", status())
+        self.assertNotIn("checks verified", status())
+
+    def test_failed_sync_and_cached_copy_do_not_pass_for_current_rules(self):
+        self.ok(self.ios, answers=["y", "1", "2", "y"])
+        good = appsync.run(self.ios, self.address)
+        offline = good._replace(sync=good.sync._replace(ok=False, error="offline"))
+        for session, result in (("cached", offline), ("failure", RuntimeError("failed"))):
+            payload = json.dumps({"cwd": str(self.ios), "session_id": session, "transcript_path": "/unused",
+                                  "tool_name": "Bash", "tool_input": {"command": "git status"}})
+            with mock.patch.object(appsync, "run", side_effect=[result]):
+                hook.session_start(payload)
+            hook.pre_tool_use(payload)
+            out = self.tug(self.ios, "setup", "claude-code", "--check")[1]
+            self.assertIn("Sync failed or was incomplete", out)
+            self.assertIn("checked a tool call", out)
+            self.assertIn("Run tug sync", out)
+            self.assertNotIn("Team rules synced", out)
 
     def test_one_menu_connects_each_host_without_granting_trust(self):
         for number, (surface, host) in enumerate(setup.HOSTS.items(), 1):
@@ -65,6 +155,7 @@ class GuidedSetupTests(StartCase):
             return json.dumps({"session_id": name, "cwd": str(self.ios), "transcript_path": "/unused",
                                "tool_name": "Bash", "tool_input": {"command": "echo unrecorded-test"}})
         hook.session_start(mark("first"))
+        self.assertIn("Team rules synced at session start", status())
         hook.pre_tool_use(mark("other"))
         self.assertIn("No matching command", status())
         hook.pre_tool_use(mark("first"))
@@ -96,7 +187,8 @@ class GuidedSetupTests(StartCase):
         def call(command):
             return hook.pre_tool_use(json.dumps({"cwd": str(self.ios), "tool_name": "Bash", "tool_input": {"command": command}}))
         self.assertEqual(call("tug setup --check"), "")
-        for command in ("tug setup", "tug setup codex", "tug setup --check && tug setup"):
+        self.assertEqual(call("tug init --help && tug init --yes"), "")
+        for command in ("tug setup", "tug setup codex", "tug setup --check && tug setup", "tug init", "tug init --yes && tug init"):
             self.assertEqual(json.loads(call(command))["permissionDecision"], "deny")
 
     def test_malformed_codex_hook_file_kept_and_tool_not_opened(self):

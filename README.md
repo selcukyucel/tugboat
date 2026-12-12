@@ -62,13 +62,9 @@ cd path/to/the/app/repo
 tug init
 ```
 
-It asks two things: whether what it found about the repo is right, and the team repo's address. It asks no project question, because the project's choices are already saved in the team repo. The final instructions include the following lines.
-
-```
-This repo is set up for the project '<name>'.
-Run `tug setup` in this folder to connect your coding tool and review permissions.
-Next: start a new agent session after you approve the hooks. Check for the Tugboat sync report.
-```
+Confirm the repository details. Enter the team repository address.
+Tugboat loads the approved project choices when they exist.
+Repository setup refreshes the local Claude Code and Copilot hook files. Codex setup is optional.
 
 - `git status` shows nothing new. Everything Tugboat wrote is ignored by Git, through the repo's local exclude file.
 - When this app repo is not in the project profile yet, init offers a pull request in the team repo that adds it. A person merges it.
@@ -77,15 +73,20 @@ Next: start a new agent session after you approve the hooks. Check for the Tugbo
 
 **5. Connect your coding tool.**
 
-`tug init` prepares the repository. It prints a reminder to run [guided setup](#guided-hook-setup).
-It does not open your coding tool or grant permissions.
+The development build offers [guided setup](#guided-hook-setup) after a successful interactive `tug init`.
 
-```sh
-tug setup
+```text
+Connect a coding tool now?
+  1. Continue
+  2. Later
 ```
 
-Select your tool. Review the settings before you approve any changes.
-You can run this command again to connect another tool.
+Type `1` to choose a tool. Press Enter to select **Later**.
+Tugboat keeps the repository setup in either case. Continuing opens the menu and asks for confirmation before launching your tool.
+The tool handles permission approval.
+
+For version 0.72.0, run `tug setup` in the app folder.
+You can also use this command to resume after **Later**, retry a failed launch or connect another tool.
 
 **6. Check the installation** in the app repo:
 
@@ -101,7 +102,7 @@ It says what is ready, what is not, and how to repair each thing. See "Setup che
 What does the Tugboat sync report from the start of this session say?
 ```
 
-The agent should quote a report that starts with `Tugboat sync report` and names the team repo and its revision. Then the hooks work in that tool.
+The agent should quote a report that starts with `Tugboat sync report` and names the team repo and its revision. This shows that the session started with a report. Check the sync result and command checks separately.
 
 To have it checked and recorded, ask the agent to run the skill `tug-setup-check`. It shows whether the hooks really run in that tool, and whether its tracker connection and its GitHub connection answer. `tug doctor` then shows the result. See "Setup check".
 
@@ -122,7 +123,7 @@ Version 0.72.0 adds `tug setup`. If you already ran `tug init`, run `tug update`
 Each developer decides which commands or folders to trust in their own tool.
 This choice gives no team role or task approval. Folder trust can also enable other project commands.
 
-1. Run `tug setup` in Terminal in the app folder after `tug init`.
+1. Select **Continue** if prompted during `tug init`. Otherwise, run `tug setup` in the app folder.
 2. Select your coding tool by number.
 3. Review the folder, executable and proposed changes.
 4. Type `y` to configure the hooks and open the tool. Press Enter to cancel.
@@ -134,6 +135,11 @@ This choice gives no team role or task approval. Folder trust can also enable ot
 The check shows the local settings and the last session start for each configured tool.
 It reports tool checks and saved checkpoints only for that session. Only your tool can confirm current trust.
 The check changes no settings. You can check one tool with `tug setup codex --check`.
+
+The development build requires a fresh session after each confirmed setup.
+It checks sync and tool calls separately for the same tool, session and checkout.
+If sync fails, run `tug sync` to diagnose it. Start a new session after repair.
+An untested checkpoint does not block setup. Codex checkpoints require team repository contract 2.
 
 ### Codex hooks
 
@@ -2116,6 +2122,10 @@ It shows what it found and asks you to confirm.
 - When the pull request cannot be made, for example offline, the repo is still set up and init exits with `1`. Run `tug init` again to propose.
 
 **5. It sets up the repo**: the read-only copy of the team content at `.tugboat/team/` and the agent tool files under `.claude/`. See Sync below. A second run with nothing new changes no file and opens no pull request.
+
+After these steps, the development build offers [guided setup](#guided-hook-setup) in a terminal.
+A failed profile proposal skips this offer. If tool setup fails later, the repository setup remains in place.
+Use `tug init --yes` for scripts. It skips the tool menu and never launches a coding tool.
 
 Without a terminal, give the answers as options:
 

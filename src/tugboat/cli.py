@@ -41,7 +41,7 @@ def _configure_init(parser: argparse.ArgumentParser) -> None:
     def values(table: object) -> str:
         return ", ".join(value for value, _ in table)  # type: ignore[union-attr]
 
-    parser.add_argument("--yes", action="store_true", help="answer yes to every confirmation, and ask no question. A choice with no default must then be given as an option.")
+    parser.add_argument("--yes", action="store_true", help="confirm repository setup without prompts. Supply required choices as options. Skip interactive tool setup.")
     parser.add_argument("--platform", choices=("ios", "android"), help="only for a repo that holds both an iOS and an Android project")
     parser.add_argument("--team-repo", metavar="ADDRESS", help="the team repo, as git@github.com:owner/name.git or https://github.com/owner/name.git. Asked for when not given.")
     project = parser.add_argument_group("the project's choices", "Asked at the first init for a project, and saved in the team repo. On a later init, an option changes that choice.")
