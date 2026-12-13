@@ -182,6 +182,8 @@ An account change must not reuse another person's preferences or verification re
 
 ## Delivery and acceptance
 
+Phase 4 has started. The [trial sheet](onboarding-team-trial.md) separates rehearsal results from volunteer sessions.
+
 | Order | Deliverable | Acceptance test |
 |---|---|---|
 | 1 | Connect interactive init to setup. Use the app checkout as the initial development path. | In a disposable iOS checkout, continue, cancel, retry and upgrade sync-only hooks. Preserve unrelated hooks and user files. |
