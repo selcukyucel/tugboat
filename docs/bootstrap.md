@@ -1,6 +1,6 @@
 # Bootstrap · Phase 5
 
-The local development build creates a private draft for one app. Release 0.73.0 has no bootstrap commands.
+Tugboat 0.74.0 creates a private draft for one app.
 Start with [Bootstrap an app](../README.md#bootstrap-an-app). Use a disposable project to try it first.
 
 ## Scope and permissions
