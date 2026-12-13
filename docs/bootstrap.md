@@ -1,4 +1,4 @@
-# Bootstrap · Phase 5
+# Bootstrap an app
 
 Tugboat 0.74.0 creates a private draft for one app.
 Start with [Bootstrap an app](../README.md#bootstrap-an-app). Use a disposable project to try it first.
@@ -86,4 +86,64 @@ Tugboat keeps owner-only files under `~/.tugboat/bootstrap/`, separated by team,
 An unregistered user shares the local operating system account's draft space.
 Drafts include file names, evidence locations, observations, risk hypotheses, review answers and model usage when available.
 The scanner does not save raw prompts or whole source files. Review the draft as private project information.
-Team review and distribution belong to Phase 6. Shared run history belongs to Phase 7.
+
+## Phase 6 team review in development
+
+The development build can review completed Phase 5 drafts with compatible analysis settings.
+The released 0.74.0 command set ends at private preview and clarification.
+Use the same app, team and local account that created the draft.
+Replace `RUN` with the run ID from `tug bootstrap status`.
+
+### Select notes locally
+
+1. Run `tug bootstrap review RUN --list`.
+2. Check each finding against the source commit and applicable team guidance.
+3. Run `tug bootstrap review RUN`.
+4. Select **Verify**, **Write a replacement summary**, **Reject**, **Defer** or **Stop** for each finding.
+5. Enter the agreed note owner for each note you want to share.
+6. Confirm the displayed note only if you checked it today.
+
+Tugboat saves each choice locally. It records today's date as the verification date after confirmation.
+Restart review to continue with deferred and unreviewed findings.
+Use `tug bootstrap review RUN --finding ID` to reconsider one local choice.
+Replace `ID` with the finding ID from the list. Repeat `--finding ID` to select more files.
+Each note covers one file. Related approaches in that file stay together. Editing the summary preserves the citations.
+
+For example, a cart module can use callbacks and async calls during a gradual migration.
+An accepted decision can prefer async for new work. The same note can preserve callbacks during maintenance.
+Check the agreed trigger before converting an existing caller.
+When intent remains unclear, run `tug bootstrap clarify RUN`. An undecided answer leaves that finding blocked.
+Local answers stay private. Use a separate team decision or rule proposal to establish a preference.
+Conflicting guidance, uncertain decision scope and matching note titles require separate review.
+
+### Submit and distribute
+
+1. Run `tug bootstrap propose RUN` to preview all verified, unsent notes.
+2. Check the team repository, owners, file paths, wording, evidence and dates.
+3. Confirm the push only if the team can receive all displayed information.
+4. Open the printed link if Tugboat could not open the pull request.
+5. Ask a team reviewer to check the pull request against current decisions and code.
+6. After approval and merge, run `tug sync`.
+7. Run `tug notes PATH` with the app file path to find the merged note.
+
+For a smaller proposal, use `tug bootstrap propose RUN --finding ID`. Repeat the option for up to 200 notes.
+An explicit selection must contain only verified, unsent notes.
+The proposal adds files under `knowledge/bootstrap/` on a new team branch.
+It excludes raw packets, private answers, rejected findings and unrelated drafts.
+Git records the normal commit identity. Check free text for private information.
+
+Local verification only prepares a proposal. GitHub controls who can review and merge it.
+Tugboat never merges the proposal. The existing sync process distributes only the team branch contents after merge.
+New teammates receive the same notes during setup. No one needs to rerun the analysis.
+
+### Check or recover a proposal
+
+Run `tug bootstrap status` to see the saved link and compare each submitted note with the last fetched team branch.
+The comparison reports matching, changed or absent content. It cannot establish the review outcome.
+Check GitHub for edits, declined proposals or a closed pull request. A second submission skips findings already sent from this run.
+Deleting the local draft also deletes the local link. It leaves the branch and pull request intact.
+
+Tugboat checks the committed source, review choices, team revision and repository checks before submission.
+It refuses to overwrite existing files. If the team revision changed, run `tug sync`.
+Create a new plan if the reviewed inputs changed. Compare new findings with any open proposals before submitting.
+Shared run history and coordination between machines belong to Phase 7.

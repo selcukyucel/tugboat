@@ -1818,6 +1818,8 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
         ("resume", "continue an unfinished attempt"),
         ("preview", "show findings and evidence, including partial coverage"),
         ("clarify", "record private migration guidance for review"),
+        ("review", "select, edit or defer individual notes locally"),
+        ("propose", "confirm selected notes for a team pull request"),
         ("cancel", "stop further work on an attempt"),
         ("discard", "delete one local attempt after confirmation"),
     ]:
@@ -1827,6 +1829,10 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
             command.add_argument("--limit", type=int, help="pause after this many new packets")
         if action == "start":
             command.add_argument("--repeat", action="store_true", help="make a separate attempt after confirmation")
+        if action in ("review", "propose"):
+            command.add_argument("--finding", action="append", metavar="ID", help="select one finding, repeat for more")
+        if action == "review":
+            command.add_argument("--list", action="store_true", help="show finding IDs and local choices without prompts")
 
 
 def _bootstrap(args: argparse.Namespace) -> int:
@@ -2211,7 +2217,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
-    Command("bootstrap", "Inspect a committed app snapshot and preview private team guidance", _bootstrap, _configure_bootstrap),
+    Command("bootstrap", "Inspect a committed app snapshot and review findings for team notes", _bootstrap, _configure_bootstrap),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
     Command("store", "What a change does to what the App Store and Google Play see: `tug store check`", _store, _configure_store),
     Command("deps", "List locked dependencies or verify the dependencies a change adds", _deps, _configure_deps),

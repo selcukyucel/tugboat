@@ -10,6 +10,7 @@ stays on `main` and is not touched, and no app repo is written to.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -113,6 +114,24 @@ def _open_with_gh(address: TeamRepoAddress, branch: str, title: str, body: str, 
     return urls[-1]
 
 
+def _check_additions(tree: Path, base: str, commit: str, changes: dict[str, bytes | None]) -> None:
+    """Check the exact committed file set and blob IDs after Git attributes and hooks."""
+    if git("rev-list", "--parents", "-1", commit, cwd=tree) != f"{commit} {base}":
+        raise TugError("The proposal no longer has the reviewed base.")
+    diff = git("diff", "--raw", "--no-abbrev", "--no-renames", "-z", base, commit, cwd=tree)
+    entries = diff.rstrip("\0").split("\0")
+    if len(entries) != 2 * len(changes):
+        raise TugError("The committed files differ from the reviewed selection.")
+    for info, path in zip(entries[::2], entries[1::2]):
+        _, mode, _, oid, action = info.split()
+        data = changes.get(path)
+        if action != "A" or mode != "100644" or data is None:
+            raise TugError("Only new, reviewed files can be proposed.")
+        algorithm = "sha256" if len(oid) == 64 else "sha1"
+        if hashlib.new(algorithm, f"blob {len(data)}\0".encode() + data).hexdigest() != oid:
+            raise TugError("The committed content differs from the reviewed selection.")
+
+
 def propose(
     address: TeamRepoAddress,
     *,
@@ -123,11 +142,13 @@ def propose(
     gh: str | None = None,
     upgrade: bool = False,
     add_guide: bool = False,
+    create_at: str | None = None,
 ) -> Proposal:
     """Push a branch with these changes and open a pull request for it.
 
     `changes` maps a path in the team repo to its new content, or to None to
-    remove the file. Raises TugError, and leaves nothing behind, when the
+    remove the file. With create_at, only add new files at that reviewed base.
+    Raises TugError, and leaves nothing behind, when the
     proposal cannot be made.
     """
     title = require_text(title, "the title", 150)
@@ -157,6 +178,9 @@ def propose(
     taken = {line.split("\t", 1)[1] for line in listed.splitlines() if "\t" in line}
     if f"refs/heads/{sync.BRANCH}" not in taken:
         raise TugError(f"the team repo has no '{sync.BRANCH}' branch, so nothing was proposed")
+    if create_at and (not report.ok or base != create_at or
+                      f"{base}\trefs/heads/{sync.BRANCH}" not in listed.splitlines()):
+        raise TugError("Cannot confirm the reviewed team revision. Run tug sync and check the draft again.")
     # Two proposals in the same second must not share a branch.
     stem, count = branch, 1
     while f"refs/heads/{branch}" in taken:
@@ -172,10 +196,20 @@ def propose(
         git("worktree", "add", "--quiet", "-b", branch, os.fspath(tree), base, cwd=clone)
         made_branch = True
         before = _errors(tree)
+        if create_at and before:
+            raise TugError("Fix the team repository checks before proposing new files.")
         if add_guide:
             changes = team_repo.guide_changes(tree)
         for path, content in changes.items():
             target = tree / path
+            if create_at:
+                parent = tree
+                for part in Path(path).parts[:-1]:
+                    parent /= part
+                    if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+                        raise TugError(f"Cannot safely add {path}. Check the parent folders.")
+                if content is None or target.exists() or target.is_symlink():
+                    raise TugError(f"Cannot replace an existing team file at {path}.")
             if content is None:
                 if target.exists():
                     target.unlink()
@@ -205,6 +239,11 @@ def propose(
                 raise TugError(f"Git could not sign the commit with the key set for the team repo, so nothing was proposed ({error.reason}). `tug signing check` shows more.") from error
             raise
         commit = git("rev-parse", "HEAD", cwd=tree)
+        if create_at:
+            _check_additions(tree, base, commit, changes)
+            ref = f"refs/heads/{sync.BRANCH}"
+            if git("ls-remote", "origin", ref, cwd=tree, timeout=sync.FETCH_TIMEOUT) != f"{base}\t{ref}":
+                raise TugError("The team revision changed before push. Run tug sync and check the draft again.")
         # The full names of both ends, and a lease that expects no such branch:
         # this can only ever create the proposal branch, never move an existing one.
         git("push", "--quiet", f"--force-with-lease=refs/heads/{branch}:", "origin", f"refs/heads/{branch}:refs/heads/{branch}", cwd=tree, timeout=PUSH_TIMEOUT)

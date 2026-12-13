@@ -28,7 +28,7 @@ def report():
                 risk="The value may be stale.", action="Verify the timestamp.", check="Test offline.")
 
 
-class BootstrapTests(StartCase):
+class BootstrapCase(StartCase):
     def cmd(self, *args, answers=None, code=0):
         result, out, err = self.tug(self.ios, "bootstrap", *args, answers=answers)
         self.assertEqual(result, code, (out, err))
@@ -50,6 +50,8 @@ class BootstrapTests(StartCase):
     def start(self, key, *args):
         return re.search(r"Run ([0-9a-f]{16})\n", self.cmd("start", key, *args, answers=["y"]))[1]
 
+
+class BootstrapTests(BootstrapCase):
     def test_pinned_snapshot_private_draft_and_no_publication(self):
         sha = self.commit({CART+"Load.swift": OLD + "try! parse()\n", CART+"Token.swift": "User: email\nAssistant: no\n",
                            "Sources/Generated/G.swift": OLD, CART+"Config.swift": 'let password = "never store this"',
@@ -229,6 +231,13 @@ class BootstrapTests(StartCase):
                 self.cmd("resume", run, answers=["y"], code=1)
             self.cmd("resume", run, answers=["y"])
             self.assertIn("Price may be cached", self.cmd("preview", run))
+        with mock.patch.object(model, "request", side_effect=AssertionError("no model calls in review")):
+            out = self.cmd("review", run, answers=["reject", "ready", "Cart team", "y"])
+            self.assertIn("local model suggestion", out)
+            proposal = self.cmd("propose", run, answers=["n"])
+            self.assertIn("Price may be cached", proposal)
+            for private in ("literal", "comment not for model", TAG, "Operation loadCart", run):
+                self.assertNotIn(private, proposal)
 
 
 class BoundaryTests(unittest.TestCase):

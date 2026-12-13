@@ -197,7 +197,9 @@ Record time to first result, repeated prompts and points where people needed hel
 ## Shared codebase analysis
 
 [Phase 5](bootstrap.md) provides local analysis and preview in version 0.74.0.
-Phase 6 covers team review and distribution. Phase 7 covers shared history and repeat analysis.
+[Phase 6](bootstrap.md#phase-6-team-review-in-development) adds team review and distribution in the development build.
+The team reviews scoped notes through a pull request. Normal sync distributes the merged notes.
+Phase 7 covers shared history and repeat analysis.
 
 The [North Starr bootstrap skill](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md) provides the model for the analysis.
 Reuse its module map, recurring patterns, documented hazards, narrow file scopes and evidence checks.
