@@ -1805,6 +1805,36 @@ def _guardrails(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
+    actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
+    plan = actions.add_parser("plan", help="inspect the committed tree and save a local plan")
+    plan.add_argument("--commit", default="HEAD", help="HEAD or a local Git commit hash")
+    plan.add_argument("--path", default="", help="one tracked directory or file")
+    plan.add_argument("--history", default=20, type=int, help="first-parent commits to compare, 0–100")
+    plan.add_argument("--model", help="optional team-approved local Ollama model ID")
+    actions.add_parser("status", help="show local progress for this app")
+    for action, help_text in [
+        ("start", "confirm the plan and analyse the pinned snapshot"),
+        ("resume", "continue an unfinished attempt"),
+        ("preview", "show findings and evidence, including partial coverage"),
+        ("clarify", "record private migration guidance for review"),
+        ("cancel", "stop further work on an attempt"),
+        ("discard", "delete one local attempt after confirmation"),
+    ]:
+        command = actions.add_parser(action, help=help_text)
+        command.add_argument("id", metavar="PLAN" if action == "start" else "RUN")
+        if action in ("start", "resume"):
+            command.add_argument("--limit", type=int, help="pause after this many new packets")
+        if action == "start":
+            command.add_argument("--repeat", action="store_true", help="make a separate attempt after confirmation")
+
+
+def _bootstrap(args: argparse.Namespace) -> int:
+    from tugboat import bootstrap
+
+    return bootstrap.run(args)
+
+
 def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
@@ -2181,6 +2211,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
+    Command("bootstrap", "Inspect a committed app snapshot and preview private team guidance", _bootstrap, _configure_bootstrap),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
     Command("store", "What a change does to what the App Store and Google Play see: `tug store check`", _store, _configure_store),
     Command("deps", "List locked dependencies or verify the dependencies a change adds", _deps, _configure_deps),

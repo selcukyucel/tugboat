@@ -348,6 +348,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
 | `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
+| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Local development build. Private preview only. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
@@ -376,6 +377,36 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug hook pre-compact` | Called by the agent tool before it compacts a long conversation. Saves a checkpoint of the task. Never blocks. | Works. Seen on Claude Code. |
 
 Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a hook as "deny"), `3` command not built yet.
+
+## Bootstrap an app
+
+**Development build only.** Version 0.73.0 does not contain these commands.
+Bootstrap reads a committed snapshot of one registered app. It never runs on join, sync, update or session start.
+The default mode uses local Git and code patterns. It requires no model.
+
+1. Open Terminal in an app checkout with an approved team profile.
+2. Run `tug bootstrap plan`.
+3. Review the commit, file count, exclusions and prior attempts.
+4. Run the `tug bootstrap start` command printed by the plan.
+5. Confirm the scope if you have permission to inspect it.
+6. Run the `tug bootstrap preview` command printed at completion.
+
+Use `tug bootstrap plan --commit HEAD --path Sources/Cart` to limit the scan to one directory.
+The plan pins the selected commit. A later edit or commit cannot change that snapshot.
+The preview is private. Bootstrap never publishes findings, adopts rules, changes app files or approves a task.
+
+### Mixed coding styles
+
+The preview groups observations by use case, module and applicable team guidance.
+It lists evidence from the snapshot and the last fetched team revision. Review the cited lines before using a suggestion.
+An older callback can receive the latest fix while the team uses async for new work.
+The number of files and the last edit date cannot decide team intent.
+
+When a choice remains unclear, run `tug bootstrap clarify RUN`. Replace `RUN` with the run ID from `tug bootstrap status`.
+You can limit a recommendation to new work, specify a migration trigger, keep both approaches, identify an experiment or leave it undecided.
+A local answer cannot override an accepted team decision.
+
+See the [Phase 5 operating notes](docs/bootstrap.md) for recovery, detection limits and optional local AI analysis.
 
 ## The team repo
 
