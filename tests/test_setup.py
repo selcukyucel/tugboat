@@ -31,7 +31,7 @@ class GuidedSetupTests(StartCase):
 
     def test_join_from_init_and_keep_tool_approval_separate(self):
         other = self.app("new-ios", IOS_FILES, "acme/shop-ios")
-        out = self.ok(other, answers=["y", TEAM, "1", "1", "y"])
+        out = self.ok(other, answers=["developer", "y", TEAM, "2", "1", "1", "y"])
         self.assertLess(out.index("Connect a coding tool now?"), out.index("Which coding tool"))
         self.assertIn("No fresh session verified", out)
         self.assertIn("Codex checkpoints require contract 2", out)
@@ -48,14 +48,14 @@ class GuidedSetupTests(StartCase):
         data["hooks"]["SessionStart"].append(foreign)
         self.config_file.write_text(json.dumps(data))
         original = self.config_file.read_bytes()
-        for answers in (["y", ""], ["y", "2"], ["y", "1", "5"], ["y", "1", "1", "n"]):
-            out = self.ok(self.ios, answers=answers)
+        for answers in ([""], ["2"], ["1", "5"], ["1", "1", "n"]):
+            out = self.ok(self.ios, answers=["developer", "y", "", *answers])
             self.assertIn("Codex is configured for sync only", out)
             self.assertIn("Run tug setup", out)
             self.assertEqual(self.config_file.read_bytes(), original)
             self.assertFalse(self.log.exists())
             self.assertNotIn(observed.CODEX, observed.read(self.ios))
-        self.ok(self.ios, answers=["y", "1", "1", "y"])
+        self.ok(self.ios, answers=["developer", "y", "", "1", "1", "y"])
         self.assertTrue(codexhooks.full(self.ios))
         self.assertIn(foreign, json.loads(self.config_file.read_text())["hooks"]["SessionStart"])
         self.assertTrue(self.log.exists())
@@ -70,7 +70,7 @@ class GuidedSetupTests(StartCase):
 
     def test_setup_error_after_init_can_resume_without_reinitialising(self):
         with mock.patch.object(setup, "_open", return_value=9):
-            code, out, _ = self.init(self.ios, answers=["y", "1", "1", "y"])
+            code, out, _ = self.init(self.ios, answers=["developer", "y", "", "1", "1", "y"])
         self.assertEqual(code, 1)
         self.assertIn("Run tug setup to retry", out)
         self.assertTrue(self.set_up(self.ios))
@@ -82,7 +82,7 @@ class GuidedSetupTests(StartCase):
         def status():
             return self.tug(self.ios, "setup", "claude-code", "--check")[1]
 
-        self.ok(self.ios, answers=["y", "1", "2", "y"])
+        self.ok(self.ios, answers=["developer", "y", "", "1", "2", "y"])
         observed.record_hook(self.ios, observed.CLAUDE, "session_start", "old", sync_ok=True)
         observed.record_hook(self.ios, observed.CLAUDE, "command_check", "old")
         self.assertIn("checked a tool call", status())
@@ -103,7 +103,7 @@ class GuidedSetupTests(StartCase):
         self.assertNotIn("checks verified", status())
 
     def test_failed_sync_and_cached_copy_do_not_pass_for_current_rules(self):
-        self.ok(self.ios, answers=["y", "1", "2", "y"])
+        self.ok(self.ios, answers=["developer", "y", "", "1", "2", "y"])
         good = appsync.run(self.ios, self.address)
         offline = good._replace(sync=good.sync._replace(ok=False, error="offline"))
         for session, result in (("cached", offline), ("failure", RuntimeError("failed"))):

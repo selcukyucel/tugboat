@@ -12,6 +12,50 @@ Tugboat supports Claude Code, GitHub Copilot CLI and GitHub Copilot in VS Code.
 Early. This version can start and check a team repo, set up an app repo with `tug init`, save the project's choices in the team repo, keep a read-only copy of the team content inside the app repo, and generate the files the agent tools load. The Claude Code and Copilot integrations sync at session start. They check writes and shell commands before execution. It works out where the work on a task stopped from the task records on the machine, and shows that at the start of a session and with `tug status`.
 A command that is not written yet is listed and answers "not built yet". Nothing here is ready for daily use.
 
+## Join a team
+
+**Development build.** The [Start here guide](src/tugboat/starter/onboarding/README.md) and activity menu are part of onboarding Phase 2.
+Version 0.72.0 still uses the separate guided hook command.
+
+### Read in your browser
+
+1. Open the team repository link from your organiser.
+2. Select **Start here** in the team README.
+3. Choose Product, QA, Manager, Designer, Developer or Explore.
+
+You can change activities at any time. Reading the guide needs no app checkout, coding tool or installation.
+The guide includes a fictional story, an example build and a blocker.
+The **Team links** table holds links that maintainers review and date. It starts empty.
+If you cannot open the team repository, ask the organiser for an approved summary in your tracker.
+Each service controls access. Reading the guide grants no approval rights.
+
+### Choose an activity in Terminal
+
+Run `tug init` to choose your first activity. Only **Develop a change** continues into app setup.
+For a reading activity, you can run the command outside a Git checkout.
+Supply the team address with `tug init --team-repo git@github.com:owner/team.git` if needed.
+The reading path checks local information only. It does not sync, configure tools or create tasks.
+
+Select optional roles by number, separated by commas. Choose **Other team role** for a custom name.
+Type `none` at the role question to skip roles or clear a previous choice.
+Tugboat suggests roles from the last fetched team policy when your registered signing key identifies an account.
+With that account, Tugboat stores preferences under `~/.tugboat/onboarding/` for this team and account.
+It shows the last activity and relevant choices first on your next visit.
+Without an account match, your choices last for this visit. Selecting a role never changes [decision authority](docs/team-repo-contract.md#permissionsdecision-authorityjson).
+
+### Add the guide to a team
+
+New team repositories include the guide. Existing teams can review a proposed addition.
+
+1. Open Terminal in an app repository that uses Tugboat.
+2. Run `tug team guide` to preview the example content.
+3. Run `tug team guide --propose` to review the proposed files.
+4. Type `y` to push a separate branch and request review.
+5. Add suitable links and dates to the proposal before merging.
+
+Tugboat preserves the existing README text and adds a **Start here** link.
+It refuses to replace an existing guide. It never imports private stories, evidence or task records into the guide.
+
 ## Requirements
 
 - macOS
@@ -62,7 +106,7 @@ cd path/to/the/app/repo
 tug init
 ```
 
-Confirm the repository details. Enter the team repository address.
+Choose **Develop a change** if the activity menu appears. Confirm the repository details. Enter the team repository address.
 Tugboat loads the approved project choices when they exist.
 Repository setup refreshes the local Claude Code and Copilot hook files. Codex setup is optional.
 
@@ -73,7 +117,8 @@ Repository setup refreshes the local Claude Code and Copilot hook files. Codex s
 
 **5. Connect your coding tool.**
 
-The development build offers [guided setup](#guided-hook-setup) after a successful interactive `tug init`.
+After repository setup, select optional roles or press Enter to keep the default.
+The development build then offers [guided setup](#guided-hook-setup).
 
 ```text
 Connect a coding tool now?
@@ -241,6 +286,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | Command | Does | State |
 |---|---|---|
 | `tug version` | Prints the installed version | Works |
+| `tug team guide [--propose]` | Preview the browser guide or propose it for review | Development build |
 | `tug team new <folder>` | Writes the starter layout of a team repo into an empty folder | Works |
 | `tug team upgrade [--raise-minimum]` | Proposes the move of the team repo to contract version 2, in two pull requests | Works. Tested with a stand-in for GitHub. Not yet run on the pilot team repo. |
 | `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
@@ -2095,7 +2141,9 @@ It pushes a branch named `tug/...` with the files, and opens the pull request wi
 
 ## Init
 
-Run `tug init` inside an existing app repo. It does five things, in this order. Everything that can stop it happens before anything is written into the repo.
+In the development build, interactive `tug init` starts with [a choice of activities](#join-a-team).
+Explicit project options such as `--change` and scripted `--yes` runs skip the activity and role questions.
+For development, open an existing app repository. Repository setup has five steps.
 
 **1. It detects the repo.** It asks nothing about it. It reads:
 

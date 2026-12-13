@@ -102,6 +102,9 @@ def _configure_team(parser: argparse.ArgumentParser) -> None:
         description="Check every file Tugboat reads in a team repo. Exits with 1 when a file is not valid.",
     )
     check.add_argument("folder", nargs="?", default=".", help="the team repo folder (default: the current folder)")
+    guide = actions.add_parser("guide", help="Preview the browser guide or propose it to an existing team")
+    guide.add_argument("--team-repo", metavar="ADDRESS", help="team repository address outside an initialised app")
+    guide.add_argument("--propose", action="store_true", help="ask before proposing the guide and a Start here link")
     propose = actions.add_parser(
         "propose",
         help="Propose a change to the team repo as a pull request",
@@ -140,6 +143,26 @@ def _team(args: argparse.Namespace) -> int:
 
     if args.team_command == "propose":
         return _team_propose(args)
+
+    if args.team_command == "guide":
+        from tugboat import prompts, teampr
+
+        print(team_repo.starter_layout()[team_repo.GUIDE])
+        if args.propose:
+            address = _team_repo_of(args.team_repo)
+            print(f"Add {team_repo.GUIDE} and a Start here link in the README of {address.slug}.")
+            if not prompts.interactive():
+                raise TugError("Run tug team guide --propose in a terminal to confirm. Nothing was proposed.")
+            if prompts.confirm("Push a branch and request review?"):
+                proposal = teampr.propose(
+                    address, title="Add the team onboarding guide",
+                    body="Review the examples and add links suitable for the intended readers.",
+                    changes={}, add_guide=True,
+                )
+                print(teampr.render(proposal))
+            else:
+                print("Nothing was proposed.")
+        return EXIT_OK
 
     if args.team_command == "upgrade":
         return _team_upgrade(args)
@@ -2117,7 +2140,7 @@ def _remove(args: argparse.Namespace) -> int:
 COMMANDS: tuple[Command, ...] = (
     Command("version", "Print the installed version", _version),
     Command("setup", "Guide a developer through hook setup and trust in their coding tool", _setup, _configure_setup),
-    Command("init", "Set up the app repo it is run in", _init, _configure_init),
+    Command("init", "Choose a team activity or set up the app repository", _init, _configure_init),
     Command("sync", "Bring the team repo clone, this repo's copy, and the agent tool files up to date", _sync, _configure_sync),
     Command("profile", "Show the project profile, or save where acceptance criteria are kept: `tug profile show`, `set-criteria`", _profile, _configure_profile),
     Command("owner", "Name the owner of a file or folder in this app repo, from the estate map", _owner, _configure_owner),

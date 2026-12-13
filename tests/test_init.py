@@ -147,10 +147,10 @@ class ContractTwoInitTests(InitCase):
 class FirstInitTests(InitCase):
     def test_a_person_answers_the_project_questions_and_the_profile_becomes_a_pull_request(self):
         main = self.git(self.remote, "rev-parse", "main")
-        out = self.ok(self.ios, answers=["y", TEAM, "", "2", "", "", "2", "y", ""])
-        self.assertEqual(len(self.questions), 9)
-        self.assertIn("Team repo address", self.questions[1])
-        self.assertIn("[team]", self.questions[2])
+        out = self.ok(self.ios, answers=["developer", "y", TEAM, "", "2", "", "", "2", "y", "", ""])
+        self.assertEqual(len(self.questions), 11)
+        self.assertIn("Team repo address", self.questions[2])
+        self.assertIn("[team]", self.questions[3])
         (branch,) = self.proposals()
         self.assertRegex(branch, r"^tug/profile-\d{8}-\d{6}$")
         self.assertEqual(self.git(self.remote, "rev-parse", "main"), main)
@@ -202,17 +202,17 @@ class FirstInitTests(InitCase):
         self.assertTrue(self.untouched(self.ios))
 
     def test_declining_the_pull_request_stops_before_anything_is_written(self):
-        code, _, err = self.init(self.ios, answers=["y", TEAM, "shop", "1", "none", "1", "1", "n"])
+        code, _, err = self.init(self.ios, answers=["developer", "y", TEAM, "shop", "1", "none", "1", "1", "n"])
         self.assertEqual((code, err), (1, "tug: stopped. Nothing was changed in this repo.\n"))
         self.assertEqual(self.proposals(), [])
         self.assertIsNone(self.pending())
         self.assertTrue(self.untouched(self.ios))
 
     def test_a_wrong_answer_is_asked_again_and_three_wrong_answers_stop(self):
-        self.ok(self.ios, answers=["y", "not an address", TEAM, "Shop App", "shop", "9", "jira", "1,7", "1", "0", "all", "1", "y", ""])
+        self.ok(self.ios, answers=["developer", "y", "not an address", TEAM, "Shop App", "shop", "9", "jira", "1,7", "1", "0", "all", "1", "y", "", ""])
         found = self.proposed()
         self.assertEqual((found["project"], found["ci_features"], found["surfaces"]), ("shop", ["secret-scan"], ["claude-code", "copilot-cli", "copilot-vscode"]))
-        code, _, err = self.init(self.app("other", IOS_FILES, "acme/other"), answers=["y", "x", "y", "z"])
+        code, _, err = self.init(self.app("other", IOS_FILES, "acme/other"), answers=["developer", "y", "x", "y", "z"])
         self.assertEqual(code, 1)
         self.assertIn("no usable answer to 'Team repo address", err)
 
@@ -244,8 +244,8 @@ class LaterInitTests(InitCase):
         self.merge()
         self.use_home("home-of-sam")
         clone = self.app("ios-sam", IOS_FILES, "acme/shop-ios")
-        out = self.ok(clone, answers=["y", TEAM, ""])
-        self.assertEqual(len(self.questions), 3)
+        out = self.ok(clone, answers=["developer", "y", TEAM, "", ""])
+        self.assertEqual(len(self.questions), 5)
         self.assertIn("Connect a coding tool now?", out)
         self.assertEqual(self.proposals(), [self.first])
         self.assertIsNone(self.pending())
@@ -279,8 +279,8 @@ class LaterInitTests(InitCase):
 
     def test_a_second_repo_on_the_same_machine_before_the_merge_uses_the_proposed_profile(self):
         android = self.app("android", ANDROID_FILES, "acme/shop-android")
-        out = self.ok(android, answers=["y", "", "y", ""])
-        self.assertIn(f"[{TEAM}]", self.questions[1])  # the one team repo this machine knows is offered
+        out = self.ok(android, answers=["developer", "y", "", "y", "", ""])
+        self.assertIn(f"[{TEAM}]", self.questions[2])  # the one team repo this machine knows is offered
         self.assertEqual(len(self.proposals()), 2)
         self.assertEqual([repo["github"] for repo in self.proposed()["app_repos"]], ["acme/shop-ios", "acme/shop-android"])
         self.assertIn("It replaces this machine's earlier proposal. Close that one:", out)

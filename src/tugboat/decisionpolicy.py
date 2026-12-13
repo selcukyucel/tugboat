@@ -125,6 +125,14 @@ def _approved(clone: Path, revision: str) -> dict[str, Any] | None:
     return policy
 
 
+def suggest_roles(clone: Path, account: str) -> list[str]:
+    """Names for onboarding only. Role preferences never enter decision checks."""
+    policy = _approved(clone, teamcopy.approved_revision(clone))
+    if not policy:
+        return []
+    return [name for name, role in policy["roles"].items() if account.casefold() in role["accounts"]]
+
+
 def _contacts(roles: dict[str, Any], name: str) -> str:
     role = roles[name]
     text = f"{name}: " + ", ".join(role["accounts"])

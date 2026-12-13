@@ -122,6 +122,7 @@ def propose(
     name: str | None = None,
     gh: str | None = None,
     upgrade: bool = False,
+    add_guide: bool = False,
 ) -> Proposal:
     """Push a branch with these changes and open a pull request for it.
 
@@ -135,7 +136,11 @@ def propose(
     body = body.strip()
     if len(body) > MAX_BODY:
         raise TugError(f"the description cannot exceed {MAX_BODY} characters")
-    changes = _check_changes(changes, upgrade=upgrade)
+    if add_guide:
+        if changes or upgrade:
+            raise TugError("Propose the onboarding guide separately from other changes.")
+    else:
+        changes = _check_changes(changes, upgrade=upgrade)
 
     report = sync.sync_team_repo(address)
     if not report.usable:
@@ -167,6 +172,8 @@ def propose(
         git("worktree", "add", "--quiet", "-b", branch, os.fspath(tree), base, cwd=clone)
         made_branch = True
         before = _errors(tree)
+        if add_guide:
+            changes = team_repo.guide_changes(tree)
         for path, content in changes.items():
             target = tree / path
             if content is None:

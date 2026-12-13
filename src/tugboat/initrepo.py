@@ -212,6 +212,13 @@ def _title(approved: dict[str, Any] | None, proposed: dict[str, Any], lines: lis
 
 
 def run(start: str | os.PathLike[str], options: Options) -> int:
+    # Explicit project edits and scripted init keep their existing paths.
+    welcome = prompts.interactive() and options == Options(team_repo=options.team_repo)
+    if welcome:
+        from tugboat import onboarding
+
+        if not onboarding.choose(start, options.team_repo):
+            return EXIT_OK
     found = detect.detect(start, platform=options.platform)
     print("Tugboat found this:")
     print(detect.render(found))
@@ -295,6 +302,10 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
         print(f"Note: the team repo belongs to {address.owner} and this repo to {found.github.split('/')[0]}. Tugboat expects both under one organisation or account.")
     if failure:
         return EXIT_ERROR
+    if welcome:
+        onboarding.personalise(address, "developer")
+        if onboarding.has_guide(address) is False:
+            print("This team has no browser guide yet. Run tug team guide --propose to offer one for review.")
     if proposed["tracker"]["criteria_source"] is None:
         print(f"After connecting your tool, ask the agent to run the skill `{hostfiles.CRITERIA_SKILL}`.")
         print("It reads one sample story, lists where acceptance criteria could be, and saves your pick.")

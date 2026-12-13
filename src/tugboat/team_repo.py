@@ -17,6 +17,7 @@ from tugboat.version import installed_version
 MAX_MARKDOWN_BYTES = 512 * 1024
 MARKER = "tugboat.json"
 PROFILE = "profile.json"
+GUIDE = "onboarding/README.md"
 # Builder bundles, from contract version 2. Piper owns the files inside.
 BUILDER = "builder"
 # Folder READMEs explain a format. They are never read as a rule or a note.
@@ -297,6 +298,33 @@ def starter_layout() -> dict[str, str]:
     tag = installed_version().tag
     source = resources.files("tugboat").joinpath("starter")
     return {path: item.read_text(encoding="utf-8").replace("{{TUG_TAG}}", tag) for path, item in _starter_files(source)}
+
+
+def guide_changes(tree: Path) -> dict[str, bytes]:
+    """Prepare only the two documentation changes from the fresh proposal worktree."""
+    root = tree / "README.md"
+    guide = tree / GUIDE
+    if root.is_symlink() or guide.parent.is_symlink() or guide.is_symlink():
+        raise TugError("The guide or README path is a symbolic link. Nothing was proposed.")
+    if guide.exists():
+        raise TugError(f"{GUIDE} already exists. Keep the team's guide and review it in GitHub.")
+    if guide.parent.exists() and not guide.parent.is_dir():
+        raise TugError("The onboarding path is already in use. Nothing was proposed.")
+    if root.exists() and (not root.is_file() or root.stat().st_size > MAX_MARKDOWN_BYTES):
+        raise TugError("The team README is not a regular Markdown file within the size limit.")
+    original = root.read_bytes() if root.exists() else b""
+    try:
+        original.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise TugError("The team README is not UTF-8. Nothing was proposed.") from error
+    files = starter_layout()
+    changes = {GUIDE: files[GUIDE].encode()}
+    if f"]({GUIDE})".encode() not in original:
+        link = next(line for line in files["README.md"].splitlines() if f"]({GUIDE})" in line)
+        changes["README.md"] = original + (b"\n\n" if original else b"") + link.encode() + b"\n"
+    if any(len(data) > MAX_MARKDOWN_BYTES for data in changes.values()):
+        raise TugError("The guide would exceed the Markdown size limit. Nothing was proposed.")
+    return changes
 
 
 def new_team_repo(target: str | os.PathLike[str]) -> list[str]:

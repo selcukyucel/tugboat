@@ -1,6 +1,6 @@
 # Tugboat onboarding for the whole team
 
-**Phase 1 implemented locally · Baseline 0.72.0 · 12 December 2026**
+**Phases 1 and 2 implemented locally · Baseline 0.72.0 · 13 December 2026**
 
 A person should reach one useful result without knowing Tugboat commands, installing unrelated tools or waiting for a codebase scan.
 Use the team’s existing project link in a browser. Keep `tug init` as the single starting command in Terminal.
@@ -14,7 +14,7 @@ Both routes should explain what the person can do now and give one next action.
 - `tug setup --check` reports observed activity. `tug doctor` checks the machine, project and integrations.
 - `tug sync --team-repo ADDRESS` can fetch a team repository without an app checkout. Some commands, including `tug question`, still require an app checkout.
 
-Phase 1 adds an optional handoff from interactive init to guided setup. The role menu and browser guide remain proposals.
+Phase 1 adds an optional handoff from interactive init to guided setup. Phase 2 adds activity selection, optional roles and a [browser guide](../src/tugboat/starter/onboarding/README.md).
 
 ## First visit
 
@@ -118,7 +118,25 @@ Show unavailable features explicitly, including the contract 2 requirement for C
 All 197 focused tests passed. A separate terminal trial used a clean installation and a disposable iOS checkout.
 The trial deferred setup, retried init, selected Codex and ran the generated hooks through a simulated client.
 Tugboat verified sync and a command check in the same session. Git showed no changes in the app checkout.
-Live trust prompts, a real team trial and the full release suite remain untested for this change.
+Live trust prompts and a real team trial remain untested.
+
+### Phase 2 implementation
+
+Plain interactive `tug init` asks for the activity before it examines an app for development.
+Reading activities use local information and do not initialise the app.
+For development, the optional role question follows repository setup. The tool menu remains separate.
+A matching team signing account enables local preferences. Type `none` to clear them.
+The guide uses GitHub Markdown. New teams receive it with `tug team new`.
+An existing team can preview `tug team guide` and request a review with `tug team guide --propose`.
+An organiser adds approved links to real work. The supplied guide contains examples only.
+
+### Phase 2 verification
+
+All 1,145 automated tests passed. A clean installation passed 15 focused tests.
+All five reading activities worked outside Git without creating app files.
+The local HTML preview passed navigation checks at widths of 390 and 1,160 pixels in Chrome.
+A local Git remote tested the proposal and merge. No live team received a proposal.
+A real team trial and live GitHub access checks remain open.
 
 ## Preferences, identity and authority
 
