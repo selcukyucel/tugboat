@@ -1,0 +1,215 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_type": "technology_stack_decision",
+  "engagement_id": "tugboat-shared-analysis-05",
+  "generated_at": "2026-12-13T10:10:38Z",
+  "source_hashes": [
+    "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee",
+    "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03",
+    "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675",
+    "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be",
+    "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30",
+    "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f",
+    "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394",
+    "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd",
+    "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81",
+    "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529",
+    "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad",
+    "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa",
+    "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077",
+    "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345",
+    "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857",
+    "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a",
+    "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8",
+    "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af",
+    "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474",
+    "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+  ],
+  "human_boundary": "Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal.",
+  "status": "proposed",
+  "runtime": {
+    "language": "Python >=3.11",
+    "deployment_target": "Local Tugboat CLI on macOS",
+    "selection_status": "selected"
+  },
+  "sdk_decision": {
+    "category": "no_agent_sdk",
+    "selection_status": "not_needed",
+    "selected_candidate": null,
+    "rationale": "Fixed packets and local checkpoints need no autonomous tool selection, streaming or distributed execution.",
+    "requirements": [
+      "Typed outputs",
+      "Offline tests",
+      "Interruptible checkpoints",
+      "Human review",
+      "No model tools or credentials in the CLI"
+    ],
+    "candidates": [
+      {
+        "name": "Python standard library and Git",
+        "fit": [
+          "High fit for local validation, tests, portability and replay",
+          "Existing runtime and licence model",
+          "Low operational overhead"
+        ],
+        "gaps": [
+          "Host isolation and response support need a separate test"
+        ],
+        "evidence_url": "https://docs.python.org/3.11/library/subprocess.html",
+        "verified_at": "2026-12-13T10:10:38Z"
+      },
+      {
+        "name": "Provider or portable AI SDK",
+        "fit": [
+          "Conditional fit for typed provider requests"
+        ],
+        "gaps": [
+          "No direct client required. Provider credentials, portability, licence and support would need review."
+        ],
+        "evidence_url": null,
+        "verified_at": null
+      },
+      {
+        "name": "Agent SDK",
+        "fit": [
+          "Conditional fit for tool calling and streaming"
+        ],
+        "gaps": [
+          "No autonomous tools, MCP or handoffs needed. Additional runtime and mock surface."
+        ],
+        "evidence_url": null,
+        "verified_at": null
+      },
+      {
+        "name": "Durable or graph runtime",
+        "fit": [
+          "Supports coordinated checkpoints and approvals in principle"
+        ],
+        "gaps": [
+          "Low fit for one local writer. Review belongs in GitHub. Deployment and exit costs unmeasured."
+        ],
+        "evidence_url": null,
+        "verified_at": null
+      }
+    ]
+  },
+  "components": {
+    "provider_client": {
+      "selection_status": "not_needed",
+      "category": "existing host",
+      "selected_candidate": null,
+      "rationale": "The CLI needs no provider credentials.",
+      "evidence_refs": [
+        "src/tugboat/analysis.py"
+      ]
+    },
+    "structured_output_validation": {
+      "selection_status": "selected",
+      "category": "strict JSON",
+      "selected_candidate": "tugboat.strict_json and typed validators",
+      "rationale": "Reject duplicate keys and unknown fields.",
+      "evidence_refs": [
+        "src/tugboat/strict_json.py"
+      ]
+    },
+    "orchestration": {
+      "selection_status": "selected",
+      "category": "local CLI",
+      "selected_candidate": "Python standard library",
+      "rationale": "Run explicit stages without an autonomous loop.",
+      "evidence_refs": [
+        "pyproject.toml"
+      ]
+    },
+    "workflow_runtime": {
+      "selection_status": "not_needed",
+      "category": "in-process",
+      "selected_candidate": null,
+      "rationale": "Module checkpoints avoid a workflow service.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ]
+    },
+    "mcp_integration": {
+      "selection_status": "not_needed",
+      "category": "none",
+      "selected_candidate": null,
+      "rationale": "The model has no external tools.",
+      "evidence_refs": [
+        "src/tugboat/aitools.py"
+      ]
+    },
+    "evaluation": {
+      "selection_status": "selected",
+      "category": "offline tests",
+      "selected_candidate": "unittest and maintainer review",
+      "rationale": "Compare against labelled synthetic cases.",
+      "evidence_refs": [
+        ".north-starr/check_examples.py"
+      ]
+    },
+    "tracing": {
+      "selection_status": "selected",
+      "category": "local summaries",
+      "selected_candidate": "redacted JSON events",
+      "rationale": "Use per-run diagnostics without source.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ]
+    },
+    "secrets": {
+      "selection_status": "spike_required",
+      "category": "inherited host identity",
+      "selected_candidate": null,
+      "rationale": "Do not store credentials in Tugboat. Prove isolation before disclosure.",
+      "evidence_refs": [
+        "src/tugboat/aiuse.py"
+      ]
+    },
+    "persistence": {
+      "selection_status": "selected",
+      "category": "private local files",
+      "selected_candidate": "atomic JSON files",
+      "rationale": "Keep drafts separate from synced team notes.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ]
+    }
+  },
+  "model_decision": {
+    "selection_status": "benchmark_required",
+    "selected_model": null,
+    "requirements": {
+      "quality": "Measure supported claims, omissions, reviewer acceptance and unsafe disclosures.",
+      "p50_latency": "benchmark_required",
+      "p95_latency": "benchmark_required",
+      "cost": "Measure cost per accepted finding and successful run.",
+      "context": "Bound packet bytes and context by measured host limits.",
+      "capabilities": [
+        "Strict result schema",
+        "Citations by ID",
+        "Abstention"
+      ],
+      "tool_behavior": "No tool calls or MCP",
+      "portability": "Replay the same fixture across eligible hosts.",
+      "data_region": "Team approval required",
+      "snapshot_pinning": "Bind model and prompt version to every attempt."
+    },
+    "benchmark_plan": [
+      "Have two reviewers label anonymous regular, exceptional and misleading examples.",
+      "Compare inventory alone, manual review and one AI task on identical inputs.",
+      "Measure false claims, repeated results, coverage, p50 and p95 time, usage and cost. Block any unauthorised action."
+    ]
+  },
+  "platform_components": {},
+  "assumptions": [
+    "A maintainer can choose one registered app and one local commit.",
+    "A separate session can restrict the model to a screened input packet.",
+    "Private local storage can hold resumable progress until review or deletion."
+  ],
+  "open_questions": [
+    "Who can request a scan and own its findings for each app?",
+    "Which isolated tool, model and data region may handle approved source?",
+    "What limits on time, cost and incomplete coverage should stop the first pilot?"
+  ]
+}

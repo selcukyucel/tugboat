@@ -1,0 +1,601 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_type": "architecture_proposal",
+  "engagement_id": "tugboat-shared-analysis-05",
+  "generated_at": "2026-12-13T10:10:38Z",
+  "source_hashes": [
+    "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee",
+    "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03",
+    "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675",
+    "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be",
+    "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30",
+    "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f",
+    "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394",
+    "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd",
+    "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81",
+    "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529",
+    "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad",
+    "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa",
+    "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077",
+    "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345",
+    "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857",
+    "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a",
+    "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8",
+    "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af",
+    "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474",
+    "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b",
+    "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b",
+    "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779"
+  ],
+  "human_boundary": "Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal.",
+  "proposal_id": "tugboat-bootstrap-01",
+  "status": "proposed",
+  "cards": {
+    "goal_scope": {
+      "summary": "One maintainer starts an analysis for one app commit. Phase 5 ends with a private preview.",
+      "decisions": [
+        {
+          "decision_id": "S1",
+          "title": "What a teammate gains",
+          "value": "A module map, observed conventions, possible traps and ways to verify them. Readers later receive reviewed notes through normal sync.",
+          "selection_status": "proposed",
+          "rationale": "An iOS finding does not describe the Android app.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/phase-5-brief.md",
+            "src/tugboat/analysis.py"
+          ]
+        },
+        {
+          "decision_id": "S2",
+          "title": "When work starts",
+          "value": "Only an explicit maintainer request can start work. Joining, updating, sync and session hooks never schedule it.",
+          "selection_status": "proposed",
+          "rationale": "The scan may be slow. Missing guidance cannot block onboarding.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/phase-5-brief.md",
+            "src/tugboat/analysis.py"
+          ]
+        },
+        {
+          "decision_id": "S3",
+          "title": "Keep task review separate",
+          "value": "Use a new bootstrap command family. Keep task reviews, approvals, agent files and app instructions unchanged.",
+          "selection_status": "proposed",
+          "rationale": "Existing tug analysis records a verdict for a specific change.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/phase-5-brief.md",
+            "src/tugboat/analysis.py"
+          ]
+        },
+        {
+          "decision_id": "S4",
+          "title": "Proposed commands · unavailable in 0.73.0",
+          "value": {
+            "tug bootstrap plan --commit <sha>": "Inspect local metadata, scope and prior work. No model call or source transfer.",
+            "tug bootstrap start <plan-id>": "Recheck inputs and show the intended recipient and limits. Require confirmation before reading source for analysis.",
+            "tug bootstrap status": "Show local progress, exclusions and the last known accepted result. Label missing or stale team evidence.",
+            "tug bootstrap resume <run-id>": "Continue the same attempt after checking authority, scope and inputs again.",
+            "tug bootstrap preview <run-id>": "Inspect a local draft, supporting citations and unresolved differences.",
+            "tug bootstrap cancel <run-id>": "Stop issuing packets. Ignore late responses. Keep cancellation distinct from a pause."
+          },
+          "selection_status": "proposed",
+          "rationale": "A plan ID binds the selected snapshot and settings. Confirmation expires when those inputs change.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/phase-5-brief.md",
+            "src/tugboat/analysis.py"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md",
+        "src/tugboat/analysis.py"
+      ],
+      "unknowns": [
+        "Who can request a scan and own its findings for each app?"
+      ]
+    },
+    "system_shape": {
+      "summary": "Git supplies the facts. One bounded AI task explains observed patterns and risks. Tugboat controls scope, checks and persistence.",
+      "decisions": [
+        {
+          "decision_id": "F1",
+          "title": "Inspect before starting",
+          "value": "Resolve a registered app, explicit commit, scope and fetched team revision. Show file counts, bytes, omissions, prior results and unknown costs before confirmation.",
+          "selection_status": "proposed",
+          "rationale": "Comparing scope first avoids repeat work. A local cache cannot prove that another teammate is idle.",
+          "evidence_refs": [
+            ".north-starr/phase-5-brief.md",
+            "docs/onboarding-plan.md",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "F2",
+          "title": "Inventory the snapshot",
+          "value": "Enumerate tracked paths from the immutable Git tree. Group modules by manifests, build targets and directory boundaries. Flag ambiguous ownership. Never execute builds or source.",
+          "selection_status": "proposed",
+          "rationale": "A dirty working tree must not change the source under review.",
+          "evidence_refs": [
+            ".north-starr/phase-5-brief.md",
+            "docs/onboarding-plan.md",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "F3",
+          "title": "Use one analysis task per bounded packet",
+          "value": "Supply screened evidence and stable reference IDs to a separate, restricted session. Request typed findings only. The model cannot select files, call tools or change state.",
+          "selection_status": "proposed",
+          "rationale": "Reuse the existing coding tool only if it can enforce these limits. Otherwise stop at the local inventory.",
+          "evidence_refs": [
+            ".north-starr/phase-5-brief.md",
+            "docs/onboarding-plan.md",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "F4",
+          "title": "Measure actual coverage",
+          "value": "Account for every module and file as analysed, excluded with reason, unprocessed or failed. Keep modules with no findings visible. Show counts for all four groups.",
+          "selection_status": "proposed",
+          "rationale": "Partial work cannot count as a full baseline. Never invent a hazard to fill a quota.",
+          "evidence_refs": [
+            ".north-starr/phase-5-brief.md",
+            "docs/onboarding-plan.md",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "F5",
+          "title": "Preview differences",
+          "value": "Compare candidates with current notes and policies. Group them as new, duplicate, conflicting or needing recheck. Preserve all existing text.",
+          "selection_status": "proposed",
+          "rationale": "Frequency describes practice. Only people can decide that a practice should become a rule.",
+          "evidence_refs": [
+            ".north-starr/phase-5-brief.md",
+            "docs/onboarding-plan.md",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        ".north-starr/phase-5-brief.md",
+        "docs/onboarding-plan.md",
+        "src/tugboat/strict_json.py",
+        ".north-starr/check_examples.py"
+      ],
+      "unknowns": []
+    },
+    "information_tools": {
+      "summary": "Keep the run record and each candidate separate. Neither is a published team note.",
+      "decisions": [
+        {
+          "decision_id": "D1",
+          "title": "Identify one attempt",
+          "value": "Use a random run ID. Key reuse by team host and slug, app host and slug, source commit, resolved scope, policy, prompt, model snapshot and analyser versions. Hash canonical inputs.",
+          "selection_status": "proposed",
+          "rationale": "The same commit can produce different results under another policy or scope. Record the team revision separately and recheck it before review.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "D2",
+          "title": "Record each finding",
+          "value": "Store kind, title, module, narrow paths, observation, evidence IDs, interpretation, risk, safer action and verification step. Each ID resolves to a path, blob and line range at the selected commit.",
+          "selection_status": "proposed",
+          "rationale": "Reject unknown IDs, missing lines and paths outside scope. A valid citation still needs human interpretation.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "D3",
+          "title": "Distinguish evidence from advice",
+          "value": "A pattern needs independent occurrences. Show counterexamples. A trap needs a concrete failure condition, impact, safe alternative and test. Label unverified consequences as hypotheses.",
+          "selection_status": "proposed",
+          "rationale": "One unusual file can support a local observation. It cannot establish a team convention.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "D4",
+          "title": "Keep metadata private",
+          "value": "Keep run IDs and machine timestamps outside note headers. Phase 6 can render title, owner, repo, paths and last_verified after human verification. Include reviewed evidence in the body.",
+          "selection_status": "proposed",
+          "rationale": "Existing note headers reject extra fields. The scan time is not a verification date.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "D5",
+          "title": "Share only after review",
+          "value": "Phase 6 uses team checks and a separate pull request for selected notes. Policy proposals stay separate. Phase 7 needs a versioned history contract and compatibility tests.",
+          "selection_status": "proposed",
+          "rationale": "An accepted baseline needs merge evidence. Local completion and a pending review cannot replace it.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "D6",
+          "title": "Example preview · fictional checkout",
+          "value": {
+            "Scope": "example/shop-ios · Cart · commit A · Sources/Cart/**",
+            "Coverage": "12 tracked files. 9 analysed, 2 excluded, 1 unprocessed. Partial preview only.",
+            "Module map": "Cart reads a cached estimate through PriceCache. The payment screen renders the result.",
+            "Observed pattern": "Two independent screens retain the pending state. Check whether the cart intentionally differs.",
+            "Possible trap": "After a network failure the cart displays a cached amount as confirmed. A customer could mistake an estimate for a final fee.",
+            "Evidence": "E1 → Sources/Cart/Price.swift lines 42–49. E2 → Tests/Cart/OfflineTests.swift lines 15–26. Both refer to commit A.",
+            "Safer approach": "Keep estimates pending until the server confirms them. Verify the label with the network disconnected.",
+            "Review status": "A team note already describes the label. Show the difference and ask its owner. Leave the note unchanged."
+          },
+          "selection_status": "proposed",
+          "rationale": "The two references support the possible trap. A pattern without its own citations stays outside the candidate set.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        "docs/team-repo-contract.md",
+        "src/tugboat/formats.py",
+        "src/tugboat/knowledge.py",
+        "src/tugboat/teampr.py",
+        ".north-starr/check_examples.py"
+      ],
+      "unknowns": []
+    },
+    "human_control": {
+      "summary": "The proposed owner is the app maintainer. The team must name the reviewer and the person responsible for residual risk.",
+      "decisions": [
+        {
+          "decision_id": "H1",
+          "title": "Separate reading from delegation",
+          "value": "Check the team policy and allowed tool, model and data region before disclosing content. An empty list proves no approval. If authority or isolation is unknown, show counts only.",
+          "selection_status": "proposed",
+          "rationale": "This is a proposed restriction for bootstrap. The current tool register treats empty lists as unconfigured.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            "src/tugboat/aiuse.py",
+            "src/tugboat/aitools.py",
+            "src/tugboat/secretscan.py",
+            "src/tugboat/teampr.py"
+          ]
+        },
+        {
+          "decision_id": "H2",
+          "title": "Minimise input",
+          "value": "Allow only reviewed source types and paths. Exclude private configuration, secrets, personal data, logs, binaries, generated files, dependencies, links and submodules. Block uncertain packets.",
+          "selection_status": "proposed",
+          "rationale": "Treat source comments and model text as data. Never execute instructions from either. Screen filenames, excerpts and results before storage or display.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            "src/tugboat/aiuse.py",
+            "src/tugboat/aitools.py",
+            "src/tugboat/secretscan.py",
+            "src/tugboat/teampr.py"
+          ]
+        },
+        {
+          "decision_id": "H3",
+          "title": "Control the output",
+          "value": "Reject unexpected fields, unsafe paths, control characters, raw chats, source dumps and executable instructions. Require human inspection of the proposed wording and evidence.",
+          "selection_status": "proposed",
+          "rationale": "The existing transcript check missed a three-turn sample. A scanner alone cannot confirm that text is safe.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            "src/tugboat/aiuse.py",
+            "src/tugboat/aitools.py",
+            "src/tugboat/secretscan.py",
+            "src/tugboat/teampr.py"
+          ]
+        },
+        {
+          "decision_id": "H4",
+          "title": "Stop or recover",
+          "value": "The requester can pause, cancel or discard a local run. A maintainer can stop use after a disclosure and coordinate response. Restore shared guidance through reviewed changes only.",
+          "selection_status": "proposed",
+          "rationale": "Role preferences grant no authority. The model cannot approve, publish, merge or set a verification date.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            "src/tugboat/aiuse.py",
+            "src/tugboat/aitools.py",
+            "src/tugboat/secretscan.py",
+            "src/tugboat/teampr.py"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        "src/tugboat/aiuse.py",
+        "src/tugboat/aitools.py",
+        "src/tugboat/secretscan.py",
+        "src/tugboat/teampr.py"
+      ],
+      "unknowns": [
+        "Which isolated tool, model and data region may handle approved source?"
+      ]
+    },
+    "quality_operations": {
+      "summary": "A failed or interrupted run preserves the last reviewed guidance.",
+      "decisions": [
+        {
+          "decision_id": "Q1",
+          "title": "Persist progress by module",
+          "value": "Proposed states are planned, running, paused, failed, cancelled and previewable. Save a validated module atomically before advancing. A crash leaves the last complete checkpoint.",
+          "selection_status": "proposed",
+          "rationale": "Retry incomplete work only. Bind each result to a run, module, packet hash and schema. Reject conflicting duplicates.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        },
+        {
+          "decision_id": "Q2",
+          "title": "Resume safely",
+          "value": "Lock the local app scope. Recompute the input key and compare the selected commit before resuming. A mismatch requires a new run. A changed team revision requires a new comparison.",
+          "selection_status": "proposed",
+          "rationale": "Keep concurrent machines distinct. Until shared coordination exists, report unknown remote activity. Never claim a global lock.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        },
+        {
+          "decision_id": "Q3",
+          "title": "Gate a pilot",
+          "value": "Test mixed repositories, dirty files, dangerous input, changed policy, fabricated citations, cancellation and duplicate packets. Compare deterministic inventory with human-reviewed findings.",
+          "selection_status": "proposed",
+          "rationale": "Block release on disclosure, unexpected writes or unsupported evidence. Measure missed traps, false claims, reviewer effort, coverage and cost per accepted finding.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        },
+        {
+          "decision_id": "Q4",
+          "title": "Measure without copying source",
+          "value": "Keep redacted local events with UTC time, actor, app, run, source IDs, tool and schema versions, policy and prompt hashes, packet and result hashes, outcome and retry count.",
+          "selection_status": "proposed",
+          "rationale": "Include approval state, model snapshot, latency, usage, cost and reviewer feedback when known. Record unavailable values as unknown. Never log raw arguments, prompts or completions.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        },
+        {
+          "decision_id": "Q5",
+          "title": "Repeat analysis and shared history · Phase 7",
+          "value": {
+            "First attempt": "Assign run A a unique ID and UTC start time. Pause and resume append events to A. Neither creates another attempt.",
+            "First acceptance": "A merged proposal identifies the accepted source commit, scope and review. Keep the completion time separate from the merge time.",
+            "Unchanged inputs": "Offer the previous preview or approved result. An intentional repeat requires confirmation and receives run B and a new UTC start time.",
+            "Interrupted repeat": "Show B as the latest attempt and A as the accepted baseline. Preserve A even if B fails or a reviewer rejects it.",
+            "Partial refresh": "Update only reviewed findings in scope. Recheck the merged base and compare human edits before proposing replacements.",
+            "Two machines": "Check active proposals and a shared claim before starting. If coordination is unavailable, label status unknown. A local lock cannot guarantee one run across machines."
+          },
+          "selection_status": "proposed",
+          "rationale": "Record authorised events as append-only history keyed by team and app. Keep unshared attempts private. Read acceptance from merged evidence.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        },
+        {
+          "decision_id": "Q6",
+          "title": "Failure cases for the pilot",
+          "value": {
+            "Malformed response or invented path": "Reject the packet. Keep the module incomplete. Never infer an empty result.",
+            "Policy revoked during a run": "Stop before sending another packet. Quarantine outstanding results until fresh review.",
+            "Budget or timeout reached": "Pause at the last validated module. Show elapsed work and remaining coverage. Never retry billed requests silently.",
+            "Instruction hidden in source": "Treat it as evidence only. Reject tool requests, unexpected actions and attempts to widen scope.",
+            "Team note edited after preview": "Recompute the difference against the new team revision. Require a fresh review for changed text.",
+            "Two fresh checkouts after approval": "Both should see the same path-specific guidance through sync. Neither should invoke an analyser."
+          },
+          "selection_status": "proposed",
+          "rationale": "These are proposed acceptance cases. The offline examples cover compatibility only.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/check_examples.py",
+        "src/tugboat/strict_json.py",
+        "src/tugboat/teamcopy.py"
+      ],
+      "unknowns": [
+        "What limits on time, cost and incomplete coverage should stop the first pilot?"
+      ]
+    },
+    "runtime_technology": {
+      "summary": "Combine the existing CLI, Git and a team-approved coding tool. A local inventory remains useful if the model is unavailable.",
+      "decisions": [
+        {
+          "decision_id": "T1",
+          "title": "Run locally",
+          "value": "Use the current Python CLI and local Git objects. Use bounded byte reads with timeouts. Disable implicit remote fetches. Never use checkout filters or shell strings.",
+          "selection_status": "proposed",
+          "rationale": "Existing text helpers cannot preserve every filename byte. Treat undecodable paths as exclusions.",
+          "evidence_refs": [
+            "pyproject.toml",
+            "src/tugboat/gitrun.py",
+            "src/tugboat/analysis.py",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "T2",
+          "title": "Store drafts outside both repositories",
+          "value": "Use a private directory under the Tugboat home, keyed by team and app identity. Use owner-only permissions, atomic replacement and bounded records. Remove transient input after each packet.",
+          "selection_status": "proposed",
+          "rationale": "Keep draft findings out of the current task log, sync, Git and agent instructions. Confirm retention rules before storing real findings.",
+          "evidence_refs": [
+            "pyproject.toml",
+            "src/tugboat/gitrun.py",
+            "src/tugboat/analysis.py",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "T3",
+          "title": "Avoid a new service",
+          "value": "Use strict JSON, explicit state transitions and local checkpoints. No vector database, new MCP server or agent framework is required.",
+          "selection_status": "proposed",
+          "rationale": "Git and existing path matching already support this lookup. A separate service adds credentials, cost and maintenance.",
+          "evidence_refs": [
+            "pyproject.toml",
+            "src/tugboat/gitrun.py",
+            "src/tugboat/analysis.py",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        },
+        {
+          "decision_id": "T4",
+          "title": "Qualify the analysis host",
+          "value": "Compare policy-eligible tools on anonymous examples before selecting a model. Confirm isolation and structured responses in a separate capability test.",
+          "selection_status": "benchmark_required",
+          "rationale": "A passing parser does not establish model accuracy or permissions.",
+          "evidence_refs": [
+            "pyproject.toml",
+            "src/tugboat/gitrun.py",
+            "src/tugboat/analysis.py",
+            "src/tugboat/strict_json.py",
+            ".north-starr/check_examples.py"
+          ]
+        }
+      ],
+      "evidence_refs": [
+        "pyproject.toml",
+        "src/tugboat/gitrun.py",
+        "src/tugboat/analysis.py",
+        "src/tugboat/strict_json.py",
+        ".north-starr/check_examples.py"
+      ],
+      "unknowns": []
+    }
+  },
+  "recommended_shape": "deterministic_workflow_with_one_ai_component",
+  "multi_agent_valid": false,
+  "model_selection_status": "benchmark_required",
+  "artifact_refs": {
+    "technology_stack": ".north-starr/technology-stack.json",
+    "tool_registry": ".north-starr/tool-registry.json",
+    "manifest": ".north-starr/manifest.json",
+    "harness_handoff": ".north-starr/harness-architect-handoff.json"
+  },
+  "alternatives": [
+    {
+      "name": "no_change_or_no_build",
+      "disposition": "rejected",
+      "rationale": "Manual notes lack repeatable coverage and run identity."
+    },
+    {
+      "name": "process_or_configuration",
+      "disposition": "rejected",
+      "rationale": "A checklist helps review but cannot bind evidence to immutable source."
+    },
+    {
+      "name": "buy_or_managed_capability",
+      "disposition": "conditional",
+      "rationale": "A hosted index may shorten setup. Residency, export costs, maturity and access to private code need evidence."
+    },
+    {
+      "name": "deterministic_software",
+      "disposition": "conditional",
+      "rationale": "Local Git queries produce a useful inventory. They cannot reliably explain why a convention matters."
+    },
+    {
+      "name": "prompt_chain",
+      "disposition": "rejected",
+      "rationale": "Fixed extra model passes add latency and exposure without measured benefit."
+    },
+    {
+      "name": "governed_workflow",
+      "disposition": "conditional",
+      "rationale": "Cross-team approval belongs to the existing review flow in Phase 6."
+    },
+    {
+      "name": "bounded_agent_loop",
+      "disposition": "rejected",
+      "rationale": "The inventory defines the work. A model needs no open-ended tools."
+    },
+    {
+      "name": "multi_agent",
+      "disposition": "rejected",
+      "rationale": "No measured gain justifies extra agents or copies of private context."
+    }
+  ],
+  "assumptions": [
+    "A maintainer can choose one registered app and one local commit.",
+    "A separate session can restrict the model to a screened input packet.",
+    "Private local storage can hold resumable progress until review or deletion."
+  ],
+  "open_questions": [
+    "Who can request a scan and own its findings for each app?",
+    "Which isolated tool, model and data region may handle approved source?",
+    "What limits on time, cost and incomplete coverage should stop the first pilot?"
+  ],
+  "approval": {
+    "status": "not_requested",
+    "approver": null,
+    "decided_at": null,
+    "scope": null,
+    "evidence_hashes": [],
+    "residual_risk_owner": null
+  }
+}

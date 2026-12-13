@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_type": "assessment",
+  "engagement_id": "tugboat-shared-analysis-05",
+  "generated_at": "2026-12-13T10:10:38Z",
+  "status": "provisional",
+  "problem_summary": "A maintainer needs a reusable account of an app’s structure and risks. Each teammate currently has to rediscover missing guidance.",
+  "source_hashes": [
+    "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee",
+    "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675",
+    "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be",
+    "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30",
+    "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f",
+    "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394",
+    "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd",
+    "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81",
+    "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529",
+    "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad",
+    "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa",
+    "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077",
+    "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345",
+    "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857",
+    "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a",
+    "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8",
+    "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af",
+    "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474",
+    "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+  ],
+  "recommended_shape": "deterministic_workflow_with_one_ai_component",
+  "build_strategy": "hybrid",
+  "alternatives": [
+    {
+      "shape": "no_change_or_no_build",
+      "disposition": "rejected",
+      "rationale": "Manual notes lack repeatable coverage and run identity.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "process_or_configuration",
+      "disposition": "rejected",
+      "rationale": "A checklist helps review but cannot bind evidence to immutable source.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "buy_or_managed_capability",
+      "disposition": "conditional",
+      "rationale": "A hosted index may shorten setup. Residency, export costs, maturity and access to private code need evidence.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "deterministic_software",
+      "disposition": "conditional",
+      "rationale": "Local Git queries produce a useful inventory. They cannot reliably explain why a convention matters.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "prompt_chain",
+      "disposition": "rejected",
+      "rationale": "Fixed extra model passes add latency and exposure without measured benefit.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "governed_workflow",
+      "disposition": "conditional",
+      "rationale": "Cross-team approval belongs to the existing review flow in Phase 6.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "bounded_agent_loop",
+      "disposition": "rejected",
+      "rationale": "The inventory defines the work. A model needs no open-ended tools.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    },
+    {
+      "shape": "multi_agent",
+      "disposition": "rejected",
+      "rationale": "No measured gain justifies extra agents or copies of private context.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md",
+        ".north-starr/phase-5-brief.md"
+      ]
+    }
+  ],
+  "required_specialists": [
+    "architecture-design"
+  ],
+  "risks": [
+    "Disclosure of restricted text",
+    "Plausible but unsupported advice",
+    "Duplicate work across machines"
+  ],
+  "assumptions": [
+    "A maintainer can choose one registered app and one local commit.",
+    "A separate session can restrict the model to a screened input packet.",
+    "Private local storage can hold resumable progress until review or deletion."
+  ],
+  "blocking_questions": [],
+  "model_selection_status": "benchmark_required",
+  "human_boundary": "Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal."
+}

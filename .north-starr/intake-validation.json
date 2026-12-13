@@ -1,0 +1,383 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_type": "intake_validation",
+  "engagement_id": "tugboat-shared-analysis-05",
+  "generated_at": "2026-12-13T10:10:38Z",
+  "status": "provisional",
+  "source_artifacts": [
+    {
+      "path": ".north-starr/phase-5-brief.md",
+      "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675",
+      "role": "brief",
+      "declared_schema_version": null,
+      "evidence_level": "mixed"
+    },
+    {
+      "path": "docs/onboarding-plan.md",
+      "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be",
+      "role": "brief",
+      "declared_schema_version": null,
+      "evidence_level": "architect_interpretation"
+    },
+    {
+      "path": ".north-starr/check_examples.py",
+      "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "docs/team-repo-contract.md",
+      "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/analysis.py",
+      "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/knowledge.py",
+      "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/teampr.py",
+      "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/teamcopy.py",
+      "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/formats.py",
+      "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/frontmatter.py",
+      "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/aiuse.py",
+      "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/aitools.py",
+      "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/strict_json.py",
+      "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/secretscan.py",
+      "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/gitrun.py",
+      "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/profile.py",
+      "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    },
+    {
+      "path": "src/tugboat/sync.py",
+      "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b",
+      "role": "other",
+      "declared_schema_version": null,
+      "evidence_level": "system_generated"
+    }
+  ],
+  "facts": [
+    {
+      "claim_id": "F1",
+      "statement": "The owner wants reusable team guidance and dated repeat runs.",
+      "evidence_refs": [
+        ".north-starr/phase-5-brief.md"
+      ],
+      "source_kind": "client_words",
+      "speaker_or_authority": "Project owner",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "F2",
+      "statement": "Normal onboarding, updates and sync must never start a scan.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "system_artifact",
+      "speaker_or_authority": "docs/onboarding-plan.md",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "F3",
+      "statement": "Tugboat already routes notes by app and path.",
+      "evidence_refs": [
+        "src/tugboat/knowledge.py"
+      ],
+      "source_kind": "system_artifact",
+      "speaker_or_authority": "src/tugboat/knowledge.py",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "F4",
+      "statement": "The current reviewer checks a task change. Its output affects task records.",
+      "evidence_refs": [
+        "src/tugboat/analysis.py"
+      ],
+      "source_kind": "system_artifact",
+      "speaker_or_authority": "src/tugboat/analysis.py",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "F5",
+      "statement": "The original skill inspects all modules and writes tool configuration.",
+      "evidence_refs": [
+        ".north-starr/phase-5-brief.md"
+      ],
+      "source_kind": "system_artifact",
+      "speaker_or_authority": ".north-starr/phase-5-brief.md",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    }
+  ],
+  "inferences": [
+    {
+      "claim_id": "I1",
+      "statement": "A reviewed finding can use the current note format.",
+      "evidence_refs": [
+        ".north-starr/check_examples.py"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    }
+  ],
+  "assumptions": [
+    {
+      "claim_id": "A1",
+      "statement": "A maintainer can choose one registered app and one local commit.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "A2",
+      "statement": "A separate session can restrict the model to a screened input packet.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "A3",
+      "statement": "Private local storage can hold resumable progress until review or deletion.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    }
+  ],
+  "unknowns": [
+    {
+      "claim_id": "U1",
+      "statement": "Who can request a scan and own its findings for each app?",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "U2",
+      "statement": "Which isolated tool, model and data region may handle approved source?",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    },
+    {
+      "claim_id": "U3",
+      "statement": "What limits on time, cost and incomplete coverage should stop the first pilot?",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Before pilot"
+    }
+  ],
+  "deferred": [
+    {
+      "claim_id": "D1",
+      "statement": "Team review and distribution belong to Phase 6.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Phase 6 or 7 review"
+    },
+    {
+      "claim_id": "D2",
+      "statement": "Shared timestamps and intentional repeat runs belong to Phase 7.",
+      "evidence_refs": [
+        "docs/onboarding-plan.md"
+      ],
+      "source_kind": "architect_interpretation",
+      "speaker_or_authority": "Design author",
+      "owner": "Team maintainer (proposed)",
+      "validation_checkpoint": "Phase 6 or 7 review"
+    }
+  ],
+  "conflicts": [],
+  "systems_and_tools": [
+    {
+      "name": "Tugboat CLI",
+      "kind": "application",
+      "capture_status": "confirmed",
+      "evidence_status": "confirmed_fact",
+      "authoritative_owner": "Tugboat maintainers",
+      "evidence_refs": [
+        "pyproject.toml"
+      ],
+      "missing_details": []
+    },
+    {
+      "name": "Local Git",
+      "kind": "tool",
+      "capture_status": "partial",
+      "evidence_status": "confirmed_fact",
+      "authoritative_owner": "App maintainer",
+      "evidence_refs": [
+        "src/tugboat/gitrun.py"
+      ],
+      "missing_details": [
+        "large tree limits"
+      ]
+    },
+    {
+      "name": "Coding tool and model",
+      "kind": "tool",
+      "capture_status": "partial",
+      "evidence_status": "confirmed_fact",
+      "authoritative_owner": null,
+      "evidence_refs": [
+        "src/tugboat/aitools.py"
+      ],
+      "missing_details": [
+        "identity",
+        "isolation",
+        "region",
+        "quota",
+        "model snapshot"
+      ]
+    },
+    {
+      "name": "GitHub team repository",
+      "kind": "application",
+      "capture_status": "partial",
+      "evidence_status": "confirmed_fact",
+      "authoritative_owner": "Team maintainers",
+      "evidence_refs": [
+        "src/tugboat/teampr.py"
+      ],
+      "missing_details": [
+        "reviewers",
+        "concurrent requests"
+      ]
+    }
+  ],
+  "blocking_questions": [],
+  "freshness": {
+    "upstream_hashes": [
+      "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675",
+      "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be",
+      "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30",
+      "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f",
+      "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394",
+      "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd",
+      "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81",
+      "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529",
+      "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad",
+      "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa",
+      "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077",
+      "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345",
+      "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857",
+      "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a",
+      "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8",
+      "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af",
+      "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474",
+      "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+    ],
+    "status": "current",
+    "checked_at": "2026-12-13T10:10:38Z"
+  },
+  "human_boundary": "Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal."
+}

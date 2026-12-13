@@ -194,7 +194,11 @@ Verify that a reader cannot grant authority, publish a record or trigger a code 
 Use a disposable project for automated tests. Use Sportio iOS for a separate live trial with the participants’ consent.
 Record time to first result, repeated prompts and points where people needed help. Keep trial notes free of private task content.
 
-## Queued after onboarding · Shared codebase analysis
+## Phase 5 · Shared codebase analysis
+
+The [architecture proposal](../.north-starr/architecture-proposal.md) covers local analysis and preview.
+Phase 6 covers review and distribution. Phase 7 covers shared history and repeat analysis.
+The following requirements span all three phases. The commands in the proposal are design examples.
 
 The [North Starr bootstrap skill](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md) provides the model for the analysis.
 Reuse its module map, recurring patterns, documented hazards, narrow file scopes and evidence checks.

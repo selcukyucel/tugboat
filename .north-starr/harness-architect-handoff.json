@@ -1,0 +1,164 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_type": "harness_architect_handoff",
+  "engagement_id": "tugboat-shared-analysis-05",
+  "generated_at": "2026-12-13T10:10:38Z",
+  "handoff_id": "tugboat-bootstrap-design-01",
+  "status": "proposal_derived",
+  "authority": "design_input_only",
+  "source_artifacts": [
+    {
+      "path": ".north-starr/architecture-proposal.json",
+      "sha256": "sha256:37588786d0460dc11f9ec19664bc6dceeaadad9d413129f7e179a823d0e02f2b",
+      "role": "architecture_proposal",
+      "artifact_id": "tugboat-bootstrap-01",
+      "status": "proposed"
+    },
+    {
+      "path": ".north-starr/technology-stack.json",
+      "sha256": "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b",
+      "role": "technology_stack",
+      "artifact_id": "tugboat-shared-analysis-05",
+      "status": "proposed"
+    },
+    {
+      "path": ".north-starr/tool-registry.json",
+      "sha256": "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779",
+      "role": "tool_registry",
+      "artifact_id": "tugboat-shared-analysis-05",
+      "status": "partial"
+    }
+  ],
+  "system": {
+    "system_of_interest": "Tugboat shared codebase analysis",
+    "outcome": "One maintainer starts an analysis for one app commit. Phase 5 ends with a private preview.",
+    "mvp_scope": [
+      "Inventory one pinned snapshot",
+      "Explain screened evidence",
+      "Validate and preview local drafts"
+    ],
+    "non_goals": [
+      "Publish findings",
+      "Install tools",
+      "Approve policy",
+      "Record shared history"
+    ],
+    "users": [
+      "App maintainer",
+      "Reviewing developer"
+    ],
+    "owner": "App maintainer (proposed)",
+    "risk": "high",
+    "autonomy": "draft_only"
+  },
+  "architecture_decisions": {
+    "selected_shape": "deterministic_workflow_with_one_ai_component",
+    "build_strategy": "hybrid",
+    "knowledge_approach": "Pinned source and path-scoped team notes",
+    "ai_components": [
+      "Bounded interpretation of screened packets"
+    ],
+    "runtime_decision_refs": [
+      "T1",
+      "T2"
+    ],
+    "technology_decision_refs": [
+      "T3",
+      "T4"
+    ],
+    "tool_registry_ref": ".north-starr/tool-registry.json",
+    "model_selection_status": "benchmark_required"
+  },
+  "human_control": {
+    "reviewer": "App maintainer",
+    "residual_risk_owner": "Team owner to nominate before pilot",
+    "side_effect_approvers": [
+      "Authorised maintainer for disclosure",
+      "Team reviewers in Phase 6"
+    ],
+    "stop_owner": "Requester or app maintainer",
+    "restore_owner": "Team maintainer"
+  },
+  "quality_operations": {
+    "evaluation_objectives": [
+      "Validate coverage, citations and abstention against labelled examples."
+    ],
+    "observability_objectives": [
+      "Log redacted timings, versions, cost and result hashes."
+    ],
+    "recovery_objectives": [
+      "Retry only incomplete packets with matching inputs. Preserve approved notes."
+    ],
+    "release_conditions": [
+      "Resolve authority and isolation. Pass the unsafe cases and review measured quality."
+    ]
+  },
+  "inheritance": {
+    "locked_decision_refs": [],
+    "provisional_decision_refs": [
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4",
+      "Q5",
+      "Q6",
+      "T1",
+      "T2",
+      "T3",
+      "T4"
+    ],
+    "open_for_harness": [
+      "Host isolation, credentials and permitted input",
+      "Packet size, context and response schema",
+      "Workflow, tool permissions and cancellation",
+      "Checkpoint integrity, recovery and retention",
+      "Evaluation signals and staged verification"
+    ],
+    "prohibited_redecisions": [
+      "Do not treat a draft as accepted or use this handoff to authorise publication."
+    ]
+  },
+  "downstream_permissions": {
+    "design_blueprint": true,
+    "accept_blueprint": false,
+    "scaffold_from_handoff": false,
+    "guarded_implementation_eligible": false
+  },
+  "freshness": {
+    "status": "current",
+    "checked_at": "2026-12-13T10:10:38Z",
+    "reason": "Source hashes checked at generation. Regenerate on any dependency change."
+  },
+  "assumptions": [
+    "A maintainer can choose one registered app and one local commit.",
+    "A separate session can restrict the model to a screened input packet.",
+    "Private local storage can hold resumable progress until review or deletion."
+  ],
+  "unknowns": [
+    "Who can request a scan and own its findings for each app?",
+    "Which isolated tool, model and data region may handle approved source?",
+    "What limits on time, cost and incomplete coverage should stop the first pilot?"
+  ],
+  "conflicts": [],
+  "recommended_entrypoint": "harness-design",
+  "human_boundary": "Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal."
+}

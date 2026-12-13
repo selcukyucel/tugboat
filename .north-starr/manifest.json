@@ -1,0 +1,598 @@
+{
+  "schema_version": "1.0.0",
+  "artifact_type": "artifact_manifest",
+  "engagement_id": "tugboat-shared-analysis-05",
+  "generated_at": "2026-12-13T10:10:38Z",
+  "source_artifacts": [
+    {
+      "path": ".north-starr/phase-5-brief.md",
+      "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675"
+    },
+    {
+      "path": "docs/onboarding-plan.md",
+      "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be"
+    },
+    {
+      "path": ".north-starr/check_examples.py",
+      "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30"
+    },
+    {
+      "path": "docs/team-repo-contract.md",
+      "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f"
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394"
+    },
+    {
+      "path": "src/tugboat/analysis.py",
+      "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd"
+    },
+    {
+      "path": "src/tugboat/knowledge.py",
+      "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81"
+    },
+    {
+      "path": "src/tugboat/teampr.py",
+      "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529"
+    },
+    {
+      "path": "src/tugboat/teamcopy.py",
+      "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad"
+    },
+    {
+      "path": "src/tugboat/formats.py",
+      "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa"
+    },
+    {
+      "path": "src/tugboat/frontmatter.py",
+      "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077"
+    },
+    {
+      "path": "src/tugboat/aiuse.py",
+      "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345"
+    },
+    {
+      "path": "src/tugboat/aitools.py",
+      "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857"
+    },
+    {
+      "path": "src/tugboat/strict_json.py",
+      "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a"
+    },
+    {
+      "path": "src/tugboat/secretscan.py",
+      "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8"
+    },
+    {
+      "path": "src/tugboat/gitrun.py",
+      "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af"
+    },
+    {
+      "path": "src/tugboat/profile.py",
+      "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474"
+    },
+    {
+      "path": "src/tugboat/sync.py",
+      "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": ".north-starr/intake-validation.json",
+      "sha256": "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee",
+      "schema_version": "1.0.0",
+      "artifact_type": "intake_validation",
+      "status": "provisional",
+      "depends_on": [
+        {
+          "path": ".north-starr/phase-5-brief.md",
+          "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675"
+        },
+        {
+          "path": "docs/onboarding-plan.md",
+          "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be"
+        },
+        {
+          "path": ".north-starr/check_examples.py",
+          "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30"
+        },
+        {
+          "path": "docs/team-repo-contract.md",
+          "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f"
+        },
+        {
+          "path": "pyproject.toml",
+          "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394"
+        },
+        {
+          "path": "src/tugboat/analysis.py",
+          "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd"
+        },
+        {
+          "path": "src/tugboat/knowledge.py",
+          "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81"
+        },
+        {
+          "path": "src/tugboat/teampr.py",
+          "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529"
+        },
+        {
+          "path": "src/tugboat/teamcopy.py",
+          "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad"
+        },
+        {
+          "path": "src/tugboat/formats.py",
+          "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa"
+        },
+        {
+          "path": "src/tugboat/frontmatter.py",
+          "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077"
+        },
+        {
+          "path": "src/tugboat/aiuse.py",
+          "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345"
+        },
+        {
+          "path": "src/tugboat/aitools.py",
+          "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857"
+        },
+        {
+          "path": "src/tugboat/strict_json.py",
+          "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a"
+        },
+        {
+          "path": "src/tugboat/secretscan.py",
+          "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8"
+        },
+        {
+          "path": "src/tugboat/gitrun.py",
+          "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af"
+        },
+        {
+          "path": "src/tugboat/profile.py",
+          "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474"
+        },
+        {
+          "path": "src/tugboat/sync.py",
+          "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/intake-validation.md",
+      "sha256": "sha256:599ae08ce3b353aff9bd7db6211cf0a13f599db18ed0e4d755a769f7b4e9db4c",
+      "schema_version": "1.0.0",
+      "artifact_type": "intake-validation_view",
+      "status": "provisional",
+      "depends_on": [
+        {
+          "path": ".north-starr/intake-validation.json",
+          "sha256": "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/assessment.json",
+      "sha256": "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03",
+      "schema_version": "1.0.0",
+      "artifact_type": "assessment",
+      "status": "provisional",
+      "depends_on": [
+        {
+          "path": ".north-starr/intake-validation.json",
+          "sha256": "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee"
+        },
+        {
+          "path": ".north-starr/phase-5-brief.md",
+          "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675"
+        },
+        {
+          "path": "docs/onboarding-plan.md",
+          "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be"
+        },
+        {
+          "path": ".north-starr/check_examples.py",
+          "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30"
+        },
+        {
+          "path": "docs/team-repo-contract.md",
+          "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f"
+        },
+        {
+          "path": "pyproject.toml",
+          "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394"
+        },
+        {
+          "path": "src/tugboat/analysis.py",
+          "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd"
+        },
+        {
+          "path": "src/tugboat/knowledge.py",
+          "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81"
+        },
+        {
+          "path": "src/tugboat/teampr.py",
+          "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529"
+        },
+        {
+          "path": "src/tugboat/teamcopy.py",
+          "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad"
+        },
+        {
+          "path": "src/tugboat/formats.py",
+          "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa"
+        },
+        {
+          "path": "src/tugboat/frontmatter.py",
+          "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077"
+        },
+        {
+          "path": "src/tugboat/aiuse.py",
+          "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345"
+        },
+        {
+          "path": "src/tugboat/aitools.py",
+          "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857"
+        },
+        {
+          "path": "src/tugboat/strict_json.py",
+          "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a"
+        },
+        {
+          "path": "src/tugboat/secretscan.py",
+          "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8"
+        },
+        {
+          "path": "src/tugboat/gitrun.py",
+          "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af"
+        },
+        {
+          "path": "src/tugboat/profile.py",
+          "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474"
+        },
+        {
+          "path": "src/tugboat/sync.py",
+          "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/assessment.md",
+      "sha256": "sha256:3c1b47e9ffe1d5e93cc5912ea7e97fc65a0e57183ae3dbe87359c618bad1fa64",
+      "schema_version": "1.0.0",
+      "artifact_type": "assessment_view",
+      "status": "provisional",
+      "depends_on": [
+        {
+          "path": ".north-starr/assessment.json",
+          "sha256": "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/technology-stack.json",
+      "sha256": "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b",
+      "schema_version": "1.0.0",
+      "artifact_type": "technology_stack_decision",
+      "status": "proposed",
+      "depends_on": [
+        {
+          "path": ".north-starr/intake-validation.json",
+          "sha256": "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee"
+        },
+        {
+          "path": ".north-starr/assessment.json",
+          "sha256": "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03"
+        },
+        {
+          "path": ".north-starr/phase-5-brief.md",
+          "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675"
+        },
+        {
+          "path": "docs/onboarding-plan.md",
+          "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be"
+        },
+        {
+          "path": ".north-starr/check_examples.py",
+          "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30"
+        },
+        {
+          "path": "docs/team-repo-contract.md",
+          "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f"
+        },
+        {
+          "path": "pyproject.toml",
+          "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394"
+        },
+        {
+          "path": "src/tugboat/analysis.py",
+          "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd"
+        },
+        {
+          "path": "src/tugboat/knowledge.py",
+          "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81"
+        },
+        {
+          "path": "src/tugboat/teampr.py",
+          "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529"
+        },
+        {
+          "path": "src/tugboat/teamcopy.py",
+          "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad"
+        },
+        {
+          "path": "src/tugboat/formats.py",
+          "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa"
+        },
+        {
+          "path": "src/tugboat/frontmatter.py",
+          "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077"
+        },
+        {
+          "path": "src/tugboat/aiuse.py",
+          "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345"
+        },
+        {
+          "path": "src/tugboat/aitools.py",
+          "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857"
+        },
+        {
+          "path": "src/tugboat/strict_json.py",
+          "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a"
+        },
+        {
+          "path": "src/tugboat/secretscan.py",
+          "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8"
+        },
+        {
+          "path": "src/tugboat/gitrun.py",
+          "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af"
+        },
+        {
+          "path": "src/tugboat/profile.py",
+          "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474"
+        },
+        {
+          "path": "src/tugboat/sync.py",
+          "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/tool-registry.json",
+      "sha256": "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779",
+      "schema_version": "1.0.0",
+      "artifact_type": "tool_registry",
+      "status": "partial",
+      "depends_on": [
+        {
+          "path": ".north-starr/intake-validation.json",
+          "sha256": "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee"
+        },
+        {
+          "path": ".north-starr/assessment.json",
+          "sha256": "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03"
+        },
+        {
+          "path": ".north-starr/phase-5-brief.md",
+          "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675"
+        },
+        {
+          "path": "docs/onboarding-plan.md",
+          "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be"
+        },
+        {
+          "path": ".north-starr/check_examples.py",
+          "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30"
+        },
+        {
+          "path": "docs/team-repo-contract.md",
+          "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f"
+        },
+        {
+          "path": "pyproject.toml",
+          "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394"
+        },
+        {
+          "path": "src/tugboat/analysis.py",
+          "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd"
+        },
+        {
+          "path": "src/tugboat/knowledge.py",
+          "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81"
+        },
+        {
+          "path": "src/tugboat/teampr.py",
+          "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529"
+        },
+        {
+          "path": "src/tugboat/teamcopy.py",
+          "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad"
+        },
+        {
+          "path": "src/tugboat/formats.py",
+          "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa"
+        },
+        {
+          "path": "src/tugboat/frontmatter.py",
+          "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077"
+        },
+        {
+          "path": "src/tugboat/aiuse.py",
+          "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345"
+        },
+        {
+          "path": "src/tugboat/aitools.py",
+          "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857"
+        },
+        {
+          "path": "src/tugboat/strict_json.py",
+          "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a"
+        },
+        {
+          "path": "src/tugboat/secretscan.py",
+          "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8"
+        },
+        {
+          "path": "src/tugboat/gitrun.py",
+          "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af"
+        },
+        {
+          "path": "src/tugboat/profile.py",
+          "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474"
+        },
+        {
+          "path": "src/tugboat/sync.py",
+          "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/architecture-proposal.json",
+      "sha256": "sha256:37588786d0460dc11f9ec19664bc6dceeaadad9d413129f7e179a823d0e02f2b",
+      "schema_version": "1.0.0",
+      "artifact_type": "architecture_proposal",
+      "status": "proposed",
+      "depends_on": [
+        {
+          "path": ".north-starr/intake-validation.json",
+          "sha256": "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee"
+        },
+        {
+          "path": ".north-starr/assessment.json",
+          "sha256": "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03"
+        },
+        {
+          "path": ".north-starr/phase-5-brief.md",
+          "sha256": "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675"
+        },
+        {
+          "path": "docs/onboarding-plan.md",
+          "sha256": "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be"
+        },
+        {
+          "path": ".north-starr/check_examples.py",
+          "sha256": "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30"
+        },
+        {
+          "path": "docs/team-repo-contract.md",
+          "sha256": "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f"
+        },
+        {
+          "path": "pyproject.toml",
+          "sha256": "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394"
+        },
+        {
+          "path": "src/tugboat/analysis.py",
+          "sha256": "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd"
+        },
+        {
+          "path": "src/tugboat/knowledge.py",
+          "sha256": "sha256:e455b1135f83e81c665c934f906db7df677b86b1826146a9f385cee202b8ec81"
+        },
+        {
+          "path": "src/tugboat/teampr.py",
+          "sha256": "sha256:a8654c88c0ffc3e93d2b38bd47e98eb1815008795bb38ae8e1a6849f4c132529"
+        },
+        {
+          "path": "src/tugboat/teamcopy.py",
+          "sha256": "sha256:8e3a271e4e1c0dd9885215bcb5a921b3007a9c76111b3770ce856ff080e6d3ad"
+        },
+        {
+          "path": "src/tugboat/formats.py",
+          "sha256": "sha256:9f4143d5f782b4626e51925034717a6180727617db9d8a45dde0e556fa7406fa"
+        },
+        {
+          "path": "src/tugboat/frontmatter.py",
+          "sha256": "sha256:8f08b4328c82d18254b0f3f94edb1ba583b027f6da67f5deb9fca7a08f72a077"
+        },
+        {
+          "path": "src/tugboat/aiuse.py",
+          "sha256": "sha256:606d4a568aabe66fa33c304c1311fb9e3ca325627640289ca30ca6c517ef6345"
+        },
+        {
+          "path": "src/tugboat/aitools.py",
+          "sha256": "sha256:842701d8e0bb0ffaf4db4b83095be4d07851be539089df2289b69efe450f6857"
+        },
+        {
+          "path": "src/tugboat/strict_json.py",
+          "sha256": "sha256:2b814d9c31cda559b081453aab138cd9d85a762cd2ed1fb7c0590b2ddbd0d01a"
+        },
+        {
+          "path": "src/tugboat/secretscan.py",
+          "sha256": "sha256:ec1e370513e99cdd741152f4a1d84ab41ccd63e877a8f438874435f131d867c8"
+        },
+        {
+          "path": "src/tugboat/gitrun.py",
+          "sha256": "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af"
+        },
+        {
+          "path": "src/tugboat/profile.py",
+          "sha256": "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474"
+        },
+        {
+          "path": "src/tugboat/sync.py",
+          "sha256": "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b"
+        },
+        {
+          "path": ".north-starr/technology-stack.json",
+          "sha256": "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b"
+        },
+        {
+          "path": ".north-starr/tool-registry.json",
+          "sha256": "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/architecture-proposal.md",
+      "sha256": "sha256:0188f0b8b2ab06fd501ebb6f0ded7d8a7f6638598963558cfe794848be3d9676",
+      "schema_version": "1.0.0",
+      "artifact_type": "architecture-proposal_view",
+      "status": "proposed",
+      "depends_on": [
+        {
+          "path": ".north-starr/architecture-proposal.json",
+          "sha256": "sha256:37588786d0460dc11f9ec19664bc6dceeaadad9d413129f7e179a823d0e02f2b"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/harness-architect-handoff.json",
+      "sha256": "sha256:693dea13ccd8641f2467a037bdc41ea66471edb5ed6d667f9d7706cbf52a8c82",
+      "schema_version": "1.0.0",
+      "artifact_type": "harness_architect_handoff",
+      "status": "proposal_derived",
+      "depends_on": [
+        {
+          "path": ".north-starr/architecture-proposal.json",
+          "sha256": "sha256:37588786d0460dc11f9ec19664bc6dceeaadad9d413129f7e179a823d0e02f2b"
+        },
+        {
+          "path": ".north-starr/technology-stack.json",
+          "sha256": "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b"
+        },
+        {
+          "path": ".north-starr/tool-registry.json",
+          "sha256": "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779"
+        }
+      ]
+    },
+    {
+      "path": ".north-starr/harness-architect-handoff.md",
+      "sha256": "sha256:841a1299519b2af01eeed6d639bac5d8ad623719dec3fcaa58cdf051ad00d687",
+      "schema_version": "1.0.0",
+      "artifact_type": "harness-architect-handoff_view",
+      "status": "proposal_derived",
+      "depends_on": [
+        {
+          "path": ".north-starr/harness-architect-handoff.json",
+          "sha256": "sha256:693dea13ccd8641f2467a037bdc41ea66471edb5ed6d667f9d7706cbf52a8c82"
+        }
+      ]
+    }
+  ],
+  "stale": false,
+  "recommended_next_step": "human_review"
+}
