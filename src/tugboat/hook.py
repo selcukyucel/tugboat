@@ -239,8 +239,7 @@ def session_start(raw: str) -> str:
         address = parse_team_repo_address(state["team_repo"])
         result = appsync.run(repo, address, quick=True)
         report = appsync.render(result)
-        sync_ok = (result.sync.ok and not result.problem and result.copy is not None and not result.copy.skipped
-                   and result.host is not None and not result.host.problems)
+        sync_ok = result.rules_synced
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         report = f"Tugboat could not sync at session start: {type(error).__name__}: {error}\nWork continues. Run `tug sync` to see more."
     observed.record_hook(repo, observed.surface_of(payload), "session_start", payload.get("session_id"), started, sync_ok=sync_ok)

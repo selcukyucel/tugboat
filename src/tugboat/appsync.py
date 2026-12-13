@@ -27,6 +27,12 @@ class AppSync(NamedTuple):
     newer: Version | None = None  # a release newer than this tool, when one is known
     records: tuple[str, ...] = ()  # what the fetch of the task records found
 
+    @property
+    def rules_synced(self) -> bool:
+        """A usable cached copy alone cannot confirm a successful rules refresh."""
+        return (self.sync.ok and not self.problem and self.copy is not None and not self.copy.skipped
+                and self.host is not None and not self.host.problems)
+
 
 def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tuple[tuple[str, ...], str | None, Version | None]:
     """What the profile says about this machine's setup, and about this app repo. Needs no network.

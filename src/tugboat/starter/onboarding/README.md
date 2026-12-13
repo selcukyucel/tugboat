@@ -4,6 +4,7 @@
 
 Choose what you want to do first. You can switch roles at any time.
 You only need a browser to read this guide.
+Bookmark the link for your activity to continue later.
 
 | I want to… | Start with |
 | --- | --- |
@@ -28,6 +29,7 @@ If a link is missing, ask the person who shared this guide for the approved stor
 | Design and screenshots | No design linked yet | — |
 
 If a link denies access, ask its owner for access or an approved summary in your tracker.
+Check the review date before you use a report. Ask the owner for an update if the date is missing or old.
 This page cannot grant access, send requests or approve a decision.
 
 ## Product
@@ -92,6 +94,9 @@ Check the agreed wording before changing the interface.
 2. Run `tug init` in the app repository.
 3. Choose **Develop a change** if the activity menu appears.
 4. Follow the permission prompts for your tool.
+
+If onboarding stops, run `tug init --resume` in the same app folder.
+Use `tug init --check` to see the next step without changing any files.
 
 [See the test plan](#qa) · [Choose another activity](#start-here)
 

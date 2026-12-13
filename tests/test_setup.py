@@ -10,7 +10,7 @@ from test_init import IOS_FILES, TEAM
 from test_taskstart import KEY, StartCase
 
 
-class GuidedSetupTests(StartCase):
+class SetupCase(StartCase):
     def setUp(self):
         super().setUp()
         self.bin = self.tmp / "Test tools"
@@ -29,6 +29,8 @@ class GuidedSetupTests(StartCase):
         env.start()
         self.addCleanup(env.stop)
 
+
+class GuidedSetupTests(SetupCase):
     def test_join_from_init_and_keep_tool_approval_separate(self):
         other = self.app("new-ios", IOS_FILES, "acme/shop-ios")
         out = self.ok(other, answers=["developer", "y", TEAM, "2", "1", "1", "y"])
@@ -187,8 +189,9 @@ class GuidedSetupTests(StartCase):
         def call(command):
             return hook.pre_tool_use(json.dumps({"cwd": str(self.ios), "tool_name": "Bash", "tool_input": {"command": command}}))
         self.assertEqual(call("tug setup --check"), "")
+        self.assertEqual(call("tug init --check --tool codex"), "")
         self.assertEqual(call("tug init --help && tug init --yes"), "")
-        for command in ("tug setup", "tug setup codex", "tug setup --check && tug setup", "tug init", "tug init --yes && tug init"):
+        for command in ("tug setup", "tug setup codex", "tug setup --check && tug setup", "tug init", "tug init --resume", "tug init --yes && tug init"):
             self.assertEqual(json.loads(call(command))["permissionDecision"], "deny")
 
     def test_malformed_codex_hook_file_kept_and_tool_not_opened(self):

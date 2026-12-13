@@ -1,6 +1,6 @@
 # Tugboat onboarding for the whole team
 
-**Phases 1 and 2 implemented locally · Baseline 0.72.0 · 13 December 2026**
+**Phases 1–3 implemented locally · Baseline 0.72.0 · 13 December 2026**
 
 A person should reach one useful result without knowing Tugboat commands, installing unrelated tools or waiting for a codebase scan.
 Use the team’s existing project link in a browser. Keep `tug init` as the single starting command in Terminal.
@@ -15,6 +15,7 @@ Both routes should explain what the person can do now and give one next action.
 - `tug sync --team-repo ADDRESS` can fetch a team repository without an app checkout. Some commands, including `tug question`, still require an app checkout.
 
 Phase 1 adds an optional handoff from interactive init to guided setup. Phase 2 adds activity selection, optional roles and a [browser guide](../src/tugboat/starter/onboarding/README.md).
+Phase 3 adds [local readiness checks and recovery](../README.md#resume-onboarding) for the selected activity.
 
 ## First visit
 
@@ -137,6 +138,31 @@ All five reading activities worked outside Git without creating app files.
 The local HTML preview passed navigation checks at widths of 390 and 1,160 pixels in Chrome.
 A local Git remote tested the proposal and merge. No live team received a proposal.
 A real team trial and live GitHub access checks remain open.
+
+### Phase 3 implementation
+
+`tug init --check` reports the next step without changing files. Interactive `tug init --resume` offers to continue.
+The welcome menu also offers **Resume** when Tugboat finds saved progress or preferences.
+The local progress file records the step and selected tool. Its name depends on the checkout, app remote, team and registered account.
+Without an account match, only the technical setup step and tool persist for that checkout.
+
+For developers, Tugboat checks the team copy, generated files, profile, selected tool and observed hook activity.
+Successful sync and a command check must match the same recent session and local configuration.
+Missing or stale observations require a new session. Checkpoint saving has its own status.
+Recovery requests confirmation before a sync, a hook change or a launch. A pending proposal stays intact.
+
+Readers can return through a browser bookmark. Terminal checks inspect the last fetched guide and report missing material or stale review dates.
+These checks skip development setup and never open linked services.
+
+### Phase 3 verification
+
+All 1,159 automated tests passed, including 14 new readiness tests.
+A clean installation resumed deferred setup in a disposable iOS checkout.
+A simulated Codex client ran the generated hooks. The development check passed and the QA check linked to the guide.
+Separate tests simulated all four tool integrations and checked all five reading activities.
+The recovery tests covered a failed launch, a failed sync, missing files, interrupted role selection and a pending proposal.
+The checks rejected stale and future sync dates. A change of account or checkout invalidated earlier session evidence.
+Git showed no changes in the app checkout. Live trust prompts and the team trial remain untested.
 
 ## Preferences, identity and authority
 

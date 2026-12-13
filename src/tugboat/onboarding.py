@@ -113,23 +113,33 @@ def has_guide(address: TeamRepoAddress) -> bool | None:
     return None
 
 
-def choose(start: str | os.PathLike[str], team: str | None) -> bool:
-    """Return True only for an app setup. Finish reader activities without an app checkout."""
+def choose(start: str | os.PathLike[str], team: str | None) -> int | None:
+    """Return an exit code for readers and returning users. None starts app setup."""
+    from tugboat import onboarding_progress, readiness
+
     address, in_app = _context(start, team)
     account = _account(address)
     prefs = _load(_file(address, account)) if address and account else None
     suggested = [prefs.activity, *prefs.roles] if prefs else []
     order = dict.fromkeys([*suggested, *ACTIVITIES])
     print(f"Welcome to {address.slug}." if address else "Welcome to Tugboat.")
-    activity = prompts.one("What do you want to do first?", [(key, ACTIVITIES[key]) for key in order],
-                           default=prefs.activity if prefs else ("developer" if in_app else "explore"))
+    options = [(key, ACTIVITIES[key]) for key in order]
+    default = prefs.activity if prefs else ("developer" if in_app else "explore")
+    progress = onboarding_progress.load(apprepo.find_app_repo(start), address) if address and in_app else None
+    if prefs or progress:
+        options.append(("resume", f"Resume — {ACTIVITIES[default]}"))
+        if progress and default == "developer":
+            default = "resume"
+    activity = prompts.one("What do you want to do first?", options, default=default)
+    if activity == "resume":
+        return readiness.run(start, team, None, None, resume=True)
     if activity == "developer":
         if not in_app:
             raise TugError("Open the app repository in Terminal and run tug init there. Choose Explore to read the team guide.")
-        return True
+        return None
     personalise(address, activity)
-    _reader(address, activity)
-    return False
+    readiness.reader(address, activity)
+    return 0
 
 
 def personalise(address: TeamRepoAddress | None, activity: str) -> None:
@@ -173,8 +183,7 @@ def personalise(address: TeamRepoAddress | None, activity: str) -> None:
             print(f"Also available for {ROLES[role]} — {ACTIVITIES[role]}.")
 
 
-def _reader(address: TeamRepoAddress | None, activity: str) -> None:
-    print(ACTIVITIES[activity])
+def example(activity: str) -> None:
     example = {
         "product": "The story requires a delivery fee before payment. Ask Product whether an estimate is acceptable.",
         "qa": "Build 184 passed the exact fee check. The label failed. Test the offline case next.",
@@ -183,12 +192,3 @@ def _reader(address: TeamRepoAddress | None, activity: str) -> None:
         "explore": "Follow the checkout story from the requirement to the test results.",
     }
     print("Example only — " + example[activity])
-    if not address:
-        print("Ask a teammate for the Start here link in the team README. You only need a browser.")
-        return
-    base = f"https://{address.host}/{address.slug}"
-    if has_guide(address):
-        print(f"Open the team guide: {base}/blob/main/{team_repo.GUIDE}#{activity}")
-        return
-    print(f"Open the team overview: {base}")
-    print("Select Start here. If the link is missing, ask a maintainer for the team guide.")

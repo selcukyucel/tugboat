@@ -14,7 +14,7 @@ A command that is not written yet is listed and answers "not built yet". Nothing
 
 ## Join a team
 
-**Development build.** The [Start here guide](src/tugboat/starter/onboarding/README.md) and activity menu are part of onboarding Phase 2.
+**Development build.** The [Start here guide](src/tugboat/starter/onboarding/README.md), activity menu and resume commands are available in the local development build.
 Version 0.72.0 still uses the separate guided hook command.
 
 ### Read in your browser
@@ -41,7 +41,36 @@ Type `none` at the role question to skip roles or clear a previous choice.
 Tugboat suggests roles from the last fetched team policy when your registered signing key identifies an account.
 With that account, Tugboat stores preferences under `~/.tugboat/onboarding/` for this team and account.
 It shows the last activity and relevant choices first on your next visit.
-Without an account match, your choices last for this visit. Selecting a role never changes [decision authority](docs/team-repo-contract.md#permissionsdecision-authorityjson).
+Without an account match, your roles last for this visit. Selecting a role never changes [decision authority](docs/team-repo-contract.md#permissionsdecision-authorityjson).
+
+### Resume onboarding
+
+Run `tug init --resume` in the same app folder. You can also select **Resume** from the `tug init` menu.
+Tugboat checks the saved step against the current checkout, team and registered account.
+It keeps the step and tool name under `~/.tugboat/onboarding/progress/`. These records contain no role names or chat text.
+
+| To check | Run |
+|---|---|
+| Your current activity | `tug init --check` |
+| A different tool | `tug init --check --tool codex` |
+| QA material in the team guide | `tug init --check --activity qa` |
+
+Checks use local information only. They do not fetch files, open tools or change your preferences.
+An exit code of zero means the check ran. Read the result for any missing steps.
+Without an interactive terminal, `--resume` also reports the next step without making changes.
+
+**For developers**, resume asks before retrying sync, configuring hooks or opening a tool.
+If the team file count has changed, review `.tugboat/team/` before approving a replacement.
+If a launch failed, Tugboat can reopen the configured tool without rewriting its hooks.
+The tool still controls trust. A pending project proposal stays available for review.
+Tugboat verifies a successful session sync and a command check in the same session.
+A change of registered account, checkout or team revision requires new observations.
+Tugboat flags syncs and sessions older than 30 days. Checkpoint saving has a separate result.
+
+**For readers**, bookmark the activity link in the browser guide.
+In Terminal, Tugboat checks the last fetched guide for relevant material and its review date.
+It flags missing links, unknown dates and dates older than 30 days. It cannot verify access to linked services.
+Use `--activity product`, `qa`, `manager`, `designer` or `explore` to change the reading activity for one check.
 
 ### Add the guide to a team
 
@@ -292,6 +321,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
 | `tug team propose` | Proposes a change to the team repo as a pull request | Works |
 | `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan and the dependency verification are built. |
+| `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Development build only. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Run by the agent in the first session. | Works. Not yet tried with a real tracker. |
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |

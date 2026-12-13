@@ -612,7 +612,7 @@ def decide(
         return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
     if runs_tug(command, "setup", unless_flags=("--check", "--help", "-h")):
         return Decision(DENY, "Tugboat: a developer runs tug setup in a terminal. Agents can run tug setup --check.")
-    if runs_tug(command, "init", unless_flags=("--yes", "--help", "-h")):
+    if runs_tug(command, "init", unless_flags=("--yes", "--check", "--help", "-h")):
         return Decision(DENY, "Tugboat: interactive tug init offers hook setup. A person runs it in a terminal.")
     if runs_tug(command, "codex", "remove") or runs_tug(command, "codex", "install"):
         return Decision(DENY, "Tugboat: only a developer can change Codex hooks in a terminal.")

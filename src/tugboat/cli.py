@@ -36,7 +36,7 @@ def _version(_args: argparse.Namespace) -> int:
 
 
 def _configure_init(parser: argparse.ArgumentParser) -> None:
-    from tugboat import profile
+    from tugboat import onboarding, profile, setup
 
     def values(table: object) -> str:
         return ", ".join(value for value, _ in table)  # type: ignore[union-attr]
@@ -44,6 +44,11 @@ def _configure_init(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--yes", action="store_true", help="confirm repository setup without prompts. Supply required choices as options. Skip interactive tool setup.")
     parser.add_argument("--platform", choices=("ios", "android"), help="only for a repo that holds both an iOS and an Android project")
     parser.add_argument("--team-repo", metavar="ADDRESS", help="the team repo, as git@github.com:owner/name.git or https://github.com/owner/name.git. Asked for when not given.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="show local onboarding readiness and the next step without changing anything")
+    mode.add_argument("--resume", action="store_true", help="continue onboarding from the first unfinished step")
+    parser.add_argument("--activity", choices=tuple(onboarding.ACTIVITIES), help="activity for --check or --resume")
+    parser.add_argument("--tool", choices=tuple(setup.HOSTS), help="developer tool for --check or --resume")
     project = parser.add_argument_group("the project's choices", "Asked at the first init for a project, and saved in the team repo. On a later init, an option changes that choice.")
     project.add_argument("--project", metavar="NAME", help="the project's name, in lowercase. Only at the first init.")
     project.add_argument("--tracker", choices=[value for value, _ in profile.TRACKERS], help="where the stories come from")
@@ -84,6 +89,16 @@ def _init(args: argparse.Namespace) -> int:
         change=args.change,
         propose_again=args.propose_again,
     )
+    if args.check or args.resume:
+        from tugboat import readiness
+
+        if options != initrepo.Options(team_repo=args.team_repo):
+            raise TugError("Use --check or --resume separately from --yes and project changes.")
+        if args.tool and args.activity not in (None, "developer"):
+            raise TugError("Only developer onboarding uses --tool.")
+        return readiness.run(".", args.team_repo, args.activity, args.tool, resume=args.resume)
+    if args.activity or args.tool:
+        raise TugError("Use --activity and --tool with tug init --check or tug init --resume.")
     return initrepo.run(".", options)
 
 

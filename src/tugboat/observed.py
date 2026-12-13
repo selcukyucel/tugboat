@@ -139,7 +139,7 @@ def record_hook(repo: Path, surface: str, event: str, session: object, now: date
         observation: dict[str, Any] = {"at": moment.isoformat(), "session": identity}
         if event == "session_start":
             previous, _ = mark(entry, event)
-            if previous and previous > moment:
+            if previous and moment < previous <= datetime.now(timezone.utc):
                 return  # a slower sync from an earlier session finished last
             if sync_ok is not None:
                 observation["sync_ok"] = sync_ok
@@ -148,6 +148,11 @@ def record_hook(repo: Path, surface: str, event: str, session: object, now: date
         elif event in ("command_check", "checkpoint_saved"):
             if not identity or mark(entry, "session_start")[1] != identity or mark(entry, event)[1] == identity:
                 return
+        if event in ("session_start", "command_check", "checkpoint_saved"):
+            from tugboat import onboarding_progress
+
+            with contextlib.suppress(Exception):
+                observation["context"] = onboarding_progress.evidence(repo, surface)
         entry[event] = observation
         _write(repo, surfaces)
 

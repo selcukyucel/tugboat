@@ -215,10 +215,11 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
     # Explicit project edits and scripted init keep their existing paths.
     welcome = prompts.interactive() and options == Options(team_repo=options.team_repo)
     if welcome:
-        from tugboat import onboarding
+        from tugboat import onboarding, onboarding_progress
 
-        if not onboarding.choose(start, options.team_repo):
-            return EXIT_OK
+        result = onboarding.choose(start, options.team_repo)
+        if result is not None:
+            return result
     found = detect.detect(start, platform=options.platform)
     print("Tugboat found this:")
     print(detect.render(found))
@@ -303,6 +304,7 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
     if failure:
         return EXIT_ERROR
     if welcome:
+        onboarding_progress.save(found.root, address, "roles")
         onboarding.personalise(address, "developer")
         if onboarding.has_guide(address) is False:
             print("This team has no browser guide yet. Run tug team guide --propose to offer one for review.")
@@ -312,6 +314,6 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
     if not options.yes and prompts.interactive():
         from tugboat import setup
 
-        return setup.offer(found.root)
+        return setup.offer(found.root, address)
     print("Run `tug setup` in this folder to connect your coding tool and review permissions.")
     return EXIT_OK
