@@ -14,8 +14,8 @@ A command that is not written yet is listed and answers "not built yet". Nothing
 
 ## Join a team
 
-**Development build.** The [Start here guide](src/tugboat/starter/onboarding/README.md), activity menu and resume commands are available in the local development build.
-Version 0.72.0 still uses the separate guided hook command.
+Version 0.73.0 adds the [Start here guide](src/tugboat/starter/onboarding/README.md), an activity menu and resumable onboarding.
+If you already use Tugboat, run `tug update` to get these commands.
 
 ### Read in your browser
 
@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.72.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.73.0
 tug version
 ```
 
@@ -147,7 +147,7 @@ Repository setup refreshes the local Claude Code and Copilot hook files. Codex s
 **5. Connect your coding tool.**
 
 After repository setup, select optional roles or press Enter to keep the default.
-The development build then offers [guided setup](#guided-hook-setup).
+Tugboat then offers [guided setup](#guided-hook-setup).
 
 ```text
 Connect a coding tool now?
@@ -159,8 +159,8 @@ Type `1` to choose a tool. Press Enter to select **Later**.
 Tugboat keeps the repository setup in either case. Continuing opens the menu and asks for confirmation before launching your tool.
 The tool handles permission approval.
 
-For version 0.72.0, run `tug setup` in the app folder.
-You can also use this command to resume after **Later**, retry a failed launch or connect another tool.
+Run `tug init --resume` after **Later** or a failed launch.
+Run `tug setup` to connect another tool.
 
 **6. Check the installation** in the app repo:
 
@@ -193,7 +193,7 @@ After setup, each supported session starts with a sync. The report indicates whe
 
 ### Guided hook setup
 
-Version 0.72.0 adds `tug setup`. If you already ran `tug init`, run `tug update` to get guided setup.
+Run `tug setup` in any app folder where you have already run `tug init`.
 Each developer decides which commands or folders to trust in their own tool.
 This choice gives no team role or task approval. Folder trust can also enable other project commands.
 
@@ -210,7 +210,7 @@ The check shows the local settings and the last session start for each configure
 It reports tool checks and saved checkpoints only for that session. Only your tool can confirm current trust.
 The check changes no settings. You can check one tool with `tug setup codex --check`.
 
-The development build requires a fresh session after each confirmed setup.
+Tugboat requires a fresh session after each confirmed setup.
 It checks sync and tool calls separately for the same tool, session and checkout.
 If sync fails, run `tug sync` to diagnose it. Start a new session after repair.
 An untested checkpoint does not block setup. Codex checkpoints require team repository contract 2.
@@ -315,13 +315,13 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | Command | Does | State |
 |---|---|---|
 | `tug version` | Prints the installed version | Works |
-| `tug team guide [--propose]` | Preview the browser guide or propose it for review | Development build |
+| `tug team guide [--propose]` | Preview the browser guide or propose it for review | Available since 0.73.0. |
 | `tug team new <folder>` | Writes the starter layout of a team repo into an empty folder | Works |
 | `tug team upgrade [--raise-minimum]` | Proposes the move of the team repo to contract version 2, in two pull requests | Works. Tested with a stand-in for GitHub. Not yet run on the pilot team repo. |
 | `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
 | `tug team propose` | Proposes a change to the team repo as a pull request | Works |
 | `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan and the dependency verification are built. |
-| `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Development build only. |
+| `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Available since 0.73.0. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Run by the agent in the first session. | Works. Not yet tried with a real tracker. |
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |
@@ -2171,7 +2171,7 @@ It pushes a branch named `tug/...` with the files, and opens the pull request wi
 
 ## Init
 
-In the development build, interactive `tug init` starts with [a choice of activities](#join-a-team).
+Interactive `tug init` starts with [a choice of activities](#join-a-team).
 Explicit project options such as `--change` and scripted `--yes` runs skip the activity and role questions.
 For development, open an existing app repository. Repository setup has five steps.
 
@@ -2201,7 +2201,7 @@ It shows what it found and asks you to confirm.
 
 **5. It sets up the repo**: the read-only copy of the team content at `.tugboat/team/` and the agent tool files under `.claude/`. See Sync below. A second run with nothing new changes no file and opens no pull request.
 
-After these steps, the development build offers [guided setup](#guided-hook-setup) in a terminal.
+After these steps, Tugboat offers [guided setup](#guided-hook-setup) in a terminal.
 A failed profile proposal skips this offer. If tool setup fails later, the repository setup remains in place.
 Use `tug init --yes` for scripts. It skips the tool menu and never launches a coding tool.
 

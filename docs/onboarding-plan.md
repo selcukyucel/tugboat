@@ -1,6 +1,6 @@
 # Tugboat onboarding for the whole team
 
-**Phases 1–3 implemented locally · Baseline 0.72.0 · 13 December 2026**
+**Phases 1–3 in Tugboat 0.73.0 · 13 December 2026**
 
 A person should reach one useful result without knowing Tugboat commands, installing unrelated tools or waiting for a codebase scan.
 Use the team’s existing project link in a browser. Keep `tug init` as the single starting command in Terminal.
