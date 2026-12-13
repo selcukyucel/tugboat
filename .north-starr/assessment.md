@@ -6,7 +6,7 @@ A maintainer needs a reusable account of an app’s structure and risks. Each te
 
 deterministic workflow with one ai component
 
-Git supplies the facts. One bounded AI task explains observed patterns and risks. Tugboat controls scope, checks and persistence.
+Git supplies the facts. A bounded AI task compares variants of each use case and explains risks. Evidence about team intent stays separate from chronology. Tugboat controls scope, checks and persistence.
 
 ## Build strategy and authoritative tools
 

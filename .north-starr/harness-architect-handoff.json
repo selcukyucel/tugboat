@@ -2,28 +2,28 @@
   "schema_version": "1.0.0",
   "artifact_type": "harness_architect_handoff",
   "engagement_id": "tugboat-shared-analysis-05",
-  "generated_at": "2026-12-13T10:10:38Z",
+  "generated_at": "2026-12-13T19:51:18Z",
   "handoff_id": "tugboat-bootstrap-design-01",
   "status": "proposal_derived",
   "authority": "design_input_only",
   "source_artifacts": [
     {
       "path": ".north-starr/architecture-proposal.json",
-      "sha256": "sha256:37588786d0460dc11f9ec19664bc6dceeaadad9d413129f7e179a823d0e02f2b",
+      "sha256": "sha256:625aa0bd06c81acd908c9671730c4255fa7b267f48658d2f7295776882f45e12",
       "role": "architecture_proposal",
       "artifact_id": "tugboat-bootstrap-01",
       "status": "proposed"
     },
     {
       "path": ".north-starr/technology-stack.json",
-      "sha256": "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b",
+      "sha256": "sha256:beeb98034803a95660def1e40e91fe5f132e615f1cb923f9f4d5f65e8c171f7e",
       "role": "technology_stack",
       "artifact_id": "tugboat-shared-analysis-05",
       "status": "proposed"
     },
     {
       "path": ".north-starr/tool-registry.json",
-      "sha256": "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779",
+      "sha256": "sha256:5ef386e6a1dd6240dd800ed498a14d6a10ee9260710701dfe182b2c2220b0a54",
       "role": "tool_registry",
       "artifact_id": "tugboat-shared-analysis-05",
       "status": "partial"
@@ -35,6 +35,7 @@
     "mvp_scope": [
       "Inventory one pinned snapshot",
       "Explain screened evidence",
+      "Distinguish migration from coexistence by scope and change type",
       "Validate and preview local drafts"
     ],
     "non_goals": [
@@ -81,6 +82,7 @@
   },
   "quality_operations": {
     "evaluation_objectives": [
+      "Test conflicting decisions and minority migration targets. Reject invented rewrite requirements.",
       "Validate coverage, citations and abstention against labelled examples."
     ],
     "observability_objectives": [
@@ -111,16 +113,24 @@
       "D4",
       "D5",
       "D6",
+      "M1",
+      "M2",
+      "M3",
+      "M4",
+      "M5",
+      "M6",
       "H1",
       "H2",
       "H3",
       "H4",
+      "H5",
       "Q1",
       "Q2",
       "Q3",
       "Q4",
       "Q5",
       "Q6",
+      "Q7",
       "T1",
       "T2",
       "T3",
@@ -145,7 +155,7 @@
   },
   "freshness": {
     "status": "current",
-    "checked_at": "2026-12-13T10:10:38Z",
+    "checked_at": "2026-12-13T19:51:18Z",
     "reason": "Source hashes checked at generation. Regenerate on any dependency change."
   },
   "assumptions": [

@@ -8,11 +8,12 @@ One maintainer starts an analysis for one app commit. Phase 5 ends with a privat
 
 - Inventory one pinned snapshot
 - Explain screened evidence
+- Distinguish migration from coexistence by scope and change type
 - Validate and preview local drafts
 
 ## Provisional decisions
 
-[Architecture](architecture-proposal.md) · S1, S2, S3, S4, F1, F2, F3, F4, F5, D1, D2, D3, D4, D5, D6, H1, H2, H3, H4, Q1, Q2, Q3, Q4, Q5, Q6, T1, T2, T3, T4
+[Architecture](architecture-proposal.md) · S1, S2, S3, S4, F1, F2, F3, F4, F5, D1, D2, D3, D4, D5, D6, M1, M2, M3, M4, M5, M6, H1, H2, H3, H4, H5, Q1, Q2, Q3, Q4, Q5, Q6, Q7, T1, T2, T3, T4
 
 ## Open work
 
@@ -27,6 +28,7 @@ One maintainer starts an analysis for one app commit. Phase 5 ends with a privat
 
 ## Quality and recovery
 
+- Test conflicting decisions and minority migration targets. Reject invented rewrite requirements.
 - Validate coverage, citations and abstention against labelled examples.
 - Log redacted timings, versions, cost and result hashes.
 - Retry only incomplete packets with matching inputs. Preserve approved notes.
@@ -34,8 +36,8 @@ One maintainer starts an analysis for one app commit. Phase 5 ends with a privat
 
 ## Source versions
 
-- .north-starr/architecture-proposal.json · sha256:37588786d0460dc11f9ec19664bc6dceeaadad9d413129f7e179a823d0e02f2b
-- .north-starr/technology-stack.json · sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b
-- .north-starr/tool-registry.json · sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779
+- .north-starr/architecture-proposal.json · sha256:625aa0bd06c81acd908c9671730c4255fa7b267f48658d2f7295776882f45e12
+- .north-starr/technology-stack.json · sha256:beeb98034803a95660def1e40e91fe5f132e615f1cb923f9f4d5f65e8c171f7e
+- .north-starr/tool-registry.json · sha256:5ef386e6a1dd6240dd800ed498a14d6a10ee9260710701dfe182b2c2220b0a54
 
-<!-- north-starr-harness-handoff-json: sha256:693dea13ccd8641f2467a037bdc41ea66471edb5ed6d667f9d7706cbf52a8c82 -->
+<!-- north-starr-harness-handoff-json: sha256:58966e992c97517613f000deae2272c8a2e4f9c436286754680be1937499ac38 -->

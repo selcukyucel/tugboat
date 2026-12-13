@@ -1,6 +1,6 @@
 # Phase 5 intake · Provisional
 
-Checked 2026-12-13T10:10:38Z. No question blocks the design.
+Checked 2026-12-13T19:51:18Z. No question blocks the design.
 
 ## Facts
 
@@ -9,6 +9,9 @@ Checked 2026-12-13T10:10:38Z. No question blocks the design.
 - Tugboat already routes notes by app and path. (src/tugboat/knowledge.py)
 - The current reviewer checks a task change. Its output affects task records. (src/tugboat/analysis.py)
 - The original skill inspects all modules and writes tool configuration. (.north-starr/phase-5-brief.md)
+- The owner wants earlier and newer implementations of the same use case identified during gradual migration. (.north-starr/phase-5-brief.md)
+- Only accepted decisions in the applicable repository or project supply decision guidance. (src/tugboat/decisions.py)
+- Rules distinguish adoption from strength. (src/tugboat/rules.py)
 
 ## Inferences
 
@@ -44,9 +47,9 @@ None.
 
 ## Source hashes
 
-- .north-starr/phase-5-brief.md · sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675
-- docs/onboarding-plan.md · sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be
-- .north-starr/check_examples.py · sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30
+- .north-starr/phase-5-brief.md · sha256:237fa7f79bbe0c3aee9092ed4438ad61f49ed478b57c9d11543c2c78cf3bc94f
+- docs/onboarding-plan.md · sha256:19cd68eb39212236fccbcf404abed4953a6b80eb638525b7f9bd70a91e49a790
+- .north-starr/check_examples.py · sha256:c52af1ebcdd5808841dcfd612ed4e9cb56c70dda553319c65d83d7f670e20382
 - docs/team-repo-contract.md · sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f
 - pyproject.toml · sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394
 - src/tugboat/analysis.py · sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd
@@ -62,5 +65,9 @@ None.
 - src/tugboat/gitrun.py · sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af
 - src/tugboat/profile.py · sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474
 - src/tugboat/sync.py · sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b
+- src/tugboat/decisions.py · sha256:89d26c9aa1894c8a34e6b8104f8bff28f0ed7115c7e0c89df6daa93b2ec364c8
+- src/tugboat/rules.py · sha256:e3551377df5fbe74c920ee70ba57ba6d854b1fc67bf017bade26381f44f2c686
+- src/tugboat/starter/decisions/README.md · sha256:6adc7d1105f7cf160555096231e19e946f5cc35a2b01f41e6afcdb0998bee996
+- src/tugboat/starter/policies/README.md · sha256:1d215982445b2dc4f2b73adf40306c017e38e5a5b890717263d058b6b1bd5c9f
 
 Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal.

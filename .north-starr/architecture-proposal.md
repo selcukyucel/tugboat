@@ -7,6 +7,8 @@
 A snapshot is the committed source at one revision. A packet is a limited set of screened excerpts with reference IDs.
 A baseline is the last set of findings the team accepted for that app and scope.
 
+[Mixed approaches and gradual migration](#mixed-approaches-and-gradual-migration) · [Worked example](#m4--example-preview--fictional-cart-requests)
+
 ## Goal and scope
 
 One maintainer starts an analysis for one app commit. Phase 5 ends with a private preview.
@@ -28,7 +30,7 @@ Existing tug analysis records a verdict for a specific change.
 
 ### S4 · Proposed commands · unavailable in 0.73.0
 
-| Item | Expected behaviour |
+| Item | Guidance or observation |
 |---|---|
 | `tug bootstrap plan --commit <sha>` | Inspect local metadata, scope and prior work. No model call or source transfer. |
 | `tug bootstrap start <plan-id>` | Recheck inputs and show the intended recipient and limits. Require confirmation before reading source for analysis. |
@@ -43,7 +45,7 @@ Evidence · [onboarding-plan.md](../docs/onboarding-plan.md) · [phase-5-brief.m
 
 ## How the scan works
 
-Git supplies the facts. One bounded AI task explains observed patterns and risks. Tugboat controls scope, checks and persistence.
+Git supplies the facts. A bounded AI task compares variants of each use case and explains risks. Evidence about team intent stays separate from chronology. Tugboat controls scope, checks and persistence.
 
 ### F1 · Inspect before starting
 
@@ -103,7 +105,7 @@ An accepted baseline needs merge evidence. Local completion and a pending review
 
 ### D6 · Example preview · fictional checkout
 
-| Item | Expected behaviour |
+| Item | Guidance or observation |
 |---|---|
 | Scope | example/shop-ios · Cart · commit A · Sources/Cart/** |
 | Coverage | 12 tracked files. 9 analysed, 2 excluded, 1 unprocessed. Partial preview only. |
@@ -116,7 +118,70 @@ An accepted baseline needs merge evidence. Local completion and a pending review
 
 The two references support the possible trap. A pattern without its own citations stays outside the candidate set.
 
-Evidence · [team-repo-contract.md](../docs/team-repo-contract.md) · [formats.py](../src/tugboat/formats.py) · [knowledge.py](../src/tugboat/knowledge.py) · [teampr.py](../src/tugboat/teampr.py) · [check_examples.py](check_examples.py)
+## Mixed approaches and gradual migration
+
+**Which approach came first? Which approach should a developer use here?** Answer these questions separately.
+
+### M1 · Compare the same behaviour across modules
+
+Group by use case, responsibility and constraints. Compare entry points, call sites, tests and dependencies across the selected snapshot. Include exceptions in the same file.
+Record each variant and its scope. Compare complete groups after module analysis. If coverage is partial, keep the conclusion local.
+Two styles may solve different problems. A compatibility adapter can legitimately use both.
+
+### M2 · Establish chronology separately from intent
+
+| Item | Guidance or observation |
+|---|---|
+| Observed today | Count independent uses per module and role. Exclude generated copies. Show active callers, adapters and tests for each approach. |
+| Earlier and later | Inspect bounded local history reachable from the selected commit. Cite first observed use, new call sites, replacements and reversals by commit and path. |
+| Direction of change | A change from A to B for the same behaviour supports a possible migration. Check counterexamples, rollbacks, renames and new uses of A. |
+| Incomplete evidence | Mark chronology unknown if relevant history is missing or ambiguous. Never fetch more history silently. Exclude author identities and raw commit messages. |
+| Team intent | Read the applicable choices and exceptions in accepted decisions and adopted rules. Preserve required and advisory strength. Link the exact team revision and decision ID. |
+| Supporting clues | Use verified notes, deprecation notices, tests and replacement examples to explain the inference. Proposed and superseded decisions cannot direct new work. |
+
+A recent fix to old code can make it the newest file. Even a clear replacement trend cannot establish team policy.
+
+### M3 · Classify each use case and scope
+
+| Item | Guidance or observation |
+|---|---|
+| Confirmed migration | Current team guidance explicitly names a transition. Record source, target, affected work, trigger, exceptions and any retirement condition. Leave unspecified fields unknown. |
+| Likely migration | Independent replacements suggest a direction. Draft the hypothesis with supporting and conflicting evidence. Ask for confirmation before recommending a default. |
+| Intentional coexistence | Document which variant applies to each platform, module, deployment target or other constraint. Keep both supported. Do not label either as obsolete. |
+| Experiment | Isolate trial code from general recommendations. A newer pilot does not set the default for the rest of the app. |
+| Unresolved or conflicting | List observed options without choosing one. Flag contradictions between accepted sources. Preserve applicable required constraints and pause only the disputed recommendation. |
+
+A preference for new work alone does not imply migration, deprecation or permission to refactor existing code.
+
+### M4 · Example preview · fictional cart requests
+
+| Item | Guidance or observation |
+|---|---|
+| Evidence | In example/shop-ios, 18 cart requests use callbacks and 3 use async. An older callback received the latest bug fix. Two earlier changes converted similar requests to async. |
+| Decision | Fictional accepted DEC-0002 directs new cart requests to async. Existing callbacks remain supported until a scheduled conversion. The payments SDK still requires callbacks. |
+| Module map | Cart is migrating. Payments uses callbacks by design. The cart bridge supports both during the transition. |
+| New work | Use async for a new cart request. Use the supported callback interface in Payments. |
+| Routine fix | Fix the existing callback without changing its interface. Add a regression test. A routine edit does not trigger conversion. |
+| Migration task | Convert only the selected request. Check cancellation and error propagation. Keep the bridge until its remaining callers have migrated. |
+| Landmine | An adapter that reports completion through both paths can deliver a result twice. Verify one completion on success, cancellation and failure. |
+| Missing decision | If the decision is absent, show a likely migration. Ask whether async applies to new cart requests, existing edits or an explicit migration task. |
+
+The counts illustrate prevalence only. The approved scope determines the guidance. The example makes no claim about Sportio.
+
+### M5 · Carry the distinction into every output
+
+For each use case retain the app, affected paths, exceptions, variants, chronology, relationship, evidence IDs, counterexamples and unresolved questions.
+Record separate guidance for new work, maintenance and conversion. Attach the authority and scope to each recommendation. Use unknown when the evidence is silent.
+Keep one conditional note when paths overlap. Describe traps at the boundary. Avoid turning a majority pattern into a global rule.
+Phase 6 reviewers can confirm, narrow, reject or split findings. A new team direction needs its own decision review. Never overwrite accepted guidance.
+
+### M6 · Reassess a transition without erasing its history
+
+Bind the comparison to the selected history range, available history, scope, evidence, policy and decision revisions. Recheck changed inputs before reuse or review.
+During a later requested refresh, show remaining callers, new exceptions, reversed conversions and previous conclusions. Reopen affected findings when evidence changes.
+A missing variant in a partial scan cannot prove retirement. Keep earlier guidance until the team reviews the change.
+
+Evidence · [team-repo-contract.md](../docs/team-repo-contract.md) · [formats.py](../src/tugboat/formats.py) · [knowledge.py](../src/tugboat/knowledge.py) · [teampr.py](../src/tugboat/teampr.py) · [check_examples.py](check_examples.py) · [decisions.py](../src/tugboat/decisions.py) · [rules.py](../src/tugboat/rules.py) · [README.md](../src/tugboat/starter/decisions/README.md) · [README.md](../src/tugboat/starter/policies/README.md)
 
 ## Who controls the work
 
@@ -142,7 +207,18 @@ The existing transcript check missed a three-turn sample. A scanner alone cannot
 The requester can pause, cancel or discard a local run. A maintainer can stop use after a disclosure and coordinate response. Restore shared guidance through reviewed changes only.
 Role preferences grant no authority. The model cannot approve, publish, merge or set a verification date.
 
-Evidence · [onboarding-plan.md](../docs/onboarding-plan.md) · [aiuse.py](../src/tugboat/aiuse.py) · [aitools.py](../src/tugboat/aitools.py) · [secretscan.py](../src/tugboat/secretscan.py) · [teampr.py](../src/tugboat/teampr.py)
+### H5 · Ask once per disputed use case
+
+| Item | Guidance or observation |
+|---|---|
+| Question for the maintainer | For cart requests, when should developers use async instead of callbacks? |
+| Possible answers | New requests only, conversion on a specified trigger, both supported under named conditions, experiment only, another approach or undecided. |
+| No answer | Keep both examples and the open question. Continue unrelated analysis. Withhold a recommended default for this scope. |
+| Answer received | Record the scope, exceptions, owner and supporting evidence in the draft. Reuse applicable accepted decisions. Route a change in direction through team review. |
+
+A local answer clarifies a draft. It cannot change an adopted rule or supersede an accepted decision.
+
+Evidence · [onboarding-plan.md](../docs/onboarding-plan.md) · [aiuse.py](../src/tugboat/aiuse.py) · [aitools.py](../src/tugboat/aitools.py) · [secretscan.py](../src/tugboat/secretscan.py) · [teampr.py](../src/tugboat/teampr.py) · [decisions.py](../src/tugboat/decisions.py) · [rules.py](../src/tugboat/rules.py)
 
 ## Recovery and quality
 
@@ -170,7 +246,7 @@ Include approval state, model snapshot, latency, usage, cost and reviewer feedba
 
 ### Q5 · Repeat analysis and shared history · Phase 7
 
-| Item | Expected behaviour |
+| Item | Guidance or observation |
 |---|---|
 | First attempt | Assign run A a unique ID and UTC start time. Pause and resume append events to A. Neither creates another attempt. |
 | First acceptance | A merged proposal identifies the accepted source commit, scope and review. Keep the completion time separate from the merge time. |
@@ -183,7 +259,7 @@ Record authorised events as append-only history keyed by team and app. Keep unsh
 
 ### Q6 · Failure cases for the pilot
 
-| Item | Expected behaviour |
+| Item | Guidance or observation |
 |---|---|
 | Malformed response or invented path | Reject the packet. Keep the module incomplete. Never infer an empty result. |
 | Policy revoked during a run | Stop before sending another packet. Quarantine outstanding results until fresh review. |
@@ -193,6 +269,19 @@ Record authorised events as append-only history keyed by team and app. Keep unsh
 | Two fresh checkouts after approval | Both should see the same path-specific guidance through sync. Neither should invoke an analyser. |
 
 These are proposed acceptance cases. The offline examples cover compatibility only.
+
+### Q7 · Migration cases for a human-scored benchmark
+
+| Item | Guidance or observation |
+|---|---|
+| Older majority with a recent fix | Recognise the minority target inside its approved scope. Preserve maintenance guidance for the majority. |
+| New pilot and established default | Keep the pilot experimental. Do not spread it to other modules. |
+| Two valid approaches in one file | Explain the conditions for each. Detect the adapter and avoid conflicting blanket instructions. |
+| Incomplete history or rollback | Mark the direction uncertain unless current authority resolves it. Include counterevidence. |
+| Two accepted choices disagree | Explain the overlap. Request a scoped decision. Never choose by date alone. |
+| Partial refresh with no old callers | Keep retirement unconfirmed. Preserve previous notes outside the scan. |
+
+Score chronology, scope, intent and the three change types separately. Count invented mandates and incidental rewrites as failures.
 
 Evidence · [onboarding-plan.md](../docs/onboarding-plan.md) · [check_examples.py](check_examples.py) · [strict_json.py](../src/tugboat/strict_json.py) · [teamcopy.py](../src/tugboat/teamcopy.py)
 

@@ -223,6 +223,15 @@ Propose durable rules separately under `policies/`. Repeated code alone cannot e
 Preserve human edits. Flag conflicts, suspected obsolete guidance and gaps in coverage for review.
 Run the team checks before publication. Never overwrite app instructions, install agents or adopt policies directly from a scan.
 
+### Mixed approaches and gradual migration
+
+Compare implementations of the same use case across modules. Record when each approach appeared separately from where the team wants it used.
+Distinguish a migration from intentional coexistence, an experiment and an unresolved difference.
+Check accepted decisions, adopted rules, scoped exceptions and evidence of actual replacements.
+Keep guidance for new work, routine fixes and planned conversion separate. Never infer a rewrite mandate from frequency or recency.
+If intent is unclear, show the evidence and ask the maintainer before drafting a preference.
+See the [migration example and decision rules](../.north-starr/architecture-proposal.md#mixed-approaches-and-gradual-migration).
+
 ### History and repeat analysis
 
 Propose an append-only team history with one unique run ID per attempt and timestamped events in UTC.

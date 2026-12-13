@@ -2,13 +2,13 @@
   "schema_version": "1.0.0",
   "artifact_type": "architecture_proposal",
   "engagement_id": "tugboat-shared-analysis-05",
-  "generated_at": "2026-12-13T10:10:38Z",
+  "generated_at": "2026-12-13T19:51:18Z",
   "source_hashes": [
-    "sha256:c81645c74f1e09b32f8373456aefb718d6538322c1c118d0cfed30aa02d331ee",
-    "sha256:f01bfbba9fd3eccec50bf59d3e17dc35f00eb4721c1bf8e1a1a3cf505103be03",
-    "sha256:87ffe59c7d885ab58540a5d7ee65b6d7301ab7ddbe6a901bc20ebbbf7337e675",
-    "sha256:479bc8cbf3ac0b0c5ac16986768433b1553e1bdec2525f13c77aedeb603fe3be",
-    "sha256:ef94399800f71bd64a764976030f4f696fb630917f97b52ac1fea81397638d30",
+    "sha256:b55207768dbb089f4f0780c0dc5d83f1255b572fab6e0ffd8bfbb89ef57f44c1",
+    "sha256:28419a5b86c0e0367a7c4fcfc1389e1178d84c226d6dcde5154049dff3c66aa9",
+    "sha256:237fa7f79bbe0c3aee9092ed4438ad61f49ed478b57c9d11543c2c78cf3bc94f",
+    "sha256:19cd68eb39212236fccbcf404abed4953a6b80eb638525b7f9bd70a91e49a790",
+    "sha256:c52af1ebcdd5808841dcfd612ed4e9cb56c70dda553319c65d83d7f670e20382",
     "sha256:9db65f213cc3419553abaa2913c29633aad8bdf5fbc8b1cdd368e54a6e0fab8f",
     "sha256:e50084d154118e99ac984e394ac969729eeee9ab35710fdd63dbd59119662394",
     "sha256:7512faeae593511b6b4efdc34ec271d7cbddbc78c69a511d2d7bdc06705c42cd",
@@ -24,8 +24,12 @@
     "sha256:fde7087a99697b735dc9947a8fd2df297b6bf18b53090119712cacaca52106af",
     "sha256:ca4ba8e245aa6dbb6877fac7be3749584925f3fccf813700d3b51add99e28474",
     "sha256:a19f863611ff10733ef29967980e1cbcb1e7130e6914a214c0ae6d4351de3f5b",
-    "sha256:d04eaf5836885e5167dd0876dde3cc7bd7ea07e5b98698380911ef2c60982f8b",
-    "sha256:c06b1a6bdcfaa5d32c2a32179de487fd43ca50b687527b15ff7cd276754ec779"
+    "sha256:89d26c9aa1894c8a34e6b8104f8bff28f0ed7115c7e0c89df6daa93b2ec364c8",
+    "sha256:e3551377df5fbe74c920ee70ba57ba6d854b1fc67bf017bade26381f44f2c686",
+    "sha256:6adc7d1105f7cf160555096231e19e946f5cc35a2b01f41e6afcdb0998bee996",
+    "sha256:1d215982445b2dc4f2b73adf40306c017e38e5a5b890717263d058b6b1bd5c9f",
+    "sha256:beeb98034803a95660def1e40e91fe5f132e615f1cb923f9f4d5f65e8c171f7e",
+    "sha256:5ef386e6a1dd6240dd800ed498a14d6a10ee9260710701dfe182b2c2220b0a54"
   ],
   "human_boundary": "Design only. Human review is pending. No scan, publication or implementation is authorised by this proposal.",
   "proposal_id": "tugboat-bootstrap-01",
@@ -100,7 +104,7 @@
       ]
     },
     "system_shape": {
-      "summary": "Git supplies the facts. One bounded AI task explains observed patterns and risks. Tugboat controls scope, checks and persistence.",
+      "summary": "Git supplies the facts. A bounded AI task compares variants of each use case and explains risks. Evidence about team intent stays separate from chronology. Tugboat controls scope, checks and persistence.",
       "decisions": [
         {
           "decision_id": "F1",
@@ -190,7 +194,11 @@
             "src/tugboat/formats.py",
             "src/tugboat/knowledge.py",
             "src/tugboat/teampr.py",
-            ".north-starr/check_examples.py"
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
           ]
         },
         {
@@ -204,7 +212,11 @@
             "src/tugboat/formats.py",
             "src/tugboat/knowledge.py",
             "src/tugboat/teampr.py",
-            ".north-starr/check_examples.py"
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
           ]
         },
         {
@@ -218,7 +230,11 @@
             "src/tugboat/formats.py",
             "src/tugboat/knowledge.py",
             "src/tugboat/teampr.py",
-            ".north-starr/check_examples.py"
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
           ]
         },
         {
@@ -232,7 +248,11 @@
             "src/tugboat/formats.py",
             "src/tugboat/knowledge.py",
             "src/tugboat/teampr.py",
-            ".north-starr/check_examples.py"
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
           ]
         },
         {
@@ -246,7 +266,11 @@
             "src/tugboat/formats.py",
             "src/tugboat/knowledge.py",
             "src/tugboat/teampr.py",
-            ".north-starr/check_examples.py"
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
           ]
         },
         {
@@ -269,7 +293,141 @@
             "src/tugboat/formats.py",
             "src/tugboat/knowledge.py",
             "src/tugboat/teampr.py",
-            ".north-starr/check_examples.py"
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
+          ]
+        },
+        {
+          "decision_id": "M1",
+          "title": "Compare the same behaviour across modules",
+          "value": "Group by use case, responsibility and constraints. Compare entry points, call sites, tests and dependencies across the selected snapshot. Include exceptions in the same file.\nRecord each variant and its scope. Compare complete groups after module analysis. If coverage is partial, keep the conclusion local.",
+          "selection_status": "proposed",
+          "rationale": "Two styles may solve different problems. A compatibility adapter can legitimately use both.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
+          ]
+        },
+        {
+          "decision_id": "M2",
+          "title": "Establish chronology separately from intent",
+          "value": {
+            "Observed today": "Count independent uses per module and role. Exclude generated copies. Show active callers, adapters and tests for each approach.",
+            "Earlier and later": "Inspect bounded local history reachable from the selected commit. Cite first observed use, new call sites, replacements and reversals by commit and path.",
+            "Direction of change": "A change from A to B for the same behaviour supports a possible migration. Check counterexamples, rollbacks, renames and new uses of A.",
+            "Incomplete evidence": "Mark chronology unknown if relevant history is missing or ambiguous. Never fetch more history silently. Exclude author identities and raw commit messages.",
+            "Team intent": "Read the applicable choices and exceptions in accepted decisions and adopted rules. Preserve required and advisory strength. Link the exact team revision and decision ID.",
+            "Supporting clues": "Use verified notes, deprecation notices, tests and replacement examples to explain the inference. Proposed and superseded decisions cannot direct new work."
+          },
+          "selection_status": "proposed",
+          "rationale": "A recent fix to old code can make it the newest file. Even a clear replacement trend cannot establish team policy.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
+          ]
+        },
+        {
+          "decision_id": "M3",
+          "title": "Classify each use case and scope",
+          "value": {
+            "Confirmed migration": "Current team guidance explicitly names a transition. Record source, target, affected work, trigger, exceptions and any retirement condition. Leave unspecified fields unknown.",
+            "Likely migration": "Independent replacements suggest a direction. Draft the hypothesis with supporting and conflicting evidence. Ask for confirmation before recommending a default.",
+            "Intentional coexistence": "Document which variant applies to each platform, module, deployment target or other constraint. Keep both supported. Do not label either as obsolete.",
+            "Experiment": "Isolate trial code from general recommendations. A newer pilot does not set the default for the rest of the app.",
+            "Unresolved or conflicting": "List observed options without choosing one. Flag contradictions between accepted sources. Preserve applicable required constraints and pause only the disputed recommendation."
+          },
+          "selection_status": "proposed",
+          "rationale": "A preference for new work alone does not imply migration, deprecation or permission to refactor existing code.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
+          ]
+        },
+        {
+          "decision_id": "M4",
+          "title": "Example preview · fictional cart requests",
+          "value": {
+            "Evidence": "In example/shop-ios, 18 cart requests use callbacks and 3 use async. An older callback received the latest bug fix. Two earlier changes converted similar requests to async.",
+            "Decision": "Fictional accepted DEC-0002 directs new cart requests to async. Existing callbacks remain supported until a scheduled conversion. The payments SDK still requires callbacks.",
+            "Module map": "Cart is migrating. Payments uses callbacks by design. The cart bridge supports both during the transition.",
+            "New work": "Use async for a new cart request. Use the supported callback interface in Payments.",
+            "Routine fix": "Fix the existing callback without changing its interface. Add a regression test. A routine edit does not trigger conversion.",
+            "Migration task": "Convert only the selected request. Check cancellation and error propagation. Keep the bridge until its remaining callers have migrated.",
+            "Landmine": "An adapter that reports completion through both paths can deliver a result twice. Verify one completion on success, cancellation and failure.",
+            "Missing decision": "If the decision is absent, show a likely migration. Ask whether async applies to new cart requests, existing edits or an explicit migration task."
+          },
+          "selection_status": "proposed",
+          "rationale": "The counts illustrate prevalence only. The approved scope determines the guidance. The example makes no claim about Sportio.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
+          ]
+        },
+        {
+          "decision_id": "M5",
+          "title": "Carry the distinction into every output",
+          "value": "For each use case retain the app, affected paths, exceptions, variants, chronology, relationship, evidence IDs, counterexamples and unresolved questions.\nRecord separate guidance for new work, maintenance and conversion. Attach the authority and scope to each recommendation. Use unknown when the evidence is silent.\nKeep one conditional note when paths overlap. Describe traps at the boundary. Avoid turning a majority pattern into a global rule.",
+          "selection_status": "proposed",
+          "rationale": "Phase 6 reviewers can confirm, narrow, reject or split findings. A new team direction needs its own decision review. Never overwrite accepted guidance.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
+          ]
+        },
+        {
+          "decision_id": "M6",
+          "title": "Reassess a transition without erasing its history",
+          "value": "Bind the comparison to the selected history range, available history, scope, evidence, policy and decision revisions. Recheck changed inputs before reuse or review.\nDuring a later requested refresh, show remaining callers, new exceptions, reversed conversions and previous conclusions. Reopen affected findings when evidence changes.",
+          "selection_status": "proposed",
+          "rationale": "A missing variant in a partial scan cannot prove retirement. Keep earlier guidance until the team reviews the change.",
+          "evidence_refs": [
+            "docs/team-repo-contract.md",
+            "src/tugboat/formats.py",
+            "src/tugboat/knowledge.py",
+            "src/tugboat/teampr.py",
+            ".north-starr/check_examples.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py",
+            "src/tugboat/starter/decisions/README.md",
+            "src/tugboat/starter/policies/README.md"
           ]
         }
       ],
@@ -278,7 +436,11 @@
         "src/tugboat/formats.py",
         "src/tugboat/knowledge.py",
         "src/tugboat/teampr.py",
-        ".north-starr/check_examples.py"
+        ".north-starr/check_examples.py",
+        "src/tugboat/decisions.py",
+        "src/tugboat/rules.py",
+        "src/tugboat/starter/decisions/README.md",
+        "src/tugboat/starter/policies/README.md"
       ],
       "unknowns": []
     },
@@ -296,7 +458,9 @@
             "src/tugboat/aiuse.py",
             "src/tugboat/aitools.py",
             "src/tugboat/secretscan.py",
-            "src/tugboat/teampr.py"
+            "src/tugboat/teampr.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py"
           ]
         },
         {
@@ -310,7 +474,9 @@
             "src/tugboat/aiuse.py",
             "src/tugboat/aitools.py",
             "src/tugboat/secretscan.py",
-            "src/tugboat/teampr.py"
+            "src/tugboat/teampr.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py"
           ]
         },
         {
@@ -324,7 +490,9 @@
             "src/tugboat/aiuse.py",
             "src/tugboat/aitools.py",
             "src/tugboat/secretscan.py",
-            "src/tugboat/teampr.py"
+            "src/tugboat/teampr.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py"
           ]
         },
         {
@@ -338,7 +506,30 @@
             "src/tugboat/aiuse.py",
             "src/tugboat/aitools.py",
             "src/tugboat/secretscan.py",
-            "src/tugboat/teampr.py"
+            "src/tugboat/teampr.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py"
+          ]
+        },
+        {
+          "decision_id": "H5",
+          "title": "Ask once per disputed use case",
+          "value": {
+            "Question for the maintainer": "For cart requests, when should developers use async instead of callbacks?",
+            "Possible answers": "New requests only, conversion on a specified trigger, both supported under named conditions, experiment only, another approach or undecided.",
+            "No answer": "Keep both examples and the open question. Continue unrelated analysis. Withhold a recommended default for this scope.",
+            "Answer received": "Record the scope, exceptions, owner and supporting evidence in the draft. Reuse applicable accepted decisions. Route a change in direction through team review."
+          },
+          "selection_status": "proposed",
+          "rationale": "A local answer clarifies a draft. It cannot change an adopted rule or supersede an accepted decision.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            "src/tugboat/aiuse.py",
+            "src/tugboat/aitools.py",
+            "src/tugboat/secretscan.py",
+            "src/tugboat/teampr.py",
+            "src/tugboat/decisions.py",
+            "src/tugboat/rules.py"
           ]
         }
       ],
@@ -347,7 +538,9 @@
         "src/tugboat/aiuse.py",
         "src/tugboat/aitools.py",
         "src/tugboat/secretscan.py",
-        "src/tugboat/teampr.py"
+        "src/tugboat/teampr.py",
+        "src/tugboat/decisions.py",
+        "src/tugboat/rules.py"
       ],
       "unknowns": [
         "Which isolated tool, model and data region may handle approved source?"
@@ -441,6 +634,26 @@
           },
           "selection_status": "proposed",
           "rationale": "These are proposed acceptance cases. The offline examples cover compatibility only.",
+          "evidence_refs": [
+            "docs/onboarding-plan.md",
+            ".north-starr/check_examples.py",
+            "src/tugboat/strict_json.py",
+            "src/tugboat/teamcopy.py"
+          ]
+        },
+        {
+          "decision_id": "Q7",
+          "title": "Migration cases for a human-scored benchmark",
+          "value": {
+            "Older majority with a recent fix": "Recognise the minority target inside its approved scope. Preserve maintenance guidance for the majority.",
+            "New pilot and established default": "Keep the pilot experimental. Do not spread it to other modules.",
+            "Two valid approaches in one file": "Explain the conditions for each. Detect the adapter and avoid conflicting blanket instructions.",
+            "Incomplete history or rollback": "Mark the direction uncertain unless current authority resolves it. Include counterevidence.",
+            "Two accepted choices disagree": "Explain the overlap. Request a scoped decision. Never choose by date alone.",
+            "Partial refresh with no old callers": "Keep retirement unconfirmed. Preserve previous notes outside the scan."
+          },
+          "selection_status": "proposed",
+          "rationale": "Score chronology, scope, intent and the three change types separately. Count invented mandates and incidental rewrites as failures.",
           "evidence_refs": [
             "docs/onboarding-plan.md",
             ".north-starr/check_examples.py",
