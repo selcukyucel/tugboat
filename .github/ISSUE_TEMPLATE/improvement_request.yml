@@ -1,0 +1,33 @@
+name: Improvement request
+description: Suggest a change that would make Tugboat more useful.
+title: "[Improvement]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve Tugboat.
+        Describe the user problem before suggesting the solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should Tugboat solve?
+      description: Explain who has the problem and when it happens.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What result would help?
+      description: Describe the result in simple terms.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example use
+      description: Show a short example of the improved flow.
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add constraints, alternatives, or related links.

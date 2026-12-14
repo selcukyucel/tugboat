@@ -310,11 +310,41 @@ Tugboat never updates itself. It updates when you run `tug update`.
 
 One machine can serve several projects. Each project's minimum is checked in that project's repos, and the newest release satisfies all of them.
 
+## Send feedback
+
+Open the [Tugboat feedback forms on GitHub](https://github.com/selcukyucel/tugboat/issues/new/choose) even if installation failed.
+For security problems, [send a private vulnerability report](https://github.com/selcukyucel/tugboat/security/advisories/new).
+
+If you have Tugboat installed, you can open the feedback forms from any folder.
+
+```sh
+tug feedback
+```
+
+If no browser opens, use the link printed by the command.
+
+In an app checkout, ask your agent to “Use `tug-feedback` to draft a report” at any time.
+The agent can also offer once per conversation after helping with a confusing Tugboat step or a suggested improvement.
+It can offer after an internal error, unexpected behaviour, or a Tugboat failure that persists after a suggested fix.
+Routine setup problems and app test failures do not trigger the offer.
+
+Reply “Yes” to get a draft in chat. Copy the responses into the GitHub form for review.
+
+GitHub issues are public.
+
+1. Choose **Bug report**, **Improvement request**, or **General feedback**.
+2. Complete the form.
+3. Remove secrets, private code, and personal data from your text and any diagnostic output.
+4. Review the issue before you submit it.
+
+Maintainers review each issue, ask follow-up questions, apply labels, and link accepted work to the relevant change.
+
 ## Commands
 
 | Command | Does | State |
 |---|---|---|
 | `tug version` | Prints the installed version | Works |
+| `tug feedback` | Opens the public Tugboat feedback forms | Works |
 | `tug team guide [--propose]` | Preview the browser guide or propose it for review | Available since 0.73.0. |
 | `tug team new <folder>` | Writes the starter layout of a team repo into an empty folder | Works |
 | `tug team upgrade [--raise-minimum]` | Proposes the move of the team repo to contract version 2, in two pull requests | Works. Tested with a stand-in for GitHub. Not yet run on the pilot team repo. |
