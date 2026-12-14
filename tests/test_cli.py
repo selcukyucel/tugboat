@@ -44,6 +44,15 @@ class VersionCommandTests(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout.strip()), (0, tugboat.__version__))
 
 
+class FeedbackCommandTests(unittest.TestCase):
+    def test_feedback_opens_the_public_forms(self):
+        with mock.patch("tugboat.feedback.webbrowser.open", return_value=True):
+            code, out, err = run("feedback")
+
+        self.assertEqual((code, err), (EXIT_OK, ""))
+        self.assertIn("Opened the Tugboat feedback forms", out)
+
+
 class DispatchTests(unittest.TestCase):
     def test_no_command_prints_help_that_lists_every_command(self):
         code, out, _ = run()

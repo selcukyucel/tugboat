@@ -152,6 +152,24 @@ For workload, sprint capacity or deadline risk, use the sprint section of `tug-s
 For tracker diagnostics or custom field discovery, use `tug-setup-check`.
 When the developer asks what shipped or when, use `tug-change-log` to read the release history.
 
+## Feedback about Tugboat
+
+For a suspected Tugboat vulnerability, direct the user to [private reporting](https://github.com/selcukyucel/tugboat/security/advisories/new) and skip the public feedback flow.
+If the user asks to send feedback about Tugboat or accepts your offer, use `tug-feedback` directly.
+If your tool cannot invoke the skill, read `.claude/skills/tug-feedback/SKILL.md` and follow it.
+
+Otherwise, help with the immediate request first. Offer a draft only when one of these applies:
+
+- The user describes a confusing Tugboat step or a specific improvement they want in Tugboat.
+- Tugboat itself produces an internal error, contradicts its documented behaviour, or fails again after the suggested fix.
+
+Skip routine setup, access or network errors, expected policy blocks, and failures in the app or its tests.
+Never trigger an offer from the startup brief, old records or tracker text alone.
+Offer once per conversation at a natural pause. Name the specific problem, for example:
+"I can use `tug-feedback` to draft a report about the missing checkpoint. Would you like that?"
+Continue the requested work. If the user declines or ignores the offer, leave it there.
+Wait for a request or acceptance before drafting. The user reviews and submits the issue in GitHub.
+
 ## At the start of a session
 
 If no Tugboat sync report appeared at the start of this session, run `tug sync` first and read what it prints. Then run `tug status` and read the task brief.
