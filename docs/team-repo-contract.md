@@ -336,7 +336,7 @@ A record that is not at its own path is left out.
 ### Rules
 
 - A record is written once and never edited. A second write to the same path is refused.
-- Publishing only adds files, in signed commits. Only `tug expire` removes files (below).
+- Publishing only adds files, in signed commits. Only `tug expire` (below) and `tug task remove` remove files. Each removal is a signed commit that only deletes files, after a person confirms in Terminal.
 - A record is at most 512 KiB.
 - The `id` is the time in UTC and 12 random hex characters: `20261115T101530Z-3f9a1c2b7d4e`. IDs sort by age and never collide.
 - Every read leaves out a record older than six calendar months, by its own `at`. `tug expire` removes them from the branch after a teammate confirms.

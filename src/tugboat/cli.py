@@ -1531,6 +1531,10 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     where = resume.add_mutually_exclusive_group()
     where.add_argument("--checkout", action="store_true", help="switch this checkout to the task's branch, only when no change would be touched")
     where.add_argument("--worktree", metavar="FOLDER", help="check the task's branch out in a new worktree beside this one, and set Tugboat up in it")
+    remove = actions.add_parser("remove", help="remove a task from every Tugboat record, after you review what goes", description="Show every published record, unpublished record, local task file, and list entry of one task, then remove them after you confirm in a terminal. Published records leave the `records` branch in one signed commit and stay in its Git history. Changes nothing in the tracker. With --check, shows the review and changes nothing.")
+    remove.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, owner/name#123 for GitHub")
+    remove.add_argument("--check", action="store_true", help="show what would be removed, and change nothing. An agent may run this.")
+    remove.add_argument("--team-repo", metavar="ADDRESS", help="the team repo's address. Not needed inside an app repo that is set up.")
     for sub in (release, resume):
         sub.add_argument("--login", metavar="ACCOUNT", help="your GitHub account, when this machine has no signing key the team repo lists")
         sub.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
@@ -1541,6 +1545,8 @@ def _task(args: argparse.Namespace) -> int:
     from tugboat import apprepo, publish, taskstart, teamcopy
     from tugboat.address import parse_team_repo_address
 
+    if args.action == "remove":
+        return _task_remove(args)
     repo = apprepo.find_app_repo(".")
     state = teamcopy.read_state(repo)
     if state is None:
@@ -1596,6 +1602,43 @@ def _task(args: argparse.Namespace) -> int:
     if not started.written:
         return EXIT_OK
     return _offer_publish(address, "the claim" if len(started.written) == 2 else "the resume event")
+
+
+def _task_remove(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, recordverify, sync, taskremove, teamcopy
+
+    address = _team_repo_of(args.team_repo)
+    repo = None
+    with contextlib.suppress(TugError):
+        here = apprepo.find_app_repo(".")
+        repo = here if teamcopy.read_state(here) is not None else None
+    if not args.check:
+        # The newest records and signing keys first, so that the review shows what other machines published.
+        report = sync.sync_team_repo(address)
+        if not report.usable:
+            raise TugError(f"the team repo could not be reached, so nothing was removed ({report.error}).")
+        fetched = recordverify.fetch(address)
+        if fetched.note:
+            print(f"Note: {fetched.note}.")
+    found = taskremove.plan(address, args.key, repo=repo)
+    print(taskremove.render_plan(address, found))
+    if args.check:
+        if found.anything:
+            print(f"Nothing was removed. A person runs `tug task remove {args.key}` in a terminal to remove it.")
+        return EXIT_OK
+    if found.stop:
+        return EXIT_ERROR
+    if not found.anything:
+        return EXIT_OK
+    # A person, and only a person: no option skips the question, and an agent's shell is no terminal.
+    if not sys.stdin.isatty():
+        raise TugError(f"removing a task needs a person to confirm it in a terminal. {taskremove.NOTHING}")
+    if input(taskremove.question(found)).strip().lower() not in {"y", "yes"}:
+        raise TugError(f"stopped. {taskremove.NOTHING}")
+    done = taskremove.remove(address, found)
+    for line in taskremove.render_removed(address, args.key, done, found):
+        print(line)
+    return EXIT_ERROR if done.problems else EXIT_OK
 
 
 def _offer_publish(address, what: str) -> int:  # noqa: ANN001 - the address type is imported late
