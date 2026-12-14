@@ -19,6 +19,36 @@ Where this document and the code differ, the code is what Tugboat does, and this
 - **A reader may ignore a whole folder it does not use**, such as the estate map. It must not apply part of a file.
 - **An optional file with its own schema does not raise the contract version** when a reader that does not know it can ignore it without misreading any other file. A reader that does not know it ignores it. The first is `radar/radar.json` (`tug.radar/1`), added on 9 December 2026 with Tugboat 0.56.0. Tugboat 0.55.0 and Piper ignore it.
 
+### Bootstrap history extension
+
+Tugboat 0.76.0 adds optional `tug.bootstrap-history/1` records to contracts 1 and 2.
+Older readers ignore this folder. It is outside the app copy and the task record branch.
+No marker, profile, signing or agent file changes are necessary.
+
+Each app has a sequence of immutable files on the reviewed team branch.
+The path is `bootstrap-history/APP/NNNNNNNN.json`.
+`APP` is the first 16 hexadecimal digits of SHA-256 over the canonical JSON string of the lowercase repository name.
+Numbers start at `00000001`. Concurrent proposals for the same app must use the same next number.
+
+| Required fields | Meaning |
+|---|---|
+| `schema`, `app`, `scope` | Exact schema, lowercase owner/repository and a screened relative path. An empty path means the whole app. |
+| `run`, `previous` | Unique 16-digit lowercase hexadecimal attempt ID and previous attempt ID for this app. The first record uses null for the previous ID. |
+| `commit`, `team_revision` | Full Git IDs of the app snapshot and reviewed team base. |
+| `requester`, `tool`, `analyser` | Registered login or null, Tugboat version and positive analyser version. |
+| `settings`, `tree`, `window` | SHA-256 digests of analysis settings, eligible source inventory with exclusion counts, and accessible history window. |
+| `history` | First-parent depth from 0 through 100. |
+| `events` | Ordered objects with `kind` and UTC `at` ending in Z. The first event is `started`. The last is `completed`. |
+| `eligible`, `analysed`, `carried`, `excluded` | Source counts. Analysed and carried files together cannot exceed eligible files. Exclusions include metadata and content checks. |
+| `notes` | Unique 16-digit lowercase hexadecimal IDs of notes in this proposal. A coverage-only proposal uses an empty list. |
+
+A pause, interruption or failure requires a resume before completion.
+The event names are `paused`, `interrupted`, `failed` and `resumed`. Cancellation stays private.
+The team checker rejects unknown fields, invalid sequences, gaps and duplicate run IDs.
+The history reader also rejects edits and deletions in the fetched first-parent history.
+It derives the accepting commit and timestamp from the addition on that branch.
+GitHub review information is supplementary. A draft, reservation or open pull request cannot establish acceptance.
+
 ## 2. Layout
 
 | Path | Required | Format | Schema | Holds |

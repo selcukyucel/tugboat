@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.75.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.76.0
 tug version
 ```
 
@@ -348,7 +348,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
 | `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
-| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Private preview in 0.74.0. Team review in 0.75.0. |
+| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Shared history and selective reassessment in 0.76.0. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
@@ -380,7 +380,7 @@ Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a
 
 ## Bootstrap an app
 
-Version 0.74.0 introduced private analysis. Version 0.75.0 adds team review. Run `tug update` if you have an earlier version.
+Version 0.76.0 adds shared history to private analysis and team review. Run `tug update` if you have an earlier version.
 Bootstrap reads a committed snapshot of one registered app. It never runs on join, sync, update or session start.
 The default mode uses local Git and code patterns. It requires no model.
 
@@ -420,6 +420,20 @@ Use Tugboat 0.75.0 or later to share selected findings after preview.
 Use `tug notes Sources/Cart/Load.swift` to find notes for that file.
 Existing teammates and new members receive merged guidance without another scan.
 See the [bootstrap guide](docs/bootstrap.md) for selection, recovery, detection limits and optional local AI analysis.
+
+### Shared history and selective reassessment
+
+Tugboat 0.76.0 adds a scan record to the first proposal from each new run.
+The team accepts a baseline when it merges the record. A baseline identifies the last accepted scan for one app and scope.
+
+1. Run `tug sync` in the app checkout.
+2. Run `tug bootstrap history` to see accepted scans and private attempts.
+3. Run `tug bootstrap plan` to compare the current snapshot with the accepted scan.
+4. Check which modules need reassessment before starting the scan.
+
+Tugboat skips unchanged inputs. Use `tug bootstrap start PLAN --repeat` for a deliberate full repeat.
+Use `tug bootstrap start PLAN --claim` to reserve the same scope during a long scan.
+See [Phase 7](docs/bootstrap.md#phase-7-shared-history) for privacy, concurrent work and recovery.
 
 ## The team repo
 

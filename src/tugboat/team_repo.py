@@ -114,6 +114,29 @@ class _Checker:
         return self.attempt(path, lambda: validate(*_read_markdown(path)))
 
 
+def _bootstrap_history(check: _Checker) -> None:
+    from tugboat import bootstrap_history as history
+
+    base = check.root / history.ROOT
+    if base.is_symlink() or (base.exists() and not base.is_dir()):
+        check.error(base, "expected a bootstrap history directory")
+    elif base.is_dir():
+        for app in sorted(base.iterdir()):
+            if app.is_symlink() or not app.is_dir():
+                check.error(app, "expected an app history directory")
+                continue
+            records = []
+            for path in sorted(app.iterdir()):
+                name = check.rel(path)
+                row = check.json_file(name, lambda value: history.check(value, name))
+                if row:
+                    records.append((name, row))
+            try:
+                history.check_chain(records)
+            except DataError as error:
+                check.error(app, str(error))
+
+
 def check_team_repo(root: str | os.PathLike[str]) -> Report:
     """Check every file Tugboat reads in a team repo. Never raises for bad content."""
     base = Path(root)
@@ -128,6 +151,7 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
             check.problems[-1:] = [Problem(MARKER, "is missing. This folder is not a Tugboat team repo.", "error")]
         return Report(check.files_checked, check.problems)
     contract = formats.contract_of(marker)
+    _bootstrap_history(check)
 
     def matches(name: str, document: dict[str, Any] | None, kind: str) -> dict[str, Any] | None:
         """A JSON file must have the version that the contract version gives it."""

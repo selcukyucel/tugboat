@@ -185,14 +185,17 @@ def compare(guide: dict, path: str, title: str) -> str:
 def groups(files: list[dict], history: dict, guide: dict) -> list[dict]:
     """Keep a separate recommendation for every module and applicable decision set."""
     grouped = defaultdict(list)
+    carried = defaultdict(set)
     for file in files:
+        for case, variant in file.get("markers", []):
+            carried[case.casefold()].add(variant)
         for row in file.get("rows", []):
             if "variant" in row:
                 grouped[row["case"].casefold()].append((file, row))
     result = []
     for pairs in grouped.values():
         case = pairs[0][1]["case"]
-        variants = sorted({r["variant"] for f, r in pairs})
+        variants = sorted({r["variant"] for f, r in pairs} | carried[case.casefold()])
         scopes = defaultdict(list)
         for file, row in pairs:
             refs = tuple(authority(guide, file["path"], variants))

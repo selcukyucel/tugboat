@@ -236,7 +236,7 @@ class BootstrapTests(BootstrapCase):
             self.assertIn("local model suggestion", out)
             proposal = self.cmd("propose", run, answers=["n"])
             self.assertIn("Price may be cached", proposal)
-            for private in ("literal", "comment not for model", TAG, "Operation loadCart", run):
+            for private in ("literal", "comment not for model", TAG, "Operation loadCart"):
                 self.assertNotIn(private, proposal)
 
 

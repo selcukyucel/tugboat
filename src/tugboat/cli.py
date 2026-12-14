@@ -1812,7 +1812,9 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     plan.add_argument("--path", default="", help="one tracked directory or file")
     plan.add_argument("--history", default=20, type=int, help="first-parent commits to compare, 0–100")
     plan.add_argument("--model", help="optional team-approved local Ollama model ID")
-    actions.add_parser("status", help="show local progress for this app")
+    actions.add_parser("status", help="show accepted team baselines and local progress")
+    history = actions.add_parser("history", help="show merged bootstrap records and private attempt events")
+    history.add_argument("--remote", action="store_true", help="also check recent review outcomes using GitHub CLI")
     for action, help_text in [
         ("start", "confirm the plan and analyse the pinned snapshot"),
         ("resume", "continue an unfinished attempt"),
@@ -1827,12 +1829,15 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
         command.add_argument("id", metavar="PLAN" if action == "start" else "RUN")
         if action in ("start", "resume"):
             command.add_argument("--limit", type=int, help="pause after this many new packets")
+            command.add_argument("--claim", action="store_true", help="reserve the scope on a temporary team branch during this scan")
         if action == "start":
             command.add_argument("--repeat", action="store_true", help="make a separate attempt after confirmation")
         if action in ("review", "propose"):
             command.add_argument("--finding", action="append", metavar="ID", help="select one finding, repeat for more")
         if action == "review":
             command.add_argument("--list", action="store_true", help="show finding IDs and local choices without prompts")
+        if action == "propose":
+            command.add_argument("--baseline-only", action="store_true", help="propose only the completed scan record, without notes")
 
 
 def _bootstrap(args: argparse.Namespace) -> int:

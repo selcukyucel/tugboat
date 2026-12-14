@@ -8,7 +8,7 @@ from test_bootstrap import CART, NEW, OLD, BootstrapCase
 from test_decisions import BODY, record, team
 from test_init import IOS_FILES, TEAM
 
-from tugboat import bootstrap, paths
+from tugboat import bootstrap, bootstrap_history, paths
 
 LOAD = CART + "Load.swift"
 RISK = "try! parse()\n"
@@ -37,7 +37,8 @@ class ReviewTests(BootstrapCase):
         self.assertIn("Open it here", out)
         branch, = set(self.proposals()) - before
         path = f"knowledge/bootstrap/{second}.md"
-        self.assertEqual(self.git(self.remote, "diff", "--name-only", "main", branch), path)
+        history = bootstrap_history.location("acme/shop-ios", 1)
+        self.assertEqual(self.git(self.remote, "diff", "--name-only", "main", branch).splitlines(), [history, path])
         note = self.git(self.remote, "show", f"{branch}:{path}")
         for word in (LOAD, "Cart team", "Check the failure callback.", date.today().isoformat(),
                      "L2-2", self.git(self.ios, "rev-parse", "HEAD")):
