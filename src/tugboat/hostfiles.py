@@ -190,6 +190,8 @@ Do the steps in this order. Do not skip one, and do not start the next before th
 8. **After the choice**: one repair is one correction, and then steps 4 to 7 run again. After `leave-unchanged` for a completed production bug fix, use `tug-bug-learning`. The developer approves any resulting pull request separately.
 9. **Hand over to QA**, when the developer says the work is ready for QA or asks for a handoff: the skill `tug-qa-pack`. It posts nothing unless the developer confirms the comment.
 
+If the developer starts a visual development record, use the `tug-visual-record` skill at planning, implementation, verification, and review.
+
 Tugboat holds to the order too: the analysis is not set up before the checks have a result for the commit, the acceptance report not before the analysis, and the checkpoint offers no choice while a report is missing.
 
 When the work shows that the team needs a rule it does not have, do not stop the work for it. When the developer agrees, use the skill `tug-suggest-rule`: it keeps the observed fact, the evidence, the proposed rule, and its scope apart, and `tug policy propose` opens the pull request. A rule suggested in a task is not applied to that task.
