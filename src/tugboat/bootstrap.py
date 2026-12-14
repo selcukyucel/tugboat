@@ -1,4 +1,4 @@
-"""On-demand local bootstrap. Only an explicit proposal can send reviewed notes."""
+"""On-demand bootstrap. Only an explicit proposal can send reviewed notes."""
 
 from __future__ import annotations
 
@@ -14,8 +14,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from tugboat import apprepo, brief, paths, prompts, teamcopy
+from tugboat import bootstrap_coordination as coordination
 from tugboat import bootstrap_findings as findings
+from tugboat import bootstrap_history as ledger
 from tugboat import bootstrap_model as model
+from tugboat import bootstrap_refresh as refresh
 from tugboat import bootstrap_review as review
 from tugboat import bootstrap_source as source
 from tugboat.errors import EXIT_OK, DataError, TugError
@@ -87,10 +90,13 @@ def prior(folder: Path) -> list[dict]:
     return sorted((load(file) for file in folder.glob("run-*.json")), key=lambda r: r["started"], reverse=True)
 
 
-def status(folder: Path, ctx: dict) -> None:
+def status(folder: Path, ctx: dict, detail: bool = False) -> None:
     print(f"App {ctx['app']} · fetched team revision {ctx['revision'][:12]}.")
-    print("Local attempts. Shared baseline and remote attempts unknown.")
-    for path in sorted(folder.glob("plan-*.json")):
+    records = ledger.records(ctx)
+    accepted = {r["run"] for r in records}
+    ledger.show(ctx, records, detail=detail)
+    print("Private attempts on this machine, newest first. Other private attempts are unknown.")
+    for path in sorted(folder.glob("plan-*.json")) if not detail else ():
         item = load(path)
         print(f"Plan {item['id']} · {item['commit'][:12]} · {item['scope'] or 'whole app'}")
     for run in prior(folder):
@@ -101,8 +107,13 @@ def status(folder: Path, ctx: dict) -> None:
             state = "cancelled"
         print(f"Run {run['id']} · plan {run['plan']} · {run['started']} · {state} · "
               f"{run['done']}/{run['total']} packets · {run['updated']}")
+        if detail:
+            for event in run.get("events", []):
+                print(f"  {event['at']} · {event['kind']}")
         review.status(ctx, run)
-        if run["revision"] != ctx["revision"]:
+        if run["id"] in accepted:
+            print("  Scan record merged. Check the individual note comparisons above.")
+        elif run["revision"] != ctx["revision"]:
             print("  Team revision changed. Plan again before using this draft.")
 
 
@@ -137,6 +148,9 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
                 revision=ctx["revision"], actor=ctx["actor"], model=host, prompt=model.PROMPT_HASH,
                 version=VERSION, tug=str(installed_version()), tree=source.digest([files, skipped]),
                 total=len(packets(files, bool(host))))
+    delta = plan["refresh"] = refresh.compare(repo, ctx, plan, files, guide)
+    selected = set(delta["modules"])
+    count = sum(f["module"] in selected for f in files)
     key = source.digest(plan)[:16]
     plan["id"] = key
     save(folder / f"plan-{key}.json", plan)
@@ -144,15 +158,24 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
     print(f"{len(files)} eligible files · {sum(f['size'] for f in files)} bytes · "
           f"{len({f['module'] for f in files})} module groups · {plan['total']} packets · history {args.history}")
     print(f"Excluded by metadata: {sum(skipped.values())} {dict(skipped)}. Content screening happens at start.")
-    print("Shared baseline and other machines unknown. No source was sent.")
+    print(f"Baseline {plan.get('baseline') or 'none'} · {delta['reason']} Check {count} files. Carry forward {len(files)-count}.")
+    if count < len(files):
+        for name in delta["modules"]:
+            print(f"  Reassess {name}")
+    for path in delta["removed"]:
+        print(f"  Removed {path}. Review earlier notes with the team.")
+    print("No source was sent. Confirmed scans check for remote work. Use --claim to reserve this scope.")
     if host:
-        print(f"Optional local Ollama · {host['name']} at {host['digest'][:12]} · up to {len(files)} calls. Cost unknown.")
+        print(f"Optional local Ollama · {host['name']} at {host['digest'][:12]} · up to {count} calls. Cost unknown.")
     else:
         print("Local inspection only. No model calls.")
     for run in prior(folder):
         if run["plan"] == key:
             print(f"Previous attempt {run['id']} · {run['state']}. Check tug bootstrap status.")
-    print(f"Run tug bootstrap start {key} in Terminal.")
+    if delta["duplicate"]:
+        print(f"Use the accepted result. To repeat the entire scope, run tug bootstrap start {key} --repeat.")
+    else:
+        print(f"Run tug bootstrap start {key} in Terminal.")
 
 
 def cancelled(folder: Path, run: dict) -> bool:
@@ -160,6 +183,10 @@ def cancelled(folder: Path, run: dict) -> bool:
 
 
 def checkpoint(folder: Path, run: dict, state: str) -> None:
+    events = run.get("events")
+    if events is not None and state != run["state"]:
+        kind = {"running": "resumed", "previewable": "completed"}.get(state, state)
+        events.append(dict(kind=kind, at=now().replace("+00:00", "Z")))
     run.update(state=state, updated=now())
     save(folder / f"run-{run['id']}.json", run)
 
@@ -222,6 +249,22 @@ def read_packets(folder: Path, run: dict) -> list[dict]:
     return files
 
 
+def previous_markers(folder: Path, plan: dict) -> dict:
+    """Retain only private style signals from the accepted run. Never restore choices."""
+    if not plan.get("baseline"):
+        return {}
+    key = identifier(plan["baseline"])
+    try:
+        old = load(folder / f"run-{key}.json")
+        if old["id"] != key or old["state"] != "previewable" or old["actor"] != plan["actor"]:
+            return {}
+        return {(file["path"], file["blob"]): file.get("markers", [
+            (r["case"], r["variant"]) for r in file["rows"] if "variant" in r
+        ]) for file in read_packets(folder, old)}
+    except DataError:
+        return {}
+
+
 def read_plan(folder: Path, key: str) -> dict:
     plan = load(folder / f"plan-{identifier(key)}.json")
     if plan["id"] != key or source.digest({k:v for k,v in plan.items() if k != "id"})[:16] != key:
@@ -241,6 +284,11 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
         key = identifier(run["plan"])
     plan = read_plan(folder, key)
     verify(ctx, plan)
+    delta = plan.get("refresh")
+    repeat = run.get("repeat", False) if run else args.repeat
+    if delta and delta["duplicate"] and not repeat:
+        print(f"Accepted run {plan['baseline']} covers these inputs. To repeat, run tug bootstrap start {key} --repeat.")
+        return
     if not run:
         for old in prior(folder):
             if old["state"] not in ("previewable", "cancelled") and not cancelled(folder, old):
@@ -253,6 +301,10 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
         raise DataError("Snapshot inputs changed. Make a new plan.")
     batches = packets(files, bool(plan["model"]))
     guide = source.guidance(ctx)
+    if plan.get("window") and ledger.window(repo, plan) != plan["window"]:
+        raise DataError("Source history changed. Make a new plan.")
+    selected = set(delta["modules"]) if delta and not repeat else set(refresh.modules(files))
+    print(f"Reassess {sum(f['module'] in selected for f in files)} files across {len(selected)} modules.")
     print(f"Inspect {ctx['app']} · {plan['commit']} · {plan['scope'] or 'whole app'} · "
           f"{len(files)} files · up to {args.limit or len(batches)} packets · {plan['history']} history commits.")
     host = plan["model"]
@@ -262,26 +314,42 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
         print(f"Screened source goes to local Ollama at 127.0.0.1:11434 · {host['name']} · {host['digest']}.")
         print("Confirm only if this service is trusted, isolated and allowed for this source. Cost unknown.")
     else:
-        print("Local Git analysis only. No model or network calls.")
+        print("Local Git analysis only. No model calls.")
+    print("Tugboat will check team branch names for concurrent scans and proposals.")
+    if args.claim:
+        print("This creates a temporary team branch with your Git identity and a scope hash. Tugboat removes it on exit.")
     if not prompts.interactive():
         raise DataError("A maintainer must confirm bootstrap in Terminal.")
     if not prompts.confirm("Are you authorised to analyse this snapshot with these settings?"):
         print("No analysis started.")
         return
     verify(ctx, plan)
+    with coordination.coordinate(ctx, plan, args.claim, repeat):
+        analyse(repo, folder, ctx, plan, run, batches, guide, skipped, selected, repeat, args.limit)
+
+
+def analyse(repo: Path, folder: Path, ctx: dict, plan: dict, run: dict | None, batches: list,
+            guide: dict, skipped: Counter, selected: set[str], repeat: bool, limit: int | None) -> None:
+    key = plan["id"]
     if not run:
+        started = now()
         run = dict(id=secrets.token_hex(8), plan=key, revision=ctx["revision"], actor=ctx["actor"],
-                   started=now(), total=len(batches), done=0, skipped=skipped, state="running", answers={}, attempts=0)
+                   started=started, total=len(batches), done=0, skipped=skipped, state="running", answers={}, attempts=0,
+                   repeat=repeat, events=[dict(kind="started", at=started.replace("+00:00", "Z"))])
+    elif run["state"] == "running":
+        checkpoint(folder, run, "interrupted")
     run["attempts"] += 1
     start = run["done"]
     print(f"Run {run['id']}", flush=True)
     checkpoint(folder, run, "running")
     try:
         read_packets(folder, run)
+        reuse = any(batch[0]["module"] not in selected for batch in batches)
+        markers = previous_markers(folder, plan) if reuse else {}
         for index in range(start, len(batches)):
             if cancelled(folder, run):
                 break
-            if args.limit and index-start >= args.limit:
+            if limit and index-start >= limit:
                 checkpoint(folder, run, "paused")
                 print(f"Paused. Run tug bootstrap resume {run['id']}.")
                 return
@@ -292,7 +360,11 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
                 if (saved["run"], saved["plan"], saved["index"], saved["input"]) != (run["id"], key, index, source.digest(batch)):
                     raise DataError("Conflicting packet checkpoint.")
             else:
-                rows = inspect_packet(repo, ctx, plan, batch, guide)
+                if batch[0]["module"] in selected:
+                    rows = inspect_packet(repo, ctx, plan, batch, guide)
+                else:
+                    rows = [dict(f, rows=[], reason="carried forward", carried=True,
+                                 markers=markers.get((f["path"], f["blob"]), [])) for f in batch]
                 verify(ctx, plan)
                 if cancelled(folder, run):
                     break
@@ -364,6 +436,9 @@ def show_group(group: dict, answer: dict | None) -> None:
         category = "local clarification awaiting review"
     print(f"\n{group['module']} · {group['case']} · {category} · {group['comparison']}")
     print("  Observed markers: " + ", ".join(f"{v} ({n})" for v, n in group["counts"].items()))
+    other = sorted(set(group["variants"]) - group["counts"].keys())
+    if other:
+        print("  Other modules or previous unchanged files · " + ", ".join(other))
     if group["refs"]:
         print("  Team guidance: " + ", ".join(group["refs"]))
     if group["trend"]:
@@ -404,7 +479,7 @@ def show_group(group: dict, answer: dict | None) -> None:
 
 
 def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
-    plan = load(folder / ("plan-"+identifier(run["plan"])+".json"))
+    plan = read_plan(folder, run["plan"])
     stale = plan["revision"] != ctx["revision"]
     if ask and (stale or cancelled(folder, run)):
         raise DataError("Cannot clarify a cancelled or stale run.")
@@ -417,13 +492,20 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
         clarify(folder, run, groups)
         return
     reasons = Counter(run["skipped"])
-    reasons.update(f["reason"] for f in files if f["reason"])
+    reasons.update(f["reason"] for f in files if f["reason"] and not f.get("carried"))
+    carried = sum(bool(f.get("carried")) for f in files)
     analysed = sum(not f["reason"] for f in files)
     failed = int(run["state"] == "failed" and run["done"] < run["total"])
     partial = (run["state"] != "previewable" or bool(plan["scope"]) or bool(reasons)
                or any(f.get("model_skipped") for f in files))
     print(f"Private {'partial ' if partial else ''}draft {run['id']} · {ctx['app']} · {plan['commit']}")
-    print(f"Team {ctx['revision']} · {run['started']} · {run['state']} · no approved baseline inferred")
+    print(f"Team {ctx['revision']} · {run['started']} · {run['state']} · private scan")
+    if plan.get("baseline"):
+        print(f"Compared with {plan['baseline']} · {carried} files carried forward.")
+        if carried:
+            print("Only reassessed modules have current findings. Check earlier guidance before retiring an approach.")
+        for path in plan["refresh"]["removed"]:
+            print(f"Removed {path}. Check earlier guidance before retiring the note.")
     if stale:
         print("Stale draft. The comparison uses newer team guidance. Plan again before review.")
     if guide["problems"]:
@@ -477,8 +559,10 @@ def run(args: argparse.Namespace) -> int:
     action = args.action
     if not ctx["current"] and action in ("plan", "start", "resume", "clarify", "review", "propose"):
         raise DataError("Run tug sync before analysing against a changed team revision.")
-    if action == "status":
-        status(folder, ctx)
+    if action in ("status", "history"):
+        status(folder, ctx, action == "history")
+        if action == "history" and args.remote:
+            coordination.show_reviews(ctx)
     elif action == "plan":
         plan_scan(repo, folder, ctx, args)
     elif action in ("cancel", "preview"):

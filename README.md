@@ -421,6 +421,20 @@ Use `tug notes Sources/Cart/Load.swift` to find notes for that file.
 Existing teammates and new members receive merged guidance without another scan.
 See the [bootstrap guide](docs/bootstrap.md) for selection, recovery, detection limits and optional local AI analysis.
 
+### Shared history and selective reassessment in development
+
+Phase 7 adds a scan record to the first proposal from each new run.
+The team accepts a baseline when it merges the record. A baseline identifies the last accepted scan for one app and scope.
+
+1. Run `tug sync` in the app checkout.
+2. Run `tug bootstrap history` to see accepted scans and private attempts.
+3. Run `tug bootstrap plan` to compare the current snapshot with the accepted scan.
+4. Check which modules need reassessment before starting the scan.
+
+Tugboat skips unchanged inputs. Use `tug bootstrap start PLAN --repeat` for a deliberate full repeat.
+Use `tug bootstrap start PLAN --claim` to reserve the same scope during a long scan.
+See [Phase 7](docs/bootstrap.md#phase-7-shared-history-in-development) for privacy, concurrent work and recovery.
+
 ## The team repo
 
 Each project keeps its rules, permissions, knowledge, and decisions in one team repo of its own. Tugboat ships with none.

@@ -54,7 +54,8 @@ def slugify(text: str, maximum: int = 40) -> str:
 UPGRADED_MARKER = b'{\n  "schema": "tug.team-repo/2"\n}\n'
 
 
-def _check_changes(changes: dict[str, bytes | None], *, upgrade: bool = False) -> dict[str, bytes | None]:
+def _check_changes(changes: dict[str, bytes | None], *, upgrade: bool = False,
+                   additions: bool = False) -> dict[str, bytes | None]:
     if not changes:
         raise TugError("there is nothing to propose")
     if len(changes) > MAX_FILES:
@@ -65,7 +66,8 @@ def _check_changes(changes: dict[str, bytes | None], *, upgrade: bool = False) -
         if upgrade and path == team_repo.MARKER and content == UPGRADED_MARKER:
             checked[path] = content
             continue
-        if path.split("/")[0] not in PROPOSABLE:
+        history = additions and re.fullmatch(r"bootstrap-history/[0-9a-f]{16}/[0-9]{8}\.json", path)
+        if not history and path.split("/")[0] not in PROPOSABLE:
             raise TugError(f"{path} is not in a part of the team repo that Tugboat may propose changes to ({', '.join(PROPOSABLE)})")
         if content is not None and len(content) > MAX_FILE_BYTES:
             raise TugError(f"{path} is larger than {MAX_FILE_BYTES // 1024} KB")
@@ -114,7 +116,8 @@ def _open_with_gh(address: TeamRepoAddress, branch: str, title: str, body: str, 
     return urls[-1]
 
 
-def _check_additions(tree: Path, base: str, commit: str, changes: dict[str, bytes | None]) -> None:
+def _check_additions(tree: Path, base: str, commit: str, changes: dict[str, bytes | None],
+                     rechecks: dict[str, str] | None = None) -> None:
     """Check the exact committed file set and blob IDs after Git attributes and hooks."""
     if git("rev-list", "--parents", "-1", commit, cwd=tree) != f"{commit} {base}":
         raise TugError("The proposal no longer has the reviewed base.")
@@ -123,10 +126,15 @@ def _check_additions(tree: Path, base: str, commit: str, changes: dict[str, byte
     if len(entries) != 2 * len(changes):
         raise TugError("The committed files differ from the reviewed selection.")
     for info, path in zip(entries[::2], entries[1::2]):
-        _, mode, _, oid, action = info.split()
+        old_mode, mode, old_oid, oid, action = info.split()
         data = changes.get(path)
-        if action != "A" or mode != "100644" or data is None:
+        if rechecks and path in rechecks:
+            if action != "M" or old_mode != ":100644" or old_oid != rechecks[path]:
+                raise TugError("The previous note changed. Review the current version.")
+        elif action != "A":
             raise TugError("Only new, reviewed files can be proposed.")
+        if mode != "100644" or data is None:
+            raise TugError("Expected a regular file with reviewed content.")
         algorithm = "sha256" if len(oid) == 64 else "sha1"
         if hashlib.new(algorithm, f"blob {len(data)}\0".encode() + data).hexdigest() != oid:
             raise TugError("The committed content differs from the reviewed selection.")
@@ -143,15 +151,20 @@ def propose(
     upgrade: bool = False,
     add_guide: bool = False,
     create_at: str | None = None,
+    rechecks: dict[str, str] | None = None,
 ) -> Proposal:
     """Push a branch with these changes and open a pull request for it.
 
     `changes` maps a path in the team repo to its new content, or to None to
-    remove the file. With create_at, only add new files at that reviewed base.
+    remove the file. With create_at, add new files at the reviewed base.
+    Only explicit bootstrap rechecks may extend a note pinned by Git blob ID.
     Raises TugError, and leaves nothing behind, when the
     proposal cannot be made.
     """
     title = require_text(title, "the title", 150)
+    if rechecks and (not create_at or any(path not in changes or not re.fullmatch(
+            r"knowledge/bootstrap/[0-9a-f]{16}\.md", path) for path in rechecks)):
+        raise TugError("Reassessment requires selected bootstrap notes at a reviewed base.")
     if "\n" in title:
         raise TugError("the title must be one line")
     body = body.strip()
@@ -161,7 +174,7 @@ def propose(
         if changes or upgrade:
             raise TugError("Propose the onboarding guide separately from other changes.")
     else:
-        changes = _check_changes(changes, upgrade=upgrade)
+        changes = _check_changes(changes, upgrade=upgrade, additions=bool(create_at))
 
     report = sync.sync_team_repo(address)
     if not report.usable:
@@ -208,7 +221,11 @@ def propose(
                     parent /= part
                     if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
                         raise TugError(f"Cannot safely add {path}. Check the parent folders.")
-                if content is None or target.exists() or target.is_symlink():
+                if rechecks and path in rechecks:
+                    if (content is None or target.is_symlink() or not target.is_file()
+                            or git("rev-parse", f"{base}:{path}", cwd=tree) != rechecks[path]):
+                        raise TugError("The previous note changed. Review the current version.")
+                elif content is None or target.exists() or target.is_symlink():
                     raise TugError(f"Cannot replace an existing team file at {path}.")
             if content is None:
                 if target.exists():
@@ -240,7 +257,7 @@ def propose(
             raise
         commit = git("rev-parse", "HEAD", cwd=tree)
         if create_at:
-            _check_additions(tree, base, commit, changes)
+            _check_additions(tree, base, commit, changes, rechecks)
             ref = f"refs/heads/{sync.BRANCH}"
             if git("ls-remote", "origin", ref, cwd=tree, timeout=sync.FETCH_TIMEOUT) != f"{base}\t{ref}":
                 raise TugError("The team revision changed before push. Run tug sync and check the draft again.")

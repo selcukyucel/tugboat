@@ -199,7 +199,7 @@ Record time to first result, repeated prompts and points where people needed hel
 [Phase 5](bootstrap.md) provides local analysis and preview in version 0.74.0.
 [Phase 6](bootstrap.md#phase-6-team-review) adds team review and distribution in version 0.75.0.
 The team reviews scoped notes through a pull request. Normal sync distributes the merged notes.
-Phase 7 covers shared history and repeat analysis.
+[Phase 7](bootstrap.md#phase-7-shared-history-in-development) adds shared history and selective reassessment in the development build.
 
 The [North Starr bootstrap skill](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md) provides the model for the analysis.
 Reuse its module map, recurring patterns, documented hazards, narrow file scopes and evidence checks.
@@ -226,10 +226,9 @@ Run the team checks before publication. Never overwrite app instructions, instal
 
 ### History and repeat analysis
 
-Propose an append-only team history with one unique run ID per attempt and timestamped events in UTC.
-Use a separate versioned format under the [team repository contract](team-repo-contract.md#1-versions).
-Define its compatibility and upgrade tests before adding files. The current profile rejects unknown fields.
-Keep the onboarding releases compatible with existing team repositories.
+The development build uses an [optional history record](team-repo-contract.md#bootstrap-history-extension) with UTC events.
+The format works with both team contract versions. It leaves the profile, task records and agent files unchanged.
+Each proposal uses the next sequence number for that app. Concurrent proposals compete for the same file.
 
 | Example UTC event | Scope | Outcome |
 |---|---|---|
@@ -238,7 +237,8 @@ Keep the onboarding releases compatible with existing team repositories.
 | 2026-12-19T14:00:00Z | iOS, payments, run B | Requested a refresh at source commit B |
 | 2026-12-19T14:18:00Z | iOS, payments, run B | Interrupted. Run A remains the full baseline. |
 
-Each run records repository, source commit, scope, requester, tool and skill versions, timestamps, coverage and a review link.
+Each record includes repository, source commit, scope, registered requester when available, tool and analyser versions, timestamps and coverage.
+The history view links to the accepting commit and the pull request when its number appears in the merge subject.
 Record completion, interruption, cancellation, failure and review outcomes separately. Keep unpublished attempts local until sharing is authorised.
 Derive the last accepted baseline from merged review history. Use the actual merge evidence for acceptance.
 A partial refresh updates only its scope. A failed or rejected run preserves all accepted guidance.

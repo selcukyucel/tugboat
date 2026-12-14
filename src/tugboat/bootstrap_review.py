@@ -10,7 +10,9 @@ from datetime import date
 from pathlib import Path
 
 from tugboat import formats, frontmatter, prompts, teampr
+from tugboat import bootstrap_coordination as coordination
 from tugboat import bootstrap_findings as findings
+from tugboat import bootstrap_history as ledger
 from tugboat import bootstrap_model as model
 from tugboat import bootstrap_source as source
 from tugboat.errors import DataError
@@ -34,6 +36,7 @@ class Candidate:
     fingerprint: str
     warning: str
     blocked: str
+    existing: dict | None = None
 
     @property
     def destination(self) -> str:
@@ -49,6 +52,10 @@ class Candidate:
         fields = dict(title=self.title, owner=owner, repo=plan["app"], paths=[self.path],
                       last_verified=choice["verified"])
         body = f"{summary}\n\n{self.evidence}\n\nSource commit " + plan["commit"] + "."
+        if self.existing:
+            if owner != self.existing["owner"]:
+                raise DataError("Update note ownership separately.")
+            body = self.existing["text"] + f"\n\n## Reassessment on {choice['verified']}\n\n" + body
         formats.validate_note(fields, body)
         return frontmatter.render(fields, body)
 
@@ -114,7 +121,13 @@ def candidates(plan: dict, run: dict, files: list[dict], history: dict, guide: d
                            f"Possible risk · {row['risk']}\n\nSafer action · {row['action']}\n\nCheck · {row['check']}")
             if any(r.get("model") for r in rows):
                 comparison += " · local model suggestion"
-            if comparison.startswith("possible duplicate"):
+            existing = guide.get("bootstrap_notes", {}).get(f"knowledge/bootstrap/{key}.md")
+            if existing:
+                if existing["paths"] != [path] or existing["title"] != title:
+                    blocked = "The team changed the note title or scope. Review it separately."
+                elif any(not c.isprintable() and c not in "\n\t" for c in existing["text"]):
+                    blocked = "Review the existing text separately."
+            elif comparison.startswith("possible duplicate") and not blocked:
                 blocked = "Compare the existing team note. This proposal cannot replace it."
             if any(not model.wording(value) or "](" in value for r in rows for value in r.values()
                    if isinstance(value, str)):
@@ -130,11 +143,15 @@ def candidates(plan: dict, run: dict, files: list[dict], history: dict, guide: d
             citations = "\n".join(evidence)
             if len(summary) + len(citations) > 19_800:
                 blocked = "The evidence exceeds the team note size limit."
-            fingerprint = source.digest([run["id"], plan["id"], key, rows, summary, citations, answer])
-            yield Candidate(key, path, title, summary, citations, fingerprint, comparison, blocked)
+            inputs = [run["id"], plan["id"], key, rows, summary, citations, answer]
+            if existing:
+                inputs.append(existing["blob"])
+            yield Candidate(key, path, title, summary, citations, source.digest(inputs), comparison, blocked, existing)
 
 
 def verify_sources(repo: Path, plan: dict, files: list[dict]) -> None:
+    if plan.get("window") and ledger.window(repo, plan) != plan["window"]:
+        raise DataError("History changed since the scan. Plan again.")
     head = source.revision(repo, "HEAD")
     items, excluded = source.inventory(repo, plan["commit"], plan["scope"])
     if (source.digest([items, excluded]) != plan["tree"] or len(items) != len(files)
@@ -151,6 +168,10 @@ def verify_sources(repo: Path, plan: dict, files: list[dict]) -> None:
 
 
 def decide(note: Candidate, previous: dict, plan: dict, ctx: dict) -> dict | None:
+    if note.existing:
+        print(f"Previous guidance · verified {note.existing['last_verified']} by {note.existing['owner']}")
+        print(note.existing["text"])
+        print("A new dated section will follow the previous text. Check for conflicts before verifying.")
     print(previous.get("edit") or note.summary)
     print(note.evidence)
     action = prompts.one("What should happen to this finding?", OPTIONS, default="defer")
@@ -163,7 +184,8 @@ def decide(note: Candidate, previous: dict, plan: dict, ctx: dict) -> dict | Non
         choice["edit"] = prompts.text("Replacement summary", default=previous.get("edit"), check=check_edit)
     elif previous.get("edit"):
         choice["edit"] = previous["edit"]
-    choice.update(owner=prompts.text("Agreed note owner", default=previous.get("owner") or ctx["account"]),
+    choice.update(owner=note.existing["owner"] if note.existing else
+                  prompts.text("Agreed note owner", default=previous.get("owner") or ctx["account"]),
                   verified=date.today().isoformat())
     content = note.render(plan, choice)
     print(content)
@@ -204,14 +226,18 @@ def process(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], his
     notes = [n for n in candidates(plan, run, files, history, guide) if not requested or n.key in requested]
     if requested - {n.key for n in notes}:
         raise DataError("Unknown finding. Check tug bootstrap review with --list.")
-    if not notes:
+    baseline_only = args.action == "propose" and args.baseline_only
+    if baseline_only and requested:
+        raise DataError("Select notes or --baseline-only separately.")
+    if not notes and not baseline_only:
         print("No findings to review.")
+        print(f"To request review of the scan alone, run tug bootstrap propose {run['id']} --baseline-only.")
         return
     print(f"App {ctx['app']} · commit {plan['commit']} · scope {plan['scope'] or 'whole app'}")
     print(f"Team {ctx['team']} · reviewed revision {plan['revision']}")
     print("Local answers stay private. Use a separate decision review for new team preferences.")
     if args.action == "propose":
-        propose(repo, ctx, plan, run, notes, files, bool(requested), save)
+        propose(repo, ctx, plan, run, [] if baseline_only else notes, files, bool(requested), save)
         return
     interactive = prompts.interactive() and not args.list
     for note in notes:
@@ -222,6 +248,8 @@ def process(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], his
         print(f"Finding {note.key} · {state} · {note.title} · {note.path} · {note.warning}")
         if note.blocked:
             print("  Blocked · " + note.blocked)
+        elif note.existing and not requested:
+            print(f"  To reassess this note, run tug bootstrap review {run['id']} --finding {note.key}.")
         elif interactive and state != "submitted" and (requested or state in ("defer", "unreviewed")):
             choice = decide(note, previous, plan, ctx)
             if choice is None:
@@ -253,17 +281,31 @@ def propose(repo: Path, ctx: dict, plan: dict, run: dict, notes: list[Candidate]
             raise DataError(f"Review {note.key} again. Its wording changed.")
         changes[note.destination] = content.encode()
         keys.append(note.key)
-    if not changes:
+    if not changes and notes:
         status(ctx, run)
         print("No verified notes awaiting submission.")
         return
-    if len(changes) > teampr.MAX_FILES:
-        raise DataError(f"Select up to {teampr.MAX_FILES} notes with repeated --finding options.")
+    include_history = bool(run.get("events")) and not run.get("proposals")
+    if not notes and not include_history:
+        raise DataError("Only a new completed scan can propose a baseline. Check tug bootstrap history.")
+    maximum = teampr.MAX_FILES - int(include_history)
+    if len(changes) > maximum:
+        raise DataError(f"Select up to {maximum} notes with repeated --finding options.")
     count = len(changes)
     title = f"Review {count} bootstrap note{'s' if count != 1 else ''} for {ctx['app']}"
     body = (f"Check the cited lines at {ctx['app']} commit {plan['commit']}. "
             "Review scope, owners, risks, tests and any exceptions against current team decisions. "
             "These notes apply only to their listed files. They establish no policy or migration requirement.")
+    if include_history:
+        name, data = ledger.proposal(repo, ctx, plan, run, files, keys)
+        changes[name] = data
+        if not notes:
+            title = f"Review the bootstrap baseline for {ctx['app']}"
+        body += (f" Review scan {run['id']} against team revision {plan['revision']}. "
+                 "Check for newer baselines and changed guidance before merging. Merging accepts the scan for its recorded scope.")
+        print("This proposal includes shared scan history. Check the requester, scope, dates and coverage.")
+    else:
+        print("Notes only. This submission does not create a shared baseline.")
     print(title, body, sep="\n")
     for path, data in changes.items():
         print(path, data.decode(), sep="\n")
@@ -273,8 +315,9 @@ def propose(repo: Path, ctx: dict, plan: dict, run: dict, notes: list[Candidate]
         print("Nothing was sent.")
         return
     verify_sources(repo, plan, files)
+    existing = {note.destination: note.existing["blob"] for note in notes if note.existing and note.key in keys}
     proposal = teampr.propose(ctx["address"], title=title, body=body, changes=changes,
-                              name="bootstrap-" + ctx["app"], create_at=plan["revision"])
+                              name=coordination.proposal_name(plan), create_at=plan["revision"], rechecks=existing)
     print(teampr.render(proposal))
     for key in keys:
         choices[key]["state"] = "submitted"

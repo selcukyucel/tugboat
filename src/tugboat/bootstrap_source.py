@@ -221,6 +221,8 @@ def guidance(ctx: dict) -> dict:
                 raise DataError("Invalid rule scope.")
             if kind != "notes" and not path.split("/")[-1].startswith(item["id"]):
                 raise DataError("Invalid decision or rule name.")
+            if kind == "notes" and mode == "100644" and path.startswith("knowledge/bootstrap/"):
+                current.setdefault("bootstrap_notes", {})[path] = dict(item, blob=blob)
             current[kind].append(item)
         except (UnicodeError, TugError):
             current["problems"] += 1

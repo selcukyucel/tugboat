@@ -125,7 +125,8 @@ Conflicting guidance, uncertain decision scope and matching note titles require 
 6. After approval and merge, run `tug sync`.
 7. Run `tug notes PATH` with the app file path to find the merged note.
 
-For a smaller proposal, use `tug bootstrap propose RUN --finding ID`. Repeat the option for up to 200 notes.
+For a smaller proposal, use `tug bootstrap propose RUN --finding ID`. Repeat the option to select more notes.
+The limit is 200 files. A proposal that includes a history record has space for 199 notes.
 An explicit selection must contain only verified, unsent notes.
 The proposal adds files under `knowledge/bootstrap/` on a new team branch.
 It excludes raw packets, private answers, rejected findings and unrelated drafts.
@@ -143,6 +144,76 @@ Check GitHub for edits, declined proposals or a closed pull request. A second su
 Deleting the local draft also deletes the local link. It leaves the branch and pull request intact.
 
 Tugboat checks the committed source, review choices, team revision and repository checks before submission.
-It refuses to overwrite existing files. If the team revision changed, run `tug sync`.
+It protects existing files from automatic replacement. If the team revision changed, run `tug sync`.
 Create a new plan if the reviewed inputs changed. Compare new findings with any open proposals before submitting.
-Shared run history and coordination between machines belong to Phase 7.
+
+## Phase 7 shared history in development
+
+The new commands require the development build. Installing the published 0.75.0 package gives you Phase 6.
+The team can keep its existing repository and approved profile.
+A **baseline** records the last accepted scan for an app and an exact scope.
+A full scan and a scan of `Sources/Cart` have separate baselines.
+
+### First acceptance
+
+1. Complete a scan and review its findings.
+2. Run `tug bootstrap propose RUN`.
+3. Check the history record and every note before confirming the push.
+4. Ask the reviewer to compare the team revision, previous run, exclusions and proposed notes with current guidance.
+5. After merge, run `tug sync`.
+6. Run `tug bootstrap history` to see the accepting commit.
+
+To submit a completed scan without notes, run `tug bootstrap propose RUN --baseline-only`.
+This can record a scan with no findings. Merging the record accepts its coverage.
+Only the selected notes become team guidance. No rule or migration decision follows from accepting coverage.
+The first proposal includes the record. Additional note proposals from the same local run omit it.
+Older drafts without completion events can still propose notes. Tugboat never invents a completion date.
+
+The preview shows exactly what leaves the machine. History includes the app, scope, source commit, run ID and registered requester when available.
+It includes coverage, tool versions, input hashes, event times and selected note IDs.
+It excludes source text, model answers, local account IDs, private clarifications and rejected findings.
+Pauses and retries stay private until you submit the completed run. A cancelled attempt stays private.
+
+### Reassess a change
+
+1. Run `tug sync`.
+2. Run `tug bootstrap status` to compare accepted results with local attempts.
+3. Run `tug bootstrap plan` with the same scope and analysis settings.
+4. Check the listed modules, removed files and reasons for reassessment.
+5. Start the proposed scan if the scope is correct.
+6. Run `tug bootstrap review RUN --list` to inspect the new findings.
+
+An unchanged result skips analysis. To repeat the whole scope, run `tug bootstrap start PLAN --repeat`.
+The new attempt gets its own ID and start time. A failed, cancelled or rejected attempt leaves the existing baseline intact.
+Run `tug bootstrap history --remote` to include recent review outcomes from GitHub CLI.
+The remote view checks the latest 100 team pull requests. A remote status cannot establish a local baseline.
+
+Changes to source, recent history or applicable notes, rules and decisions trigger checks in affected modules.
+The planner compares committed files and directory groups. It cannot resolve every dependency between modules.
+Changed dependency manifests, permissions, tool settings or missing evidence can require another scan of the entire scope.
+For changes across module boundaries, use `--repeat` to check all callers together.
+
+The preview separates checked files from unchanged files carried forward.
+The same account can reuse earlier local approach markers from unchanged files.
+Other machines cannot see private markers. Missing evidence never proves that an older implementation has disappeared.
+Tugboat retains guidance for removed files until the team reviews it separately.
+
+To reassess a previous bootstrap note, run `tug bootstrap review RUN --finding ID`.
+Check the previous text and the proposed dated section together. Confirm only if the complete note remains accurate.
+This preserves the owner, scope and earlier text. A changed title, changed scope or conflicting advice needs separate review.
+
+### Concurrent work
+
+Planning reads local Git data. After confirmation, start and resume check the team remote for reservations and proposal branches.
+An existing proposal stops a normal duplicate scan. Check the proposal before using `--repeat`.
+If the remote is unavailable, an unreserved scan reports unknown activity and can continue privately.
+
+For a shared reservation, run `tug bootstrap start PLAN --claim`. Use `tug bootstrap resume RUN --claim` after a pause.
+This option needs team write access. It creates a temporary branch with your Git identity and a hash of the app and scope.
+It shares no findings. It protects only that exact scope during the command.
+Tugboat releases its own reservation on exit. A forced shutdown can leave the branch behind.
+Check with the team before removing an abandoned reservation. Private scans already in progress can remain invisible.
+
+Concurrent proposals for an app use the same next history filename.
+If another proposal merges first, refresh the team copy and make a new plan.
+Review the new differences. Never resolve a history conflict by replacing an accepted record.
