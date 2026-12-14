@@ -339,11 +339,46 @@ def in_tug_home(cwd: str, given: str) -> bool:
 # ------------------------------------------------------------ shell commands
 
 
+_WORD_BREAKS = frozenset(" \t\n;&|()<>")
+
+
+def _without_comments(command: str) -> str:
+    """The command without its comments, as a POSIX shell reads them.
+
+    A comment starts with a `#` at the start of a word, outside quotes, and
+    ends at the end of its line. A `#` inside a word, such as the one in the
+    story key `acme/shop-ios#311`, starts none. The next line is still read.
+    """
+    kept: list[str] = []
+    quote = None
+    index = 0
+    while index < len(command):
+        character = command[index]
+        if quote is None and character == "#" and (index == 0 or command[index - 1] in _WORD_BREAKS):
+            end = command.find("\n", index)
+            if end == -1:
+                break
+            index = end
+            continue
+        kept.append(character)
+        if character == "\\" and quote != "'" and index + 1 < len(command):
+            kept.append(command[index + 1])
+            index += 2
+            continue
+        if quote is None and character in "'\"":
+            quote = character
+        elif character == quote:
+            quote = None
+        index += 1
+    return "".join(kept)
+
+
 def _tokens(command: str) -> list[str]:
-    text = command.replace("\n", " ; ")
+    text = _without_comments(command).replace("\n", " ; ")
     try:
         lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
+        lexer.commenters = ""  # comments are gone already. Here a `#` inside a word would start one.
         return list(lexer)
     except ValueError:
         return text.split()  # an open quote: fall back to plain words
