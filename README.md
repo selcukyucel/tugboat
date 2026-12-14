@@ -399,6 +399,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
+| `tug task remove KEY` | Removes a task from published records, local records, local task files and the saved story list, after you review it in Terminal | Works. See "Removing a task". |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug expire` | Removes task records older than six months from the team repo's `records` branch, after a teammate confirms in a terminal | Works |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
@@ -900,7 +901,7 @@ Only tools that write files or run shell commands are checked. A read passes at 
 | Change a file inside Tugboat's folder on the machine, `~/.tugboat/` | Asks the developer | Denied |
 | Run `tug remove`, which takes these checks out of the repo | Asks the developer | Denied |
 | Run `git reset --hard` while on a shared branch | Denied | Denied |
-| Run `tug records discard` or `tug expire`, which delete task records | Denied | Denied |
+| Run `tug records discard`, `tug expire` or `tug task remove`, which delete task records | Denied. `tug task remove --check KEY` is allowed. | Denied. `tug task remove --check KEY` is allowed. |
 | Post a comment to the tracker, through a tracker connection or with `gh`, `jira`, or `acli` | Asks the developer, for each comment | Denied: the developer posts it |
 | Change the tracker in any other way: a transition, an assignment, a field, a new or deleted issue | Denied | Denied |
 | Anything else | Allowed | Allowed |
@@ -2107,6 +2108,33 @@ tug expire    # lists the expired records by story, asks, then removes them in o
 - **One commit, signed with the teammate's key,** that only deletes files, with the same checks as a publish: a key listed in `signers`, a tool at or above the project's minimum version, and nothing waiting to be pushed on this machine.
 - **Two teammates can expire at the same moment.** As with a publish, the second machine goes again on top of what the first pushed. A record the other one removed already is simply not removed again.
 - **When GitHub refuses the push, nothing is removed.** The removal is undone on the machine, the records are back, and `tug expire` can run again.
+
+### Removing a task
+
+Remove a task that was started by mistake, or that the team no longer wants in its records.
+
+```sh
+tug task remove --check SHOP-123    # shows what would go. Changes nothing.
+tug task remove SHOP-123            # shows the same review, asks, then removes it
+```
+
+The review lists each item before you confirm:
+
+- **Published records** of the story on the `records` branch, with the date, kind, app repo, author and machine. They leave in one commit signed with your key, for the whole team.
+- **Unpublished records** of the story on this machine.
+- **Local task files** in app repos on this machine that use the same team repo: analysis and acceptance work in progress, the last acceptance criteria read, the story's report pages, its inversion report and its visual record.
+- **Active task lists.** The task brief, `tug status`, `tug stories progress` and `tug task overlap` stop showing the task once its records are gone. The story also leaves this machine's saved list of assigned stories until the tracker list is read again.
+
+- **Only after a person confirms in Terminal.** No option skips the question. An agent can run `tug task remove --check KEY` and must ask you to run the removal.
+- **Only what you reviewed.** A record that another machine publishes after the review stays, and Tugboat names it. Run the command again to review it.
+- **Records by other people are marked.** Removing them removes them for everyone.
+- **All or nothing.** If GitHub refuses the push, nothing is removed on the machine either.
+- **Published records stay in Git history.**
+- **Unreadable records stay.** This includes records from a newer Tugboat. The review names them.
+- **The tracker, pull requests and tracked app files do not change.**
+
+Publishing needs the same setup as `tug expire`: a signing key listed in `signers`, a supported tool version, and no records waiting to be pushed.
+A task that was never published needs no signing key.
 
 ### Records from other machines
 

@@ -630,6 +630,8 @@ def decide(
         return Decision(DENY, f"Tugboat: this command changes the tracker. {_TRACKER_DENIED}")
     if runs_tug(command, "expire"):
         return Decision(DENY, "Tugboat: `tug expire` removes task records from the team repo for the whole team. A teammate runs it in a terminal and confirms. Tell the developer that it is due.")
+    if runs_tug(command, "task", "remove", unless_flags=("--check", "--help", "-h")):
+        return Decision(DENY, "Tugboat: `tug task remove` deletes a task's records, for the whole team when they are published. A person reviews and confirms it in a terminal. Run `tug task remove --check KEY` to show the review, and tell the developer.")
     if runs_tug(command, "records", "discard"):
         return Decision(DENY, "Tugboat: `tug records discard` deletes a task record. Only the developer runs it, in a terminal. Tell them which record and why.")
     if runs_tug(command, "visual", "publish"):
