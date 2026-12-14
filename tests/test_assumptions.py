@@ -1,6 +1,6 @@
 import json
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
 
@@ -66,6 +66,20 @@ class AssumptionTests(StartCase):
 
     def assess(self, identifier, status="confirmed"):
         self.command("assess", identifier, "--status", status, "--evidence", "Checked with the service owner.")
+
+    def test_assessment_cannot_establish_an_assumption_after_its_opening_ages_out(self):
+        identifier = self.add()
+        self.assess(identifier)
+        at = datetime.now(timezone.utc)
+        checked = recordverify.load(self.address, TASK)
+        rows = [item._replace(record={**item.record, "at": (taskstate.cutoff(at) - timedelta(seconds=1)).isoformat()})
+                if item.record["id"] == identifier else item for item in checked.listing.records]
+        kept, expired = taskstate.within_window(rows, at)
+        self.assertEqual(expired, 1)
+        inputs = reassessment.Inputs(self.address, self.ios, TASK, REPO, None, kept, checked, False)
+        status = assumptions.states(inputs)[identifier]
+        self.assertEqual(status.status, "unverified")
+        self.assertIn("Incomplete history", status.reasons[0])
 
     def test_dependency_change_and_partial_read(self):
         refresh(self, "open", description="Original")

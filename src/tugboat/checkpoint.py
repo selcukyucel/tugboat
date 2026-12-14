@@ -69,6 +69,7 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     current = taskstate.compute(
         state.history, state.task, now.repo, observed=acceptance.observation(repo, state.task), commit=commit, team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, state.task["key"]), same_content=taskstate.same_content_in(repo),
+        evidence_cutoff=taskstate.cutoff(),
     )  # fmt: skip
     results = {result.name: result for result in (current.results if current else ())}
     reports: dict[str, Any] = {}

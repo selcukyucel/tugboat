@@ -8,7 +8,8 @@ from test_bootstrap import CART, NEW, OLD, BootstrapCase
 from test_decisions import BODY, record, team
 from test_init import IOS_FILES, TEAM
 
-from tugboat import bootstrap, bootstrap_history, paths
+from tugboat import bootstrap, bootstrap_history, note_evidence, paths
+from tugboat.strict_json import pretty_json
 
 LOAD = CART + "Load.swift"
 RISK = "try! parse()\n"
@@ -22,6 +23,35 @@ class ReviewTests(BootstrapCase):
 
     def ids(self, run):
         return re.findall(r"Finding ([a-f0-9]{16}) ", self.cmd("review", run, "--list"))
+
+    def test_verified_bootstrap_note_carries_evidence_in_its_team_proposal(self):
+        self.push(note_evidence.FILE, pretty_json(dict(schema=note_evidence.SCHEMA, repos=["acme/shop-ios"], notes={})))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        run = self.scan()
+        key, = self.ids(run)
+        before = set(self.proposals())
+        self.cmd("review", run, answers=["edit", "First reviewed explanation.", "Cart team", "y"])
+        self.cmd("propose", run, answers=["y"])
+        branch, = set(self.proposals()) - before
+        name = f"bootstrap/{key}.md"
+        self.assertIn(note_evidence.FILE, self.git(self.remote, "diff", "--name-only", "main", branch))
+        self.merge(branch)
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.assertIn("First reviewed explanation.", self.tug(self.ios, "notes", "--show", name)[1])
+        self.assertIn("Accepted run " + run, self.cmd("start", self.plan("--path", CART.rstrip("/"))))
+        (self.ios / LOAD).write_text(NEW, encoding="utf-8")
+        self.assertNotIn("Forced error handling", self.tug(self.ios, "notes", LOAD)[1])
+        again = self.scan("// revised implementation\n" + RISK)
+        self.assertIn(key, self.ids(again))
+        self.cmd("review", again, "--finding", key, answers=["edit", "Second reviewed explanation.", "y"])
+        before = set(self.proposals())
+        self.cmd("propose", again, "--finding", key, answers=["y"])
+        branch, = set(self.proposals()) - before
+        self.merge(branch)
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        active = self.tug(self.ios, "notes", "--show", name)[1]
+        self.assertIn("Second reviewed explanation.", active)
+        self.assertNotIn("First reviewed explanation.", active)
 
     def test_selection_merge_distribution_and_human_edits(self):
         run = self.scan(OLD + RISK)

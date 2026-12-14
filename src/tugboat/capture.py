@@ -22,7 +22,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import apprepo, formats, frontmatter, teamcopy, teampr
+from tugboat import apprepo, formats, frontmatter, note_evidence, paths, teamcopy, teampr
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
 from tugboat.strict_json import pretty_json, read_json_file
@@ -96,6 +96,7 @@ def _read_state(repo: Path) -> dict[str, Any]:
         return empty
     accepted = data.get("accepted")
     dropped = data.get("dropped")
+    evidence = data.get("evidence")
     if isinstance(accepted, dict):
         empty["accepted"] = {name: mark for name, mark in accepted.items() if isinstance(name, str) and isinstance(mark, str)}
     if isinstance(dropped, list):
@@ -104,6 +105,15 @@ def _read_state(repo: Path) -> dict[str, Any]:
             for entry in dropped
             if isinstance(entry, dict) and isinstance(entry.get("fingerprint"), str) and isinstance(entry.get("title"), str)
         ]
+    if isinstance(evidence, dict):
+        saved = {}
+        for name, entry in evidence.items():
+            try:
+                saved[note_evidence.note_name(name)] = note_evidence.validate_entry(entry)
+            except DataError:
+                continue
+        if saved:
+            empty["evidence"] = saved
     return empty
 
 
@@ -138,6 +148,10 @@ def _read(file: Path, github: str | None) -> dict[str, Any]:
         raw = handle.read(MAX_DRAFT_BYTES + 1)
     if len(raw) > MAX_DRAFT_BYTES:
         raise DataError(f"is larger than {MAX_DRAFT_BYTES // 1024} KB")
+    return _parse_draft(raw, github)
+
+
+def _parse_draft(raw: bytes, github: str | None) -> dict[str, Any]:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -236,7 +250,8 @@ def _remove(repo: Path, draft: Draft) -> None:
     _prune(file.parent, apprepo.local_folder(repo))
 
 
-def accept(repo: Path, github: str | None, names: list[str]) -> list[Draft]:
+def accept(repo: Path, github: str | None, names: list[str], *, sources: list[str] | None = None,
+           watches: dict | None = None) -> list[Draft]:
     """The developer accepted these drafts as they are now. A later edit must be accepted again."""
     picked = _pick(scan(repo, github), names)
     for draft in picked:
@@ -245,10 +260,29 @@ def accept(repo: Path, github: str | None, names: list[str]) -> list[Draft]:
         if draft.status == SAME:
             raise TugError(f"the team repo already has {draft.name} with this content, so there is nothing to accept. Nothing was accepted.")
     state = _read_state(repo)
+    evidence = state.get("evidence", {})
+    if watches and any(watches.values()) and not sources:
+        raise TugError("add --evidence for the app files that support the watched note")
+    if sources:
+        if len(picked) != 1:
+            raise TugError("accept one draft at a time when recording evidence")
+        manifest = note_evidence.load(teamcopy.copy_path(repo))
+        if not github or not manifest or not note_evidence.enabled(manifest, github):
+            raise TugError("this app needs an approved note evidence policy. Run tug sync to check the team copy")
+        draft, = picked
+        raw = _reviewed_draft(repo, github, draft)
+        evidence[draft.name] = note_evidence.reviewed_snapshot(repo, github, sources, hashlib.sha256(raw).hexdigest(),
+                                                             prior=manifest["notes"].get(draft.name), **(watches or {}))
     for draft in picked:
         state["accepted"][draft.name] = draft.fingerprint
+        if not sources:
+            evidence.pop(draft.name, None)
         # The developer took it after all, so it is no longer a dropped proposal.
         state["dropped"] = [entry for entry in state["dropped"] if entry["fingerprint"] != draft.fingerprint]
+    if evidence:
+        state["evidence"] = evidence
+    else:
+        state.pop("evidence", None)
     _write_state(repo, state)
     return picked
 
@@ -260,6 +294,7 @@ def drop(repo: Path, github: str | None, names: list[str]) -> list[Draft]:
     known = {entry["fingerprint"] for entry in state["dropped"]}
     for draft in picked:
         state["accepted"].pop(draft.name, None)
+        state.get("evidence", {}).pop(draft.name, None)
         if draft.fingerprint and draft.fingerprint not in known:
             state["dropped"].append(
                 {"fingerprint": draft.fingerprint, "name": draft.name, "title": draft.title, "paths": list(draft.paths), "date": today().isoformat()}
@@ -284,6 +319,47 @@ def ready_to_propose(drafts: list[Draft], name: str | None) -> list[Draft]:
     return notes
 
 
+def _reviewed_draft(repo: Path, github: str | None, draft: Draft) -> bytes:
+    try:
+        raw = note_evidence.read_file(drafts_folder(repo), draft.name, MAX_DRAFT_BYTES)
+    except OSError as error:
+        raise DataError(f"{draft.name} could not be read. Review the draft again") from error
+    if fingerprint(_parse_draft(raw, github)) != draft.fingerprint:
+        raise DataError(f"{draft.name} changed. Review and accept it again")
+    return raw
+
+
+def _with_evidence(repo: Path, address: TeamRepoAddress, github: str | None, changes: dict[str, bytes | None],
+                   evidence: dict) -> tuple[str, dict[str, str]]:
+    from tugboat import bootstrap_source, note_watches
+
+    state = teamcopy.read_state(repo)
+    if not state or state["team_repo"] != address.url:
+        raise DataError("run tug sync before proposing reviewed evidence")
+    clone = paths.team_repo_clone(address)
+    base = state["revision"]
+    policy = note_evidence.approved(clone, base, github)
+    if policy is None:
+        raise DataError("this app needs an approved note evidence policy. Run tug sync to check the team copy")
+    manifest, blob = policy
+    checkout = note_evidence.Checkout(repo, {p for entry in evidence.values() for p in entry["files"]})
+    inputs = note_watches.Review(repo, github, checkout.commit) if github and checkout.commit else None
+    rechecks = {note_evidence.FILE: blob}
+    for path, raw in changes.items():
+        entry = evidence.get(path.removeprefix(f"{NOTES}/"))
+        if entry:
+            if raw is None or hashlib.sha256(raw).hexdigest() != entry["note_sha256"]:
+                raise DataError(f"{path} changed. Review and accept it with evidence again")
+            problem = checkout.problem(entry["files"]) or (inputs.problem(entry) if inputs else None)
+            if problem:
+                raise DataError(f"{path} needs review because {problem}. Review and accept it with evidence again")
+        for previous, mode, oid, _ in bootstrap_source.tree(clone, base, path):
+            if previous == path and mode == "100644":
+                rechecks[path] = oid
+    changes[note_evidence.FILE] = note_evidence.updated_manifest(manifest, evidence)
+    return base, rechecks
+
+
 def propose(repo: Path, github: str | None, address: TeamRepoAddress, *, task: str | None = None, name: str | None = None) -> Outcome:
     """Open one team repo pull request with the chosen note or all accepted drafts."""
     drafts = scan(repo, github)
@@ -305,11 +381,19 @@ def propose(repo: Path, github: str | None, address: TeamRepoAddress, *, task: s
     for draft in notes:
         lines.append(f"- {'Changes' if draft.replaces else 'Adds'} `{draft.team_path}`: {draft.title}. Covers {', '.join(f'`{path}`' for path in draft.paths)}.")
     lines += ["", "Check each note against the code before merging."]
-    changes: dict[str, bytes | None] = {draft.team_path: (drafts_folder(repo) / draft.name).read_bytes() for draft in notes}
-    proposal = teampr.propose(address, title=title, body="\n".join(lines), changes=changes, name=f"notes-{label}" if label else "notes")
+    changes: dict[str, bytes | None] = {draft.team_path: _reviewed_draft(repo, github, draft) for draft in notes}
+    saved = _read_state(repo).get("evidence", {})
+    evidence = {draft.name: saved[draft.name] for draft in notes if draft.name in saved}
+    base = rechecks = None
+    if evidence:
+        base, rechecks = _with_evidence(repo, address, github, changes, evidence)
+        lines += ["", "Check the recorded app commit and exact evidence paths for each note with an evidence entry."]
+    proposal = teampr.propose(address, title=title, body="\n".join(lines), changes=changes,
+                              name=f"notes-{label}" if label else "notes", create_at=base, rechecks=rechecks)
     state = _read_state(repo)
     for draft in notes:
         state["accepted"].pop(draft.name, None)
+        state.get("evidence", {}).pop(draft.name, None)
         _remove(repo, draft)
     _write_state(repo, state)
     return Outcome(proposal, tuple(notes), tuple(draft for draft in drafts if draft not in notes))

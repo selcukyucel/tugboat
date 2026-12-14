@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Tugboat · Product and engineering pitch</title>
+<style>
+:root {
+  --paper: #f5f5f0;
+  --white: #fff;
+  --ink: #141e34;
+  --muted: #4c5b6b;
+  --line: #cdd5d6;
+  --blue: #174bca;
+  --soft: #e7edff;
+  --dark: #101b33;
+  --lime: #ddfb99;
+  --teal: #a4ecdf;
+  --radius: 14px;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 62px; scroll-padding-bottom: 60px; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+button, a { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .42; }
+a { color: var(--blue); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid #587bff; outline-offset: 4px; }
+.slide :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+[hidden] { display: none !important; }
+h1, h2, h3, p, dl, dd, ul, ol { margin: 0; }
+h1, h2, h3 { text-wrap: balance; }
+p, dd { line-height: 1.48; }
+code { font: inherit; font-weight: 700; overflow-wrap: anywhere; }
+.chrome { position: sticky; z-index: 5; top: 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+.bar, .foot-inner { max-width: 1600px; margin: auto; padding: 0 clamp(18px, 4.4vw, 76px); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bar { min-height: 58px; }
+.brand {
+  display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none;
+  font-weight: 800; font-size: 19px; letter-spacing: -.035em;
+}
+.mark { width: 19px; height: 19px; border-radius: 5px; background: var(--blue); color: white; display: grid; place-items: center; }
+.mark::before { content: ""; width: 8px; height: 8px; border: 1.5px solid currentColor; border-top-width: 3px; transform: rotate(-15deg); }
+.chrome-actions, .arrows { display: flex; align-items: center; gap: 7px; }
+.control {
+  padding: 8px 12px; min-height: 40px; border-radius: 8px; border: 1px solid var(--line);
+  background: transparent; color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.control:hover:not(:disabled) { background: #e4e8e8; }
+.progress { height: 3px; background: #e4e8e8; }
+.progress > div { height: 3px; background: var(--blue); width: 12.5%; transition: width .2s ease; }
+main { min-height: calc(100svh - 122px); overflow-anchor: none; }
+.slide {
+  width: min(100%, 1600px); margin: auto;
+  min-height: calc(100svh - 122px);
+  padding: clamp(28px, 4.4vh, 60px) clamp(18px, 4.4vw, 76px);
+  animation: enter .22s ease-out;
+}
+@keyframes enter { from { opacity: .4; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.eyebrow { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--blue); margin-bottom: 10px; }
+h2 { font-size: clamp(34px, 4.8vw, 71px); line-height: .99; letter-spacing: -.057em; max-width: 1050px; }
+.lead { margin-top: 13px; color: var(--muted); font-size: clamp(17px, 1.65vw, 23px); max-width: 850px; }
+.slide-body { margin-top: clamp(20px, 3.5vh, 40px); }
+h3 { font-size: clamp(20px, 2vw, 30px); line-height: 1.08; letter-spacing: -.033em; }
+.dark { color: var(--white); background: var(--dark); width: 100%; }
+.dark .eyebrow { color: var(--lime); }
+.dark .lead { color: #c6d3eb; }
+.dark-inner { max-width: 1458px; margin: auto; }
+.cover {
+  position: relative; isolation: isolate; display: grid; align-content: center; overflow: hidden;
+  background: radial-gradient(ellipse at 90% 73%, #213c77, transparent 56%), var(--dark);
+}
+.cover .dark-inner { width: 100%; }
+.cover-copy { position: relative; z-index: 1; max-width: 820px; }
+.cover h1 { font-size: clamp(85px, 15vw, 233px); line-height: .8; letter-spacing: -.08em; margin: 24px 0 23px -.055em; }
+.cover .lead { color: #e1e9ff; max-width: 590px; font-size: clamp(23px, 3.1vw, 45px); line-height: 1.12; letter-spacing: -.036em; }
+.cover .caption { color: #b9c9e8; margin-top: 15px; font-size: clamp(15px, 1.45vw, 20px); max-width: 510px; }
+.cta {
+  display: inline-flex; align-items: center; gap: 15px; margin-top: 30px; min-height: 48px; border: 0;
+  background: var(--lime); color: #172721; border-radius: 8px; padding: 11px 17px; font-weight: 800; text-decoration: none;
+}
+.cta:hover { background: #f0ffc8; }
+.contours { position: absolute; z-index: -1; top: 0; right: 0; width: 58%; height: 100%; overflow: hidden; pointer-events: none; }
+.contours i {
+  position: absolute; right: -23%; top: 15%; width: 79%; height: 71%; border: 1px solid #7199ed66;
+  border-left-color: #a8ceffad; border-radius: 34% 64% 58% 45%;
+  transform: rotate(-22deg) scale(var(--scale));
+}
+.contours i:nth-child(4n) { border-color: #a4ecdf78; }
+.cols { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(22px,4.5vw,66px); }
+.value { border-top: 2px solid var(--ink); padding: 18px 0 0; }
+.value p { margin-top: 10px; color: var(--muted); font-size: clamp(17px,1.45vw,22px); }
+.value dl { margin-top: 22px; }
+.value dl > div { display: grid; grid-template-columns: 105px 1fr; gap: 12px; border-top: 1px solid var(--line); padding: 12px 0; }
+.value dt { font-weight: 800; }
+.value dd { color: var(--muted); }
+.sample { margin-top: clamp(17px,3vh,35px); padding: 15px 18px; background: var(--soft); border-left: 3px solid var(--blue); }
+.sample p { margin-top: 4px; }
+.layout { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(240px, 1fr); gap: 18px; align-items: stretch; }
+.map { min-width: 0; }
+.map-head, .route {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(46px,.38fr) minmax(0,1fr) minmax(46px,.38fr) minmax(0,1fr);
+  gap: 4px; align-items: center;
+}
+.map-head { margin-bottom: 7px; color: var(--muted); font-size: 13px; font-weight: 800; }
+.map-head span:nth-child(2) { grid-column: 3; }
+.map-head span:nth-child(3) { grid-column: 5; }
+.route {
+  width: 100%; text-align: left; border: 1px solid transparent; border-radius: 10px;
+  min-height: 64px; background: transparent; color: var(--ink); padding: 4px 0;
+}
+.route:hover .node { border-color: #8598b7; }
+.route[aria-pressed=true] .node { background: var(--soft); border-color: #6984d8; }
+.route[aria-pressed=true] .edge { color: var(--blue); }
+.node { background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px; display: flex; flex-direction: column; gap: 3px; height: 100%; justify-content: center; }
+.node b { font-size: clamp(12px, 1.2vw, 17px); line-height: 1.12; }
+.node small { color: var(--muted); font-size: clamp(10px,.95vw,13px); overflow-wrap: anywhere; }
+.edge { text-align: center; display: grid; color: var(--muted); font-size: 10px; line-height: 1.04; font-weight: 700; }
+.edge i { font-size: 23px; font-style: normal; line-height: 1; }
+.inspector {
+  padding: clamp(15px,2vw,24px); border-radius: var(--radius); border: 1px solid var(--line);
+  background: #edf1ee; display: flex; flex-direction: column; gap: 11px; min-width: 0;
+}
+.inspector .eyebrow { margin: 0; }
+.inspector p, .inspector li { font-size: clamp(15px, 1.25vw, 18px); }
+.inspector ul { padding-left: 17px; line-height: 1.35; }
+.inspector li + li { margin-top: 5px; }
+.inspector .locator { margin-top: auto; font-size: 13px; padding-top: 4px; color: var(--muted); }
+.flow-layout { grid-template-columns: minmax(0,1fr) minmax(0,1.46fr); }
+.flow { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; list-style: none; padding: 0; align-self: start; }
+.step {
+  width: 100%; height: 100%; min-height: 71px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: white; text-align: left; color: var(--ink);
+}
+.step span { display: block; font-size: 11px; color: var(--blue); font-weight: 800; margin-bottom: 4px; }
+.step b { font-size: clamp(14px,1.3vw,19px); line-height: 1.12; display: block; }
+.step:hover { border-color: var(--blue); }
+.step[aria-pressed=true] { background: var(--blue); border-color: var(--blue); color: white; }
+.step[aria-pressed=true] span { color: #e2eaff; }
+.flow-detail { background: white; }
+.flow-detail h3 { margin-bottom: 12px; }
+.flow-detail .locator { margin-top: 8px; }
+.flow-detail dl { display: grid; grid-template-columns: 84px 1fr; gap: 6px 12px; font-size: clamp(14px,1.18vw,17px); line-height: 1.35; }
+.flow-detail dt { font-weight: 800; }
+.flow-detail dd { line-height: inherit; }
+.flow-next { align-self: start; margin-top: auto; color: var(--blue); background: var(--soft); border-color: #c0cff7; }
+.flow-next:hover:not(:disabled) { background: #d7e2ff; }
+.controls { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 13px; }
+.toggle {
+  border: 1px solid #adb8c2; background: white; color: var(--ink); border-radius: 8px;
+  min-height: 42px; padding: 7px 12px; font-size: 14px; font-weight: 700;
+}
+.toggle:hover { border-color: var(--blue); }
+.toggle[aria-pressed=true] { background: var(--soft); border-color: var(--blue); color: #153b9f; }
+.dark .toggle { background: #1d2b49; border-color: #7183a8; color: #edf2ff; }
+.dark .toggle:hover { border-color: var(--lime); }
+.dark .toggle[aria-pressed=true] { color: #172721; background: var(--lime); border-color: var(--lime); }
+.check-grid { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 18px; }
+.status-list { border-top: 1px solid #7183a8; }
+.status-row {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "title status" "detail detail";
+  gap: 5px 8px; padding: 10px 0; border-bottom: 1px solid #586b90; align-items: center;
+}
+.status-row b { grid-area: title; }
+.status-row p { grid-area: detail; color: #c6d3eb; font-size: 14px; }
+.badge { grid-area: status; align-self: start; border-radius: 5px; padding: 3px 6px; font-size: 12px; font-weight: 800; color: #151f33; background: #e5eaf5; }
+.badge[data-status=passed], .badge[data-status=met], .badge[data-status=current] { background: var(--teal); }
+.badge[data-status=failed], .badge[data-status="not met"], .badge[data-status=stale] { background: #ffc4b8; }
+.badge[data-status=blocked], .badge[data-status=unverified], .badge[data-status=untested] { background: #ffdfa0; }
+.decision { background: #1c2d50; color: white; border-color: #586b90; }
+.decision .locator { color: #c6d3eb; }
+.handoff { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr); gap: 24px; margin-bottom: 22px; }
+.hop { border-top: 2px solid var(--blue); padding-top: 10px; }
+.hop b { display: block; font-size: clamp(17px,1.8vw,25px); letter-spacing: -.025em; margin-bottom: 4px; }
+.hop p { color: var(--muted); }
+.handoff-status .status-list { border-color: var(--line); }
+.handoff-status .status-row { border-color: var(--line); }
+.handoff-status .status-row p { color: var(--muted); }
+.handoff-status .inspector { justify-content: center; }
+.coverage { border-collapse: collapse; width: 100%; text-align: left; }
+.coverage th, .coverage td { padding: 10px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: clamp(14px,1.25vw,18px); line-height: 1.32; }
+.coverage thead th { border-bottom: 2px solid var(--ink); color: var(--muted); font-size: 13px; }
+.coverage tbody th { width: 24%; }
+.coverage td { color: var(--muted); }
+.pilot { display: grid; grid-template-columns: 1fr 1.14fr; gap: clamp(24px,5vw,80px); }
+.pilot h3 { margin-bottom: 12px; }
+.pilot ul { padding: 0; list-style: none; }
+.pilot li { border-top: 1px solid var(--line); padding: 11px 0; line-height: 1.35; }
+.pilot li b { display: block; margin-bottom: 3px; }
+.pilot li span { color: var(--muted); }
+.outcome { padding: 19px; border-radius: var(--radius); background: var(--dark); color: white; }
+.outcome h3 { color: var(--lime); }
+.outcome li { border-color: #586b90; }
+.outcome li span { color: #d4dff0; }
+.outcome p { margin-top: 10px; color: #d4dff0; }
+.foot { position: sticky; z-index: 5; bottom: 0; background: var(--paper); border-top: 1px solid var(--line); }
+.foot-inner { min-height: 59px; }
+.counter { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.position { color: var(--muted); font-size: 13px; }
+dialog { width: min(610px,calc(100% - 28px)); max-height: 84vh; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); color: var(--ink); box-shadow: 0 18px 76px #101b3361; }
+dialog::backdrop { background: #111e3aba; }
+.dialog-head { position: sticky; top: 0; background: var(--paper); padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dialog-head h2 { font-size: 26px; letter-spacing: -.04em; }
+.dialog-body { padding: 18px 20px; }
+.dialog-body p + p, .dialog-body h3, .dialog-body ul { margin-top: 12px; }
+.dialog-body h3 { font-size: 19px; }
+.dialog-body ul { padding-left: 19px; line-height: 1.5; }
+.dialog-body li + li { margin-top: 5px; }
+.contents-list { padding: 0; list-style: none; }
+.contents-list a { display: block; padding: 10px; text-decoration: none; border-radius: 6px; color: var(--ink); }
+.contents-list a:hover, .contents-list a[aria-current=page] { background: var(--soft); color: var(--blue); }
+.contents-list span { display: inline-block; margin-right: 12px; font-variant-numeric: tabular-nums; }
+@media (min-width: 791px) and (max-height: 820px) {
+  .slide { padding-top: 26px; padding-bottom: 24px; }
+  h2 { font-size: clamp(42px, 4.2vw, 56px); }
+  .lead { font-size: 19px; }
+  .slide-body { margin-top: 21px; }
+  .value p { font-size: 18px; }
+  .value dl { margin-top: 13px; }
+  .value dl > div { padding: 9px 0; }
+  .sample { margin-top: 17px; }
+  .inspector { padding: 15px; }
+  .inspector p, .inspector li { font-size: 15px; }
+  .coverage th, .coverage td { font-size: 15px; padding-block: 8px; }
+}
+@media (max-width: 790px) {
+  .layout, .check-grid { grid-template-columns: 1fr; }
+  .map-head span { font-size: 11px; }
+  .cover .contours { width: 85%; opacity: .65; }
+  .position { display: none; }
+}
+@media (max-width: 530px) {
+  html { scroll-padding-top: 54px; }
+  .bar, .foot-inner { padding: 0 12px; gap: 5px; }
+  .bar { min-height: 50px; }
+  .brand { font-size: 16px; gap: 6px; }
+  .chrome-actions, .arrows { gap: 4px; }
+  .control { padding: 6px 8px; font-size: 12px; }
+  main, .slide { min-height: calc(100svh - 114px); }
+  .slide { padding: 24px 14px 28px; }
+  .cols, .pilot { grid-template-columns: 1fr; }
+  .map-head, .route { grid-template-columns: minmax(0,1fr) 30px minmax(0,1fr) 30px minmax(0,1fr); gap: 2px; }
+  .node { padding: 6px 4px; }
+  .edge { font-size: 8px; overflow-wrap: anywhere; }
+  .edge i { font-size: 19px; }
+  .handoff { gap: 10px; }
+  .handoff p { font-size: 13px; }
+  .coverage th, .coverage td { padding: 8px 5px; font-size: 13px; }
+  .cover h1 { font-size: clamp(70px,18vw,104px); }
+}
+@media (max-width: 350px) {
+  #fullscreen { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media print {
+  @page { size: landscape; margin: 9mm; }
+  .chrome, .foot, dialog, .cta, .flow-next { display: none !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  main { min-height: 0; }
+  .slide, .slide[hidden] { display: block !important; min-height: 0; break-after: page; padding: 16px; animation: none; }
+  .slide:last-child { break-after: auto; }
+  .cover { padding-top: 100px; padding-bottom: 120px; }
+  h2 { font-size: 43px; }
+  .slide-body { margin-top: 16px; }
+  .layout { grid-template-columns: minmax(0,2.3fr) minmax(0,1fr); }
+  .flow-layout, .check-grid { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<header class="chrome">
+  <div class="bar">
+    <a class="brand" href="#cover"><span class="mark" aria-hidden="true"></span>Tugboat</a>
+    <div class="chrome-actions">
+      <button class="control" id="open-contents" type="button">Slides</button>
+      <button class="control" id="open-notes" type="button">Notes &amp; sources</button>
+      <button class="control" id="fullscreen" type="button" hidden>Full screen</button>
+    </div>
+  </div>
+  <div class="progress" aria-hidden="true"><div id="progress"></div></div>
+</header>
+
+<main id="deck">
+  <section class="slide dark cover" data-slide="cover" data-title="Pitch" aria-labelledby="title-cover">
+    <div class="contours" aria-hidden="true">
+      <i style="--scale: .7"></i><i style="--scale: .81"></i><i style="--scale: .92"></i>
+      <i style="--scale: 1.03"></i><i style="--scale: 1.14"></i><i style="--scale: 1.25"></i>
+      <i style="--scale: 1.36"></i><i style="--scale: 1.47"></i><i style="--scale: 1.58"></i>
+      <i style="--scale: 1.69"></i><i style="--scale: 1.8"></i><i style="--scale: 1.91"></i>
+    </div>
+    <div class="dark-inner">
+      <div class="cover-copy">
+        <p class="eyebrow">Product and engineering</p>
+        <h1 id="title-cover" tabindex="-1">Tugboat</h1>
+        <p class="lead">Trace an AI-assisted mobile change from story to QA.</p>
+        <p class="caption">One Git team repo supplies the rules and stores the task history. The developer decides what happens next.</p>
+        <a class="cta" href="#value">Start the pitch <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="value" data-title="Value" aria-labelledby="title-value" hidden>
+    <p class="eyebrow">The case for Tugboat</p>
+    <h2 id="title-value" tabindex="-1">Give QA evidence for the exact change</h2>
+    <p class="lead">Tugboat links the story, local checks, code review and acceptance evidence to the app’s code revision.</p>
+    <div class="slide-body cols">
+      <div class="value">
+        <h3>Product and QA</h3>
+        <p>Keep the story’s original acceptance criteria visible through handoff.</p>
+        <dl>
+          <div><dt>Product</dt><dd>See which criteria have evidence and which still need a decision.</dd></div>
+          <div><dt>QA</dt><dd>Get a pack with risks, suggested tests, build details and flags where available.</dd></div>
+        </dl>
+      </div>
+      <div class="value">
+        <h3>Engineering</h3>
+        <p>Give the agent a local copy of approved team rules and project knowledge.</p>
+        <dl>
+          <div><dt>Developer</dt><dd>Review checks, code analysis and acceptance together before choosing the next step.</dd></div>
+          <div><dt>Teammate</dt><dd>Use the task brief to resume from verified records and a handover note.</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="sample">
+      <strong>Example story used in this pitch</strong>
+      <p>Show the delivery fee before the customer places the order.</p>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="topology" data-title="Topology" aria-labelledby="title-topology" hidden>
+    <p class="eyebrow">System topology</p>
+    <h2 id="title-topology" tabindex="-1">One team repo, two branches</h2>
+    <p class="lead">Tugboat runs on the developer’s Mac. Select a row to trace what moves between systems.</p>
+    <div class="slide-body layout">
+      <div class="map" role="group" aria-label="Data paths">
+        <div class="map-head" aria-hidden="true"><span>Remote system</span><span>Developer’s Mac</span><span>Workspace and agent</span></div>
+        <button class="route" data-group="topo" data-key="policy" aria-pressed="true" aria-controls="topo-detail">
+          <span class="node"><b>Team repo</b><small>main</small></span>
+          <span class="edge"><i aria-label="to">→</i> fetch</span>
+          <span class="node"><b>Team clone</b><small>~/.tugboat/<wbr>team-repos/</small></span>
+          <span class="edge"><i aria-label="to">→</i> sync</span>
+          <span class="node"><b>Rules and hooks</b><small>.tugboat/team/ and .claude/</small></span>
+        </button>
+        <button class="route" data-group="topo" data-key="records" aria-pressed="false" aria-controls="topo-detail">
+          <span class="node"><b>Team repo</b><small>records</small></span>
+          <span class="edge"><i aria-label="both ways">↔</i> fetch / push</span>
+          <span class="node"><b>Records worktree</b><small>~/.tugboat/<wbr>records/</small></span>
+          <span class="edge"><i aria-label="both ways">↔</i> via tug</span>
+          <span class="node"><b>Agent session</b><small>Task brief and evidence</small></span>
+        </button>
+        <button class="route" data-group="topo" data-key="app" aria-pressed="false" aria-controls="topo-detail">
+          <span class="node"><b>App repo</b><small>Code, pull requests, CI</small></span>
+          <span class="edge"><i aria-label="both ways">↔</i> Git</span>
+          <span class="node"><b>App checkout</b><small>Task branch or worktree</small></span>
+          <span class="edge"><i aria-label="both ways">↔</i> work</span>
+          <span class="node"><b>Agent session</b><small>Code and local checks</small></span>
+        </button>
+        <button class="route" data-group="topo" data-key="tracker" aria-pressed="false" aria-controls="topo-detail">
+          <span class="node"><b>Story tracker</b><small>Jira or GitHub Projects</small></span>
+          <span class="edge"><i aria-label="both ways">↔</i> API</span>
+          <span class="node"><b>Agent connection</b><small>Developer’s sign-in</small></span>
+          <span class="edge"><i aria-label="both ways">↔</i> story data</span>
+          <span class="node"><b>Agent session</b><small>Story and criteria</small></span>
+        </button>
+      </div>
+      <aside class="inspector" id="topo-detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="workflow" data-title="Daily workflow" aria-labelledby="title-workflow" hidden>
+    <p class="eyebrow">Daily workflow</p>
+    <h2 id="title-workflow" tabindex="-1">Follow one story through delivery</h2>
+    <p class="lead">The developer starts the work. Each report adds evidence for the checkpoint. Select a step to see who acts and what they produce.</p>
+    <div class="slide-body layout flow-layout">
+      <ol class="flow" aria-label="Delivery steps">
+        <li><button class="step" data-group="flow" data-key="0" aria-pressed="true" aria-controls="flow-detail"><span>01</span><b>Pick a story</b></button></li>
+        <li><button class="step" data-group="flow" data-key="1" aria-pressed="false" aria-controls="flow-detail"><span>02</span><b>Start a task</b></button></li>
+        <li><button class="step" data-group="flow" data-key="2" aria-pressed="false" aria-controls="flow-detail"><span>03</span><b>Commit the change</b></button></li>
+        <li><button class="step" data-group="flow" data-key="3" aria-pressed="false" aria-controls="flow-detail"><span>04</span><b>Run local checks</b></button></li>
+        <li><button class="step" data-group="flow" data-key="4" aria-pressed="false" aria-controls="flow-detail"><span>05</span><b>Review the code</b></button></li>
+        <li><button class="step" data-group="flow" data-key="5" aria-pressed="false" aria-controls="flow-detail"><span>06</span><b>Judge criteria</b></button></li>
+        <li><button class="step" data-group="flow" data-key="6" aria-pressed="false" aria-controls="flow-detail"><span>07</span><b>Choose next action</b></button></li>
+        <li><button class="step" data-group="flow" data-key="7" aria-pressed="false" aria-controls="flow-detail"><span>08</span><b>Hand off to QA</b></button></li>
+        <li><button class="step" data-group="flow" data-key="8" aria-pressed="false" aria-controls="flow-detail"><span>GitHub</span><b>Track PR checks</b></button></li>
+      </ol>
+      <div class="inspector flow-detail">
+        <div id="flow-detail" aria-live="polite"></div>
+        <button class="control flow-next" id="flow-next" type="button">Next step <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide dark" data-slide="checkpoint" data-title="Checkpoint demo" aria-labelledby="title-checkpoint" hidden>
+    <div class="dark-inner">
+      <p class="eyebrow">Checkpoint demo</p>
+      <h2 id="title-checkpoint" tabindex="-1">The developer chooses what happens next</h2>
+      <p class="lead">Try four evidence states for the delivery-fee story. Tugboat recommends an action after all three reports are current.</p>
+      <div class="slide-body">
+        <div class="controls" role="group" aria-label="Example evidence states">
+          <button class="toggle" data-group="check" data-key="finding" aria-pressed="true" aria-controls="check-detail">Review finding</button>
+          <button class="toggle" data-group="check" data-key="blocked" aria-pressed="false" aria-controls="check-detail">Device unavailable</button>
+          <button class="toggle" data-group="check" data-key="stale" aria-pressed="false" aria-controls="check-detail">New code change</button>
+          <button class="toggle" data-group="check" data-key="passed" aria-pressed="false" aria-controls="check-detail">All evidence current and clear</button>
+        </div>
+        <div class="check-grid" id="check-detail" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="handover" data-title="Handover" aria-labelledby="title-handover" hidden>
+    <p class="eyebrow">Task continuity</p>
+    <h2 id="title-handover" tabindex="-1">A verified handover carries the record forward</h2>
+    <p class="lead">The next developer gets the last recorded step and the handover note. The task brief shows which evidence still applies.</p>
+    <div class="slide-body">
+      <div class="handoff">
+        <div class="hop"><b>1. Release</b><p>The developer records the next action and any work the next machine cannot fetch.</p></div>
+        <div class="hop"><b>2. Publish</b><p>The developer confirms a signed push of eligible records to the team repo.</p></div>
+        <div class="hop"><b>3. Resume</b><p>The next developer resumes from verified records. The app branch carries the code.</p></div>
+      </div>
+      <div class="controls" role="group" aria-label="Changes after handover">
+        <button class="toggle" data-group="handoff" data-key="same" aria-pressed="true" aria-controls="handoff-detail">Same files</button>
+        <button class="toggle" data-group="handoff" data-key="code" aria-pressed="false" aria-controls="handoff-detail">Changed app files</button>
+        <button class="toggle" data-group="handoff" data-key="rules" aria-pressed="false" aria-controls="handoff-detail">Changed rule</button>
+        <button class="toggle" data-group="handoff" data-key="criteria" aria-pressed="false" aria-controls="handoff-detail">Changed criterion</button>
+      </div>
+      <div class="check-grid handoff-status" id="handoff-detail" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="coverage" data-title="Controls and limits" aria-labelledby="title-coverage" hidden>
+    <p class="eyebrow">Controls and limits</p>
+    <h2 id="title-coverage" tabindex="-1">Local hooks catch mistakes during development</h2>
+    <p class="lead">GitHub branch protection and required checks enforce the merge conditions.</p>
+    <div class="slide-body">
+      <table class="coverage">
+        <thead><tr><th scope="col">Control</th><th scope="col">What Tugboat does</th><th scope="col">Deployment condition</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Agent actions</th><td>Checks recognized writes and shell commands in a configured checkout.</td><td>Copilot needs workspace trust. A Copilot timeout can let the action proceed.</td></tr>
+          <tr><th scope="row">Protected paths</th><td>Claude Code asks the developer. Copilot denies the agent action.</td><td>Apply GitHub branch protection and required review where the team needs enforcement.</td></tr>
+          <tr><th scope="row">CI signals</th><td>Offers secret scanning, a guardrail pack and advisory dependency verification.</td><td>The app repo must enable the workflows. Required merge checks need GitHub configuration.</td></tr>
+          <tr><th scope="row">Product acceptance</th><td>Records evidence for each criterion and flags missing evidence.</td><td>The developer and QA decide whether to accept the story.</td></tr>
+          <tr><th scope="row">Supported setup</th><td>Runs on macOS for iOS and Android projects with a story tracker. Uses Claude Code, Copilot CLI or Copilot in VS Code.</td><td>Check the chosen host and checkout with <code>tug doctor</code>. VS Code hooks are a preview feature per the repository.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="slide" data-slide="pilot" data-title="Pilot decision" aria-labelledby="title-pilot" hidden>
+    <p class="eyebrow">Proposed pilot</p>
+    <h2 id="title-pilot" tabindex="-1">Pilot one app and one real story</h2>
+    <p class="lead">Tugboat is early. Start with one mobile repo, one agent host and two developers.</p>
+    <div class="slide-body pilot">
+      <div>
+        <h3>Who does what</h3>
+        <ul>
+          <li><b>Product</b><span>Pick a story with observable acceptance criteria. Confirm where the tracker stores them.</span></li>
+          <li><b>Engineering</b><span>Set up Tugboat and exercise the checkpoint. Publish the handover and resume on a second Mac.</span></li>
+          <li><b>QA</b><span>Use the pack to test the change. Record which questions still need a developer’s answer.</span></li>
+        </ul>
+      </div>
+      <div class="outcome">
+        <h3>What would justify a wider pilot?</h3>
+        <ul>
+          <li><b>Traceability</b><span>QA can match each criterion to its evidence and the candidate’s commit.</span></li>
+          <li><b>Continuity</b><span>The second developer finds the next action and sees which results still apply.</span></li>
+          <li><b>Team effort</b><span>Record setup time and manual handoff steps. Compare them with the team’s current process.</span></li>
+        </ul>
+        <p><strong>Nominate the app and the pilot owner.</strong></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <p class="counter" id="counter" aria-live="polite">01 / 08</p>
+    <p class="position" id="position">Pitch</p>
+    <nav class="arrows" aria-label="Slide navigation">
+      <button class="control" id="previous" type="button" disabled><span aria-hidden="true">← </span>Previous</button>
+      <button class="control" id="next" type="button">Next<span aria-hidden="true"> →</span></button>
+    </nav>
+  </div>
+</footer>
+
+<dialog id="panel" aria-labelledby="panel-title">
+  <div class="dialog-head">
+    <h2 id="panel-title">Slides</h2>
+    <form method="dialog"><button class="control" type="submit" autofocus>Close</button></form>
+  </div>
+  <div class="dialog-body" id="panel-body"></div>
+</dialog>
+<noscript><p style="padding: 15px">Enable JavaScript to open the slides and interactive examples.</p></noscript>
+
+<script>
+"use strict";
+
+const topology = {
+  policy: {
+    label: "Approved policy",
+    title: "One approved revision",
+    description: "Session start runs a sync. Tugboat fetches team main and copies approved content into the app workspace.",
+    points: [
+      "The team repo holds rules, permissions, knowledge, skills and a project profile.",
+      "Sync generates the files the agent loads. It can use the last fetched revision if the network is unavailable.",
+      "A person merges proposed team changes through a pull request."
+    ],
+    source: "appsync.py · teamcopy.py · hostfiles.py"
+  },
+  records: {
+    label: "Task records",
+    title: "Local first, shared after confirmation",
+    description: "A Git worktree is a second checkout. The records worktree is shared by all app checkouts for this team on the Mac.",
+    points: [
+      "Tugboat writes task claims, reports and checkpoints locally.",
+      "Confirmed publishing pushes eligible records in a signed commit to the records branch.",
+      "Other machines verify the signer and author before using published records."
+    ],
+    source: "recordstore.py · publish.py · recordverify.py"
+  },
+  app: {
+    label: "Source code",
+    title: "The app repo owns the code",
+    description: "The work happens in the app checkout. The app repo remains the source for the branch, pull request and GitHub check results.",
+    points: [
+      "Local checks run against the task candidate.",
+      "The developer opens the app pull request. The agent can record its check status through the GitHub connection."
+    ],
+    source: "checkrun.py · pullrequest.py · README: Pull request checks"
+  },
+  tracker: {
+    label: "Product input",
+    title: "The agent reads the story",
+    description: "The agent uses its existing tracker connection. The profile tells Tugboat where to extract the story’s acceptance criteria.",
+    points: [
+      "The developer selects a story from the assigned list.",
+      "Claude Code asks before each tracker comment. On Copilot, the developer posts the prepared comment."
+    ],
+    source: "README: Picking a story · acceptance.py · pretool.py"
+  }
+};
+
+const workflow = [
+  {
+    title: "Pick a story with clear criteria",
+    who: "Developer and agent",
+    action: "Read assigned work through the tracker connection. Check the selected story for gaps.",
+    output: "Selected story key, link and criteria source.",
+    example: "The delivery fee must appear before the customer places the order.",
+    command: "tug-pick-story · tug-story-ready"
+  },
+  {
+    title: "Claim the task and plan",
+    who: "Developer and Tugboat",
+    action: "Choose the checkout or branch. Agree on the scope with the agent.",
+    output: "Local claim and start event with the story, app commit and team revision.",
+    example: "The developer selects a task branch for the checkout screen change.",
+    command: "tug task start"
+  },
+  {
+    title: "Produce a candidate commit",
+    who: "Agent and developer",
+    action: "Apply the relevant rules and implement the agreed change on the task branch.",
+    output: "An app commit for the checks and reports.",
+    example: "The order summary shows the delivery fee above the Place order button.",
+    command: "App Git task branch"
+  },
+  {
+    title: "Run the configured local checks",
+    who: "Tugboat and the app toolchain",
+    action: "Run the project’s configured build, test and lint steps.",
+    output: "Passed, failed, blocked or untested results, with reasons and local logs.",
+    example: "The checkout test verifies the fee amount on the summary screen.",
+    command: "tug checks run"
+  },
+  {
+    title: "Review the candidate in a separate context",
+    who: "Read-only reviewer agent",
+    action: "Inspect the candidate diff and applicable team rules after checks have results.",
+    output: "Code analysis tied to the candidate. The estate map can identify affected owners.",
+    example: "The reviewer checks the fee display when the order contains a discount.",
+    command: "tug analysis prepare · tug analysis record"
+  },
+  {
+    title: "Match each criterion to evidence",
+    who: "Agent and Tugboat",
+    action: "Extract the tracker’s criteria and judge each one for this candidate.",
+    output: "A criterion report with status and evidence. A missing criterion list blocks the report.",
+    example: "A UI test shows that the correct fee appears before the customer submits the order.",
+    command: "tug acceptance criteria · tug acceptance record"
+  },
+  {
+    title: "Ask the developer for a choice",
+    who: "Developer",
+    action: "Inspect the reports and give an explicit choice. One repair starts a new check and review cycle.",
+    output: "A checkpoint record with the decision or an open question.",
+    example: "The developer requests one correction for discounted orders.",
+    command: "tug checkpoint show · tug checkpoint choose"
+  },
+  {
+    title: "Prepare the QA handoff",
+    who: "Developer, agent and QA",
+    action: "Ask for the QA pack when the change is ready. QA uses the pack to guide testing.",
+    output: "A commit-bound QA pack with criteria, risks, suggested tests and available build details.",
+    example: "QA verifies the fee with a discount and in a supported currency.",
+    command: "tug qa-pack prepare · tug qa-pack record"
+  },
+  {
+    title: "Record the pull request checks",
+    who: "Developer and agent",
+    action: "Open the app pull request in GitHub. The agent records the state and check results of its head commit.",
+    output: "A linked pull request report in the task brief.",
+    example: "The brief shows that a CI test is still running and labels it untested.",
+    command: "tug-pr-status · tug pr record"
+  }
+];
+
+const checkpoints = {
+  finding: {
+    results: [
+      ["Local checks", "passed", "The configured checks completed successfully."],
+      ["Code analysis", "failed", "The fee can show the wrong amount after a discount."],
+      ["Acceptance report", "met", "The UI test covers the criterion on an order without discounts."]
+    ],
+    headline: "Fix one finding",
+    description: "The developer can select the finding and request one correction.",
+    followup: "After the repair commit, run local checks, analysis and acceptance again. Then return to the checkpoint."
+  },
+  blocked: {
+    results: [
+      ["Local test", "blocked", "The required device is unavailable."],
+      ["Code analysis", "passed", "The reviewer found no actionable issue."],
+      ["Acceptance report", "unverified", "The fee timing lacks behavior evidence."]
+    ],
+    headline: "Inspect what is missing",
+    description: "Tugboat recommends inspection. The developer can inspect the missing evidence or choose to pause.",
+    followup: "Run the missing test when a suitable device is available."
+  },
+  stale: {
+    results: [
+      ["Local checks", "stale", "The candidate contains changed app files."],
+      ["Code analysis", "stale", "The prior review covers earlier content."],
+      ["Acceptance report", "stale", "The prior evidence covers earlier content."]
+    ],
+    headline: "Refresh the reports first",
+    description: "The checkpoint holds the decision until the three reports are current.",
+    followup: "Start with local checks for the new commit."
+  },
+  passed: {
+    results: [
+      ["Local checks", "passed", "The configured checks completed successfully."],
+      ["Code analysis", "passed", "The reviewer found no actionable issue."],
+      ["Acceptance report", "met", "The UI test verifies the fee before order submission."]
+    ],
+    headline: "Leave the change as it stands",
+    description: "The developer can confirm the recommendation. Product acceptance remains a decision for the developer and QA.",
+    followup: "The developer can ask for the QA pack when the work is ready."
+  }
+};
+
+const handovers = {
+  same: ["Evidence remains current", "The same app files can keep prior evidence current when the applicable rules and criteria also stay the same.", []],
+  code: ["Refresh the evidence", "A change in the app files makes the prior checks, review, acceptance report and QA pack stale.", [0, 1, 2]],
+  rules: ["Review against the updated rule", "A change to an applicable team rule makes the code analysis stale.", [1]],
+  criteria: ["Judge the updated criterion", "When Tugboat reads changed acceptance criteria, it marks the acceptance report and QA pack stale.", [2]]
+};
+
+const notes = {
+  cover: {
+    cue: "Ask the team how it currently connects a story, a code change and the evidence QA needs.",
+    point: "Tugboat is a Python command-line tool with no hosted service of its own. It uses GitHub and the agent’s existing connections.",
+    links: [["Tugboat overview and requirements", "README.md", 1], ["Package definition and runtime dependencies", "pyproject.toml", 1]]
+  },
+  value: {
+    cue: "Use the delivery-fee example throughout. Ask QA which parts of its current handoff require a follow-up with the developer.",
+    point: "The example is illustrative. The repository describes an early product. This pitch makes no claim about adoption or time saved.",
+    links: [["Task brief and evidence", "README.md", 1015], ["Acceptance report", "README.md", 1412], ["QA pack", "README.md", 1474]]
+  },
+  topology: {
+    cue: "Open Approved policy, then Task records. Follow the arrows for each branch before exploring the app repo and tracker.",
+    point: "In a new project, tug init connects the app and team repos. The first agent session uses a sample story to confirm the criteria source.",
+    links: [
+      ["App setup and tracker criteria source", "README.md", 1149],
+      ["Sync and generated files", "README.md", 1247],
+      ["Team repo layout and branches", "docs/team-repo-contract.md", 223],
+      ["Fetch and refresh order", "src/tugboat/appsync.py", 59],
+      ["Signed publishing", "src/tugboat/publish.py", 249],
+      ["Record verification", "src/tugboat/recordverify.py", 236]
+    ]
+  },
+  workflow: {
+    cue: "Step through the first release of the fee display. Pause at acceptance and ask what evidence QA would trust for the timing criterion.",
+    point: "Opening a chat can be a discussion. A development request starts the delivery loop. Pull request monitoring is a related path after the developer opens the PR.",
+    links: [
+      ["Daily delivery loop", "README.md", 1447],
+      ["Reviewer context and candidate checks", "src/tugboat/analysis.py", 97],
+      ["Criterion intake and evidence", "src/tugboat/acceptance.py", 177],
+      ["QA pack", "README.md", 1474],
+      ["Pull request and checks", "README.md", 1491]
+    ]
+  },
+  checkpoint: {
+    cue: "Select Review finding and ask which single correction the developer would request. Select New code change to show why reports must run again.",
+    point: "These states are examples of the CLI decision rules. A repair needs an explicit choice. The developer confirms record publishing and team proposals separately.",
+    links: [["Checkpoint rules and choices", "README.md", 1429], ["Recommendation rules", "src/tugboat/checkpoint.py", 65], ["Choice validation", "src/tugboat/checkpoint.py", 193]]
+  },
+  handover: {
+    cue: "Ask the second developer to locate the branch and the next action. Change one input at a time to see which report needs a fresh run.",
+    point: "The task claim is advisory. Publish app code separately if another machine needs it. A record can include a reference to the work and its reports.",
+    links: [
+      ["Reconstructing task state", "README.md", 816],
+      ["Release and resume", "README.md", 948],
+      ["Publish eligible records", "README.md", 965],
+      ["Rules for stale results", "src/tugboat/taskstate.py", 220]
+    ]
+  },
+  coverage: {
+    cue: "Confirm which host and checkout the pilot will use. Ask the engineering owner to show that the session and action hooks ran there.",
+    point: "Treat the local checks as help for the developer. Test the selected workspace and configure the required controls on GitHub.",
+    links: [
+      ["Pre-action checks by agent host", "README.md", 586],
+      ["Documented hook limits", "README.md", 625],
+      ["CI guardrail pack", "README.md", 737],
+      ["Setup check", "README.md", 1506]
+    ]
+  },
+  pilot: {
+    cue: "Ask product and engineering to name a pilot owner and an app. Agree when the team will review the three pilot criteria.",
+    point: "The pilot scope and measures are proposals. The repository records some checks against test substitutes and some observations from real sessions.",
+    links: [
+      ["Project maturity and requirements", "README.md", 9],
+      ["Initial setup", "README.md", 1149],
+      ["First agent session", "README.md", 1212]
+    ]
+  }
+};
+
+const slides = Array.from(document.querySelectorAll(".slide"));
+const panel = document.querySelector("#panel");
+const panelTitle = document.querySelector("#panel-title");
+const panelBody = document.querySelector("#panel-body");
+const flowNext = document.querySelector("#flow-next");
+const previous = document.querySelector("#previous");
+const next = document.querySelector("#next");
+let active = 0;
+let activeStep = 0;
+
+function element(tag, content, className) {
+  const node = document.createElement(tag);
+  if (content) node.textContent = content;
+  if (className) node.className = className;
+  return node;
+}
+
+function markSelection(group, key) {
+  for (const button of document.querySelectorAll(`[data-group="${group}"]`)) {
+    button.setAttribute("aria-pressed", String(button.dataset.key === String(key)));
+  }
+}
+
+function showTopology(key) {
+  const route = topology[key];
+  const list = element("ul");
+  for (const point of route.points) list.append(element("li", point));
+  document.querySelector("#topo-detail").replaceChildren(
+    element("p", route.label, "eyebrow"),
+    element("h3", route.title),
+    element("p", route.description),
+    list,
+    element("p", route.source, "locator")
+  );
+}
+
+function showFlow(key) {
+  activeStep = Number(key);
+  const step = workflow[activeStep];
+  const details = element("dl");
+  for (const [term, value] of Object.entries({Owner:step.who, Action:step.action, Output:step.output, Example:step.example})) {
+    details.append(element("dt", term), element("dd", value));
+  }
+  document.querySelector("#flow-detail").replaceChildren(
+    element("h3", step.title),
+    details,
+    element("p", step.command, "locator")
+  );
+  flowNext.disabled = activeStep === workflow.length - 1;
+}
+
+function statusList(results) {
+  const list = element("div", "", "status-list");
+  for (const [name, status, detail] of results) {
+    const row = element("div", "", "status-row");
+    const badge = element("span", status, "badge");
+    badge.dataset.status = status;
+    row.append(element("b", name), badge);
+    if (detail) row.append(element("p", detail));
+    list.append(row);
+  }
+  return list;
+}
+
+function showCheckpoint(key) {
+  const state = checkpoints[key];
+  const decision = element("div", "", "inspector decision");
+  decision.append(
+    element("p", "Tugboat recommendation", "eyebrow"),
+    element("h3", state.headline),
+    element("p", state.description),
+    element("p", state.followup, "locator")
+  );
+  document.querySelector("#check-detail").replaceChildren(statusList(state.results), decision);
+}
+
+function showHandover(key) {
+  const [headline, description, stale] = handovers[key];
+  const results = ["Local checks", "Code analysis", "Acceptance report and QA pack"].map(
+    (name, index) => [name, stale.includes(index) ? "stale" : "current"]
+  );
+  const summary = element("div", "", "inspector");
+  summary.append(element("h3", headline), element("p", description));
+  document.querySelector("#handoff-detail").replaceChildren(statusList(results), summary);
+}
+
+const showInteraction = {topo: showTopology, flow: showFlow, check: showCheckpoint, handoff: showHandover};
+
+function select(group, key) {
+  markSelection(group, key);
+  showInteraction[group](key);
+}
+
+for (const button of document.querySelectorAll("[data-group]")) {
+  button.addEventListener("click", () => select(button.dataset.group, button.dataset.key));
+}
+flowNext.addEventListener("click", () => {
+  if (activeStep >= workflow.length - 1) return;
+  select("flow", activeStep + 1);
+  if (flowNext.disabled) document.querySelector('.step[aria-pressed="true"]').focus();
+});
+select("topo", "policy");
+select("flow", 0);
+select("check", "finding");
+select("handoff", "same");
+
+function showSlide(index, moveFocus) {
+  active = index;
+  slides.forEach((slide, number) => { slide.hidden = number !== index; });
+  const slide = slides[index];
+  document.querySelector("#counter").textContent = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+  document.querySelector("#position").textContent = slide.dataset.title;
+  document.querySelector("#progress").style.width = `${(index + 1) / slides.length * 100}%`;
+  previous.disabled = index === 0;
+  next.disabled = index === slides.length - 1;
+  document.title = `Tugboat · ${slide.dataset.title}`;
+  if (moveFocus) {
+    window.scrollTo(0, 0);
+    slide.querySelector("h1, h2").focus({preventScroll: true});
+  }
+}
+
+function goTo(index) {
+  if (index < 0 || index >= slides.length || index === active) return;
+  history.pushState(null, "", `#${slides[index].dataset.slide}`);
+  showSlide(index, true);
+}
+
+function updateFromLocation(moveFocus) {
+  const index = slides.findIndex(slide => `#${slide.dataset.slide}` === location.hash);
+  showSlide(Math.max(0, index), moveFocus);
+}
+
+document.addEventListener("click", event => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const index = slides.findIndex(slide => `#${slide.dataset.slide}` === link.getAttribute("href"));
+  if (index < 0) return;
+  event.preventDefault();
+  if (panel.open) panel.close();
+  goTo(index);
+});
+window.addEventListener("hashchange", () => updateFromLocation(true));
+previous.addEventListener("click", () => goTo(active - 1));
+next.addEventListener("click", () => goTo(active + 1));
+
+document.addEventListener("keydown", event => {
+  if (panel.open || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const keys = {ArrowLeft: active - 1, PageUp: active - 1, ArrowRight: active + 1, PageDown: active + 1, Home: 0, End: slides.length - 1};
+  if (Object.hasOwn(keys, event.key)) {
+    event.preventDefault();
+    goTo(keys[event.key]);
+  }
+});
+
+document.querySelector("#open-contents").addEventListener("click", () => {
+  panelTitle.textContent = "Slides";
+  const list = element("ol", "", "contents-list");
+  slides.forEach((slide, index) => {
+    const item = element("li");
+    const link = element("a");
+    link.href = `#${slide.dataset.slide}`;
+    if (index === active) link.setAttribute("aria-current", "page");
+    link.append(element("span", String(index + 1).padStart(2, "0")), slide.dataset.title);
+    item.append(link);
+    list.append(item);
+  });
+  panelBody.replaceChildren(list);
+  panel.showModal();
+});
+
+document.querySelector("#open-notes").addEventListener("click", () => {
+  const note = notes[slides[active].dataset.slide];
+  panelTitle.textContent = "Notes and sources";
+  const sources = element("ul");
+  const revision = "180134695d86b29f23658b862f26e6f02cfdb7be";
+  for (const [label, path, line] of note.links) {
+    const item = element("li");
+    const link = element("a", label);
+    link.href = `https://github.com/selcukyucel/tugboat/blob/${revision}/${path}#L${line}`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const location = element("span", ` (${path}, line ${line})`);
+    item.append(link, location);
+    sources.append(item);
+  }
+  panelBody.replaceChildren(
+    element("p", note.cue),
+    element("p", note.point),
+    element("h3", "Tugboat 0.59.1 · revision 1801346"),
+    sources
+  );
+  panel.showModal();
+});
+
+const fullscreen = document.querySelector("#fullscreen");
+if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+  fullscreen.hidden = false;
+  fullscreen.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      fullscreen.hidden = true;
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    fullscreen.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+  });
+}
+
+updateFromLocation(false);
+</script>
+</body>
+</html>

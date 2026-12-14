@@ -122,5 +122,5 @@ def current(repo, address, state: TaskState, now) -> TaskState:
         observed=acceptance.observation(repo, state.task), commit=now.commit,
         team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, state.task["key"]),
-        same_content=taskstate.same_content_in(repo),
+        same_content=taskstate.same_content_in(repo), evidence_cutoff=taskstate.cutoff(),
     ) or state

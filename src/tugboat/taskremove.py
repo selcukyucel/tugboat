@@ -278,7 +278,7 @@ def render_plan(address: TeamRepoAddress, found: Plan) -> str:
         if found.login is not None and set(authors) - {found.login}:
             others = ", ".join(sorted(set(authors) - {found.login}))
             lines.append(f"    Some are by other people ({others}). Removing them takes them away for everyone.")
-        lines.append("    They stay in the branch's Git history.")
+        lines.append("    They stay in the branch's Git history. `tug records history` still shows them, marked as removed.")
     if found.unpublished:
         lines += _records_block(f"  {_count(len(found.unpublished), 'unpublished record')} on this machine:", found.unpublished)
     if found.local:

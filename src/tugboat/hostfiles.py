@@ -347,8 +347,6 @@ def _plan(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str],
     estate_map = estate.load(repo)
     if estate_map.problem:
         problems.append(estate_map.problem)
-    notes = knowledge.load(repo)
-    problems.extend(notes.problems)
     records = decisions.load(repo)
     problems.extend(records.problems)
     registry = agentdefs.load(repo, platform)
@@ -357,6 +355,16 @@ def _plan(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str],
     if protected.problem:
         problems.append(protected.problem)
     remote = detect.remote_address(repo)
+    github = remote.slug if remote else None
+    evidence, evidence_problem = knowledge.evidence_for(repo, github)
+    if evidence is None:
+        notes = knowledge.load(repo)
+        problems.extend(notes.problems)
+        note_section = knowledge.render(notes, github)
+    else:
+        note_section = knowledge.render_evidence_policy()
+        if evidence_problem:
+            problems.append(evidence_problem)
     sections = (
         rules.render(ruleset, state["revision"] if state else None),
         aiuse.render(policy),
@@ -364,7 +372,7 @@ def _plan(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str],
         radar.render(radar_entries, radar_problem, platform),
         storecheck.render(),
         estate.render(estate_map, remote.slug if remote else None),
-        knowledge.render(notes, remote.slug if remote else None),
+        note_section,
         decisions.render(records, remote.slug if remote else None),
         agentdefs.render(registry),
         permissions.render(protected, permissions.has_limits_page(repo)),

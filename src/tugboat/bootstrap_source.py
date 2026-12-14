@@ -180,7 +180,7 @@ def context(repo: Path) -> dict:
                 current=state["revision"] == team, contract=profile.contract(clone))
 
 
-def guidance(ctx: dict) -> dict:
+def guidance(ctx: dict, *, include_notes: bool = True) -> dict:
     """Use the fetched team commit, never uncommitted settings or app instructions."""
     current = dict(notes=[], decisions=[], rules=[], policy=False, register={}, problems=0)
     for path, mode, blob, size in tree(ctx["clone"], ctx["revision"]):
@@ -197,6 +197,8 @@ def guidance(ctx: dict) -> dict:
         elif path.startswith(("policies/company/", "policies/general/", "policies/"+ctx["platform"]+"/")) and path.endswith(".md"):
             kind = "rules"
         else:
+            continue
+        if not include_notes and kind not in {"rules", "decisions"}:
             continue
         try:
             if mode not in ("100644", "100755") or size > 512*1024:

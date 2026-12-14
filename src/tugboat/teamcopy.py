@@ -255,6 +255,8 @@ def _readme(address: TeamRepoAddress, revision: str) -> str:
 
 def refresh_copy(repo: Path, address: TeamRepoAddress, *, force: bool = False) -> CopyReport:
     """Bring the copy in one app repo in line with the fetched team repo. Needs no network."""
+    from tugboat import note_evidence
+
     clone = paths.team_repo_clone(address)
     revision = approved_revision(clone)
     version = str(installed_version())
@@ -283,7 +285,15 @@ def refresh_copy(repo: Path, address: TeamRepoAddress, *, force: bool = False) -
     staging = Path(tempfile.mkdtemp(dir=folder, prefix=COPY_FOLDER + ".", suffix=".new"))
     retired: Path | None = None
     try:
-        files, skipped = _write_copy(_archive(clone, revision), staging / COPY_FOLDER)
+        staged_copy = staging / COPY_FOLDER
+        files, skipped = _write_copy(_archive(clone, revision), staged_copy)
+        marker = staged_copy / note_evidence.FILE
+        if not marker.exists() and git("ls-tree", revision, "--", note_evidence.FILE, cwd=clone):
+            # Git archives can omit files. An omitted policy must fail its check.
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_bytes(b"{}\n")
+            marker.chmod(0o444)
+            files += 1
         if target.exists():
             retired = Path(tempfile.mkdtemp(dir=folder, prefix=COPY_FOLDER + ".", suffix=".old")) / COPY_FOLDER
             os.replace(target, retired)
@@ -325,6 +335,8 @@ def _change_words(change: Change) -> str:
 
 
 def render(report: CopyReport, repo: Path) -> str:
+    from tugboat import detect, knowledge
+
     where = report.path.relative_to(repo).as_posix()
     short = report.revision[:7]
     if not report.refreshed:
@@ -338,7 +350,15 @@ def render(report: CopyReport, repo: Path) -> str:
         lines.append("Nothing that an agent reads changed in the team repo since this repo's last sync.")
     elif report.changes:
         lines.append(f"Changed in the team repo since this repo's last sync ({report.previous_revision[:7]} to {short}):")
-        lines.extend(f"- {_change_words(change)}" for change in report.changes[:MAX_LISTED])
-        if len(report.changes) > MAX_LISTED:
-            lines.append(f"- and {len(report.changes) - MAX_LISTED} more")
+        remote = detect.remote_address(repo)
+        evidence, _ = knowledge.evidence_for(repo, remote.slug if remote else None)
+        changes = report.changes
+        if evidence is not None:
+            changes = tuple(change for change in changes if change.kind != "Note")
+            hidden = len(report.changes) - len(changes)
+            if hidden:
+                lines.append(f"- Knowledge notes changed ({hidden}). Use `tug notes` for current guidance.")
+        lines.extend(f"- {_change_words(change)}" for change in changes[:MAX_LISTED])
+        if len(changes) > MAX_LISTED:
+            lines.append(f"- and {len(changes) - MAX_LISTED} more")
     return "\n".join(lines)

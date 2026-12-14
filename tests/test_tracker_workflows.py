@@ -196,7 +196,7 @@ class TrackerWorkflows(PublishCase):
         self.assertIn("an acceptance criterion changed", err)
         snapshot, = (self.ios / ".tugboat/acceptance/observations").glob("*.json")
         observation = json.loads(snapshot.read_text())
-        self.assertEqual(set(observation), {"at", "digest", "items"})
+        self.assertEqual(set(observation), {"at", "digest", "items", "source"})
         self.assertEqual(observation["items"], [observation["digest"]])
         self.assertRegex(observation["digest"], "^[0-9a-f]{64}$")
         self.command("acceptance", "criteria", data="- New requirement.")

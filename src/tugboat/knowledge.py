@@ -4,10 +4,10 @@ A note is one Markdown file under `knowledge/` in the team repo. Its header
 names an owner, the app repo and the code paths it covers, and the day
 someone last checked it against the code.
 
-The agent does not read the whole base. The instruction file carries an
-index: for each note of this repo, its paths, its title, and its file. The
-command `tug notes <path>...` reads the same index and names the notes that
-cover the paths of a task. The agent reads those notes and no others.
+By default, the instruction file carries an index of paths, titles and
+files. With the evidence policy enabled, the file directs the agent to live
+lookup. The command `tug notes <path>...` names the notes that cover the
+paths of a task.
 
 A note that fails its check is not in the index. That includes a note that
 holds a secret pattern or a raw chat transcript.
@@ -15,11 +15,12 @@ holds a secret pattern or a raw chat transcript.
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import apprepo, formats, frontmatter, globmatch, teamcopy
+from tugboat import apprepo, formats, frontmatter, globmatch, note_conflicts, note_evidence, teamcopy
 from tugboat.errors import DataError
 
 FOLDER = "knowledge"
@@ -41,6 +42,7 @@ class Note(NamedTuple):
     repo: str  # the app repo the note is about, as owner/name
     paths: tuple[str, ...]
     last_verified: str
+    sha256: str
 
 
 class Knowledge(NamedTuple):
@@ -53,16 +55,14 @@ class Match(NamedTuple):
     given: tuple[str, ...]  # the asked paths this note covers
 
 
-def _read(file: Path, name: str) -> Note:
-    with file.open("rb") as handle:
-        raw = handle.read(MAX_NOTE_BYTES + 1)
-    if len(raw) > MAX_NOTE_BYTES:
-        raise DataError(f"is larger than {MAX_NOTE_BYTES // 1024} KB")
+def _read(copy: Path, name: str) -> tuple[Note, str]:
+    raw = note_evidence.read_file(copy, name, MAX_NOTE_BYTES)
     note = formats.validate_note(*frontmatter.parse(raw.decode("utf-8")))
-    return Note(f"{COPY}/{name}", note["title"], note["owner"], note["repo"], tuple(note["paths"]), note["last_verified"])
+    return Note(f"{COPY}/{name}", note["title"], note["owner"], note["repo"],
+                tuple(note["paths"]), note["last_verified"], hashlib.sha256(raw).hexdigest()), note["text"]
 
 
-def load(repo: Path) -> Knowledge:
+def load(repo: Path, *, hide_problem_paths: bool = False) -> Knowledge:
     """Read every note from the app repo's copy of the team repo."""
     copy = teamcopy.copy_path(repo)
     folder = copy / FOLDER
@@ -77,10 +77,13 @@ def load(repo: Path) -> Knowledge:
                     continue
                 name = file.relative_to(copy).as_posix()
                 try:
-                    notes.append(_read(file, name))
+                    notes.append(_read(copy, name)[0])
                 except (OSError, UnicodeDecodeError, DataError) as error:
-                    reason = "is not valid UTF-8" if isinstance(error, UnicodeDecodeError) else str(error)
-                    failed.append(f"the note {name} was not loaded: {reason}")
+                    if hide_problem_paths:
+                        failed.append("a knowledge note could not be loaded. Use `tug notes --inspect` for details")
+                    else:
+                        reason = "is not valid UTF-8" if isinstance(error, UnicodeDecodeError) else str(error)
+                        failed.append(f"the note {name} was not loaded: {reason}")
     problems = failed[:MAX_PROBLEMS]
     if len(failed) > MAX_PROBLEMS:
         problems.append(f"{len(failed) - MAX_PROBLEMS} more notes were not loaded. `tug team check` on the team repo names each one")
@@ -90,6 +93,71 @@ def load(repo: Path) -> Knowledge:
 def notes_of(notes: tuple[Note, ...], github: str | None) -> list[Note]:
     """The notes about one app repo, named as owner/name."""
     return [note for note in notes if github and note.repo.lower() == github.lower()]
+
+
+def evidence_for(repo: Path, github: str | None) -> tuple[dict | None, str | None]:
+    """None uses existing note delivery. An empty map still requires verification."""
+    try:
+        manifest = note_evidence.load(teamcopy.copy_path(repo))
+    except DataError as error:
+        return {}, str(error)
+    if manifest is not None and (github is None or github.lower() in manifest["repos"]):
+        return manifest["notes"], None
+    return None, None
+
+
+def name_of(note: Note) -> str:
+    return note.file.removeprefix(f"{COPY}/{FOLDER}/")
+
+
+def criteria_watch_notice(repo: Path, github: str, task: dict, digest: str | None) -> str | None:
+    entries, _ = evidence_for(repo, github)
+    unverified = {}
+    for name, entry in (entries or {}).items():
+        watch = entry.get("tracker_inputs", {})
+        if watch.get("task") == task and "criteria" in watch and watch["criteria"] != digest:
+            unverified[name] = entry["note_sha256"]
+    if not unverified:
+        return None
+    count = sum(unverified.get(name_of(note)) == note.sha256 for note in notes_of(load(repo).notes, github))
+    if count:
+        return f"Knowledge notes: {count} evidence {'entry needs' if count == 1 else 'entries need'} review for these criteria. Use `tug notes --inspect`."
+    return None
+
+
+def assess(repo: Path, notes: list[Note], evidence: dict) -> dict[Note, str | None]:
+    problems: dict[Note, str | None] = {}
+    reviewed = {}
+    github = notes[0].repo if notes else None
+    conflicts = note_conflicts.active(repo, github, {(name_of(note), note.sha256) for note in notes})
+    for note in notes:
+        entry = evidence.get(name_of(note))
+        conflict = conflicts.get((name_of(note), note.sha256))
+        if conflict:
+            problems[note] = conflict
+        elif entry is None or entry["note_sha256"] != note.sha256:
+            problems[note] = "unverified note version"
+        else:
+            reviewed[note] = entry
+    if reviewed:
+        from tugboat import note_watches
+
+        checkout = note_evidence.Checkout(repo, {path for entry in reviewed.values() for path in entry["files"]})
+        inputs = note_watches.Review(repo, github, checkout.commit) if github and checkout.commit else None
+        for note, entry in reviewed.items():
+            reason = checkout.problem(entry["files"]) or (inputs.problem(entry) if inputs else None)
+            problems[note] = f"needs verification because {reason}" if reason else None
+    return problems
+
+
+def text_of(repo: Path, selected: Note) -> str:
+    try:
+        note, body = _read(teamcopy.copy_path(repo), f"{FOLDER}/{name_of(selected)}")
+    except (OSError, UnicodeError, DataError) as error:
+        raise DataError("the knowledge note could not be read") from error
+    if note.sha256 != selected.sha256:
+        raise DataError("the note changed during lookup. Run the command again")
+    return body
 
 
 def _covers(note: Note, path: str, is_folder: bool) -> bool:
@@ -152,3 +220,18 @@ def render(knowledge: Knowledge, github: str | None) -> str:
         CAPTURE_ADVICE,
     ]
     return "\n".join(lines) + "\n"
+
+
+def render_evidence_policy() -> str:
+    return (
+        "## Knowledge notes\n\n"
+        "Before using a knowledge note, run `tug notes <path>...` for the files or folders of the current task. "
+        "Run `tug notes --show <name>` to read a listed note after a fresh evidence check. "
+        "Use these commands for notes. Do not read archived note files. "
+        "Look up relevant notes again after a code change, sync or fresh tracker read.\n"
+        "If you find a contradiction in a committed app file, report it with "
+        "`tug notes --report-conflict NOTE FILE --reason TEXT`. Describe the discrepancy in one line. "
+        "Tell the developer the report ID and correct any earlier reliance on that note. "
+        "If a note conflicts with an adopted rule, tell the developer which note and rule you found.\n\n"
+        f"{CAPTURE_ADVICE}\n"
+    )

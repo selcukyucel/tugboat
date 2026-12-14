@@ -112,7 +112,7 @@ def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[s
                 lines.append(f"Note: {fetched.note}.")
         listing = recordstore.read_all(address)  # read once, for both checks
         checked = recordverify.load(address, quick=quick, listing=listing)
-        old = expire.note(expire.find(address, listing=listing))
+        old = expire.notice(address, listing)
         if old:
             lines.append(old)
         if checked.unverified:

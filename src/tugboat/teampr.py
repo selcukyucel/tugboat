@@ -89,7 +89,7 @@ def _require_accepted_tool(clone: Path) -> None:
         approved = profile.approved(clone)
     except TugError:
         return  # A profile that cannot be read must not block the pull request that repairs it.
-    if profile.below_minimum(approved):
+    if approved is not None and profile.below_minimum(approved):
         raise TugError(
             f"this project needs tug {formats.minimum_tugboat(approved)} or newer, and this is {installed_version()}. "
             "Update it with `tug update`. Nothing was proposed."
@@ -131,7 +131,7 @@ def _check_additions(tree: Path, base: str, commit: str, changes: dict[str, byte
         data = changes.get(path)
         if rechecks and path in rechecks:
             if action != "M" or old_mode != ":100644" or old_oid != rechecks[path]:
-                raise TugError("The previous note changed. Review the current version.")
+                raise TugError("The previous team file changed. Review the current version.")
         elif action != "A":
             raise TugError("Only new, reviewed files can be proposed.")
         if mode != "100644" or data is None:
@@ -158,14 +158,19 @@ def propose(
 
     `changes` maps a path in the team repo to its new content, or to None to
     remove the file. With create_at, add new files at the reviewed base.
-    Only explicit bootstrap rechecks may extend a note pinned by Git blob ID.
+    Note proposals can update files pinned by Git blob ID at that base.
     Raises TugError, and leaves nothing behind, when the
     proposal cannot be made.
     """
     title = require_text(title, "the title", 150)
-    if rechecks and (not create_at or any(path not in changes or not re.fullmatch(
-            r"knowledge/bootstrap/[0-9a-f]{16}\.md", path) for path in rechecks)):
-        raise TugError("Reassessment requires selected bootstrap notes at a reviewed base.")
+    if rechecks:
+        from tugboat import note_evidence
+
+        if not create_at or any(path not in changes or not path.startswith("knowledge/") for path in rechecks):
+            raise TugError("Note updates require selected files at a reviewed base.")
+        for path in rechecks:
+            if path != note_evidence.FILE:
+                note_evidence.note_name(path.removeprefix("knowledge/"))
     if "\n" in title:
         raise TugError("the title must be one line")
     body = body.strip()
@@ -213,7 +218,7 @@ def propose(
         if create_at and before:
             raise TugError("Fix the team repository checks before proposing new files.")
         if add_guide:
-            changes = team_repo.guide_changes(tree)
+            changes.update(team_repo.guide_changes(tree))
         for path, content in changes.items():
             target = tree / path
             if create_at:
@@ -225,7 +230,7 @@ def propose(
                 if rechecks and path in rechecks:
                     if (content is None or target.is_symlink() or not target.is_file()
                             or git("rev-parse", f"{base}:{path}", cwd=tree) != rechecks[path]):
-                        raise TugError("The previous note changed. Review the current version.")
+                        raise TugError("The previous team file changed. Review the current version.")
                 elif content is None or target.exists() or target.is_symlink():
                     raise TugError(f"Cannot replace an existing team file at {path}.")
             if content is None:

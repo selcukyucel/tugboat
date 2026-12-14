@@ -9,7 +9,7 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import formats, frontmatter, signing
+from tugboat import formats, frontmatter, note_evidence, signing
 from tugboat.errors import DataError, TugError
 from tugboat.strict_json import read_json_file
 from tugboat.version import installed_version
@@ -225,11 +225,29 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
                 if identifier not in eligible:
                     check.error(decisionpolicy.FILE, f"{identifier} is not an eligible adopted rule")
 
+    from tugboat import retention
+
+    check.json_file(retention.FILE, retention.validate, required=False)
     registered_repos = {repo["github"].lower() for repo in profile["app_repos"]} if profile else None
+    evidence = check.json_file(note_evidence.FILE, note_evidence.validate, required=False)
+    if evidence and registered_repos is not None:
+        for repo in sorted(set(evidence["repos"]) - registered_repos):
+            check.error(note_evidence.FILE, f"app repo {repo} is not registered in the project profile")
     for path in _markdown_files(root_path / "knowledge"):
         note = check.markdown(path, formats.validate_note)
         if note is not None and registered_repos is not None and note["repo"].lower() not in registered_repos:
             check.warning(path, f"is about the repo {note['repo']}, which is not in the project profile. No agent will load it.")
+    from tugboat import note_conflicts
+
+    conflicts = root_path / note_conflicts.SHARED_FOLDER
+    if conflicts.is_symlink() or (conflicts.exists() and not conflicts.is_dir()):
+        check.error(conflicts, "expected a note conflict directory")
+    elif conflicts.is_dir():
+        for path in sorted(conflicts.glob("*.json")):
+            report = check.attempt(path, lambda: note_conflicts.validate_shared(
+                read_json_file(path, max_bytes=note_conflicts.MAX_BYTES), path.stem))
+            if report and registered_repos is not None and report["repo"].lower() not in registered_repos:
+                check.error(path, "the conflict report names an unregistered app repo")
 
     decision_ids: dict[str, str] = {}
     for path in _markdown_files(root_path / "decisions"):

@@ -1,9 +1,12 @@
+import json
 import unittest
 
-from tugboat import formats, frontmatter, globmatch, knowledge, secretscan
+from tugboat import formats, frontmatter, globmatch, hook, knowledge, note_conflicts, note_evidence, secretscan
 from tugboat.errors import DataError
+from tugboat.strict_json import pretty_json
 
 from test_formats import NOTE
+from test_init import TEAM, to_contract_2
 from test_rules import RuleCase
 
 # Seeded secrets are put together here, so no file in this repo holds one whole.
@@ -287,6 +290,148 @@ class NotesForTheTaskTests(RuleCase):
         code, _, err = self.notes(other, "README.md")
         self.assertEqual(code, 1)
         self.assertIn("this folder is not set up with Tugboat.", err)
+
+
+class NoteEvidenceTests(RuleCase):
+    name = "login.md"
+    source = "Shop/App.swift"
+    title = "Login retries three times"
+    body = "The login client retries three times."
+
+    def change_app(self, path, text):
+        (self.ios / path).write_text(text, encoding="utf-8")
+        self.git(self.ios, "add", path)
+        self.git(self.ios, "commit", "--quiet", "-m", "change app source")
+
+    def evidence_policy(self, entries, *, repos=None):
+        return note_evidence.FILE, pretty_json({"schema": note_evidence.SCHEMA,
+                                               "repos": repos or ["acme/shop-ios"], "notes": entries})
+
+    def lookup(self, *args, expected=0):
+        code, out, err = self.tug(self.ios, "notes", *args)
+        self.assertEqual(code, expected, (out, err))
+        return out + err
+
+    def test_note_delivery_checks_live_evidence_and_hides_titles_at_startup(self):
+        to_contract_2(self)
+        self.change_app(self.source, "let retries = 3\n")
+        self.adopt(note(self.name, self.title, [self.source], body=self.body),
+                   note("undated.md", "Claim without evidence", [self.source]))
+        self.instructions(self.ios)
+        entries = json.loads(self.lookup("--snapshot", self.name, self.source))
+        self.adopt(self.evidence_policy(entries), note("another.md", "Another claim without evidence", [self.source]))
+        payload = json.dumps({"cwd": str(self.ios), "session_id": "trial", "_tug_codex": True})
+        context = json.loads(hook.session_start(payload))["additionalContext"]
+        generated = (self.ios / ".claude/rules/tugboat.md").read_text()
+        self.assertIn("Knowledge notes changed", context)
+        self.assertIn("tug notes --show", generated)
+        for output in (context, generated):
+            self.assertNotIn(self.title, output)
+            self.assertNotIn("Another claim without evidence", output)
+        self.assertIn(self.title, self.lookup(self.source))
+        self.assertNotIn("Claim without evidence", self.lookup(self.source))
+        self.assertEqual(self.lookup("--show", self.name).strip(), self.body)
+        self.assertIn("unverified note version", self.lookup("--inspect"))
+
+        self.change_app("README.md", "unrelated change\n")
+        self.assertIn(self.title, self.lookup(self.source))
+        (self.ios / self.source).write_text("let retries = 0\n")
+        self.assertNotIn(self.title, self.lookup(self.source))
+        self.assertIn("local evidence changed", self.lookup("--show", self.name, expected=1))
+
+        self.change_app(self.source, "let retries = 0\n")
+        self.assertIn("committed evidence changed", self.lookup("--show", self.name, expected=1))
+        self.assertNotIn(self.title, json.loads(hook.session_start(payload))["additionalContext"])
+        self.git(self.ios, "switch", "--quiet", "--detach", "HEAD^")
+        self.assertEqual(self.lookup("--show", self.name).strip(), self.body)
+        (self.ios / self.source).unlink()
+        self.assertIn("local evidence changed", self.lookup("--show", self.name, expected=1))
+        self.git(self.ios, "restore", "--", self.source)
+        self.git(self.ios, "switch", "--quiet", "work")
+        self.adopt(note(self.name, self.title, [self.source], body="Changed note content."))
+        self.instructions(self.ios)
+        self.assertIn("unverified note version", self.lookup("--show", self.name, expected=1))
+        self.assertNotIn(self.title, self.sync_out)
+
+    def test_invalid_policy_withholds_legacy_notes_and_other_apps_can_opt_in_separately(self):
+        self.adopt(note(self.name, self.title, [self.source]), self.evidence_policy({}, repos=["acme/shop-android"]))
+        self.assertIn(self.title, self.instructions(self.ios))
+        self.adopt((note_evidence.FILE, '{"schema":"tug.note-evidence/2"}\n'))
+        self.assertNotIn(self.title, self.instructions(self.ios))
+        out = self.lookup(self.source)
+        self.assertIn("evidence file is invalid", out)
+        self.assertNotIn(self.title, out)
+        self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
+        code, out, _ = self.tug(self.work, "team", "check", ".")
+        self.assertEqual(code, 1)
+        self.assertIn(note_evidence.FILE, out)
+
+    def test_archive_omission_cannot_enable_legacy_note_delivery(self):
+        self.adopt(note(self.name, self.title, [self.source]), self.evidence_policy({}),
+                   (".gitattributes", "knowledge/evidence.json export-ignore\n"))
+        self.assertNotIn(self.title, self.instructions(self.ios))
+        self.assertIn("evidence file is invalid", self.lookup(self.source))
+
+    def test_local_conflict_hides_only_the_reported_note_version_and_evidence_scope(self):
+        observed = "Shop/Endpoint.swift"
+        self.change_app(observed, "let endpointRetries = 3\n")
+        self.change_app(observed, "let endpointRetries = 0\n")
+        self.adopt(note(self.name, self.title, [self.source], body=self.body))
+        self.instructions(self.ios)
+        entries = json.loads(self.lookup("--snapshot", self.name, self.source))
+        self.adopt(self.evidence_policy(entries))
+        self.instructions(self.ios)
+        argv = ("--report-conflict", self.name, observed, "--reason", "The endpoint has zero retries.")
+        first = self.lookup(*argv)
+        self.assertEqual(first, self.lookup(*argv))
+        self.assertNotIn(self.title, self.lookup(self.source))
+        self.assertIn("disputed by a local report", self.lookup("--show", self.name, expected=1))
+        self.assertIn("disputed by a local report", self.lookup("--inspect"))
+        self.assertEqual(self.lookup("--conflicts").count("The endpoint has zero retries."), 1)
+
+        self.change_app(observed, "let endpointRetries = 3\n")
+        self.assertIn("disputed", self.lookup("--show", self.name, expected=1))
+        self.git(self.ios, "switch", "--quiet", "--detach", "HEAD^^")
+        self.assertIn(self.body, self.lookup("--show", self.name))
+        self.git(self.ios, "switch", "--quiet", "work")
+        self.git(self.ios, "switch", "--quiet", "--detach", "HEAD^")
+        self.assertIn("disputed", self.lookup("--show", self.name, expected=1))
+        self.assertIn("one line", self.lookup("--report-conflict", self.name, observed, "--reason", GITHUB_TOKEN, expected=1))
+
+    def test_team_reviews_report_before_it_affects_another_checkout_and_can_dismiss_it(self):
+        observed = "Shop/Endpoint.swift"
+        content = "let endpointRetries = 0\n"
+        self.change_app(observed, content)
+        self.adopt(note(self.name, self.title, [self.source], body=self.body))
+        self.instructions(self.ios)
+        entries = json.loads(self.lookup("--snapshot", self.name, self.source))
+        self.adopt(self.evidence_policy(entries))
+        self.instructions(self.ios)
+        peer = self.app("peer", {p: (self.ios / p).read_text() for p in (
+            self.source, "Shop.xcodeproj/project.pbxproj", observed)}, "acme/shop-ios")
+        self.ok(peer, "--yes", "--team-repo", TEAM)
+        self.instructions(peer)
+        reply = self.lookup("--report-conflict", self.name, observed, "--reason", "The endpoint has zero retries.")
+        identifier = reply.split()[4].rstrip(".")
+        args = ("notes", "--propose-conflict", identifier)
+        before = set(self.proposals())
+        self.assertEqual(self.tug(self.ios, *args)[0], 1)
+        self.assertEqual(self.tug(self.ios, *args, answers=["n"])[0], 0)
+        self.assertEqual(set(self.proposals()), before)
+        code, out, err = self.tug(self.ios, *args, answers=["y"])
+        self.assertEqual((code, err), (0, ""), out)
+        branch, = set(self.proposals()) - before
+        self.instructions(peer)
+        self.assertEqual(self.tug(peer, "notes", "--show", self.name)[0], 0)
+        self.merge(branch)
+        self.instructions(peer)
+        self.assertIn("conflict confirmed by the team", self.tug(peer, "notes", "--show", self.name)[2])
+        record = f"{note_conflicts.SHARED_FOLDER}/{identifier}.json"
+        row = json.loads(self.git(self.work, "show", f"HEAD:{record}"))
+        self.push(record, pretty_json(dict(row, status="dismissed")))
+        for checkout in (self.ios, peer):
+            self.instructions(checkout)
+            self.assertEqual(self.tug(checkout, "notes", "--show", self.name)[0], 0)
 
 
 if __name__ == "__main__":

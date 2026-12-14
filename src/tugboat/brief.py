@@ -156,6 +156,8 @@ def _result_line(result: Result) -> str:
     summary = f". {one_line(result.summary, 160)}" if result.summary else ""
     if result.stale:
         # The word "stale" leads, so that a quick reader never takes the old status for the present one.
+        if taskstate.EVIDENCE_OUTSIDE_WINDOW in result.stale:
+            return f"- {result.name}: stale, because {' and '.join(result.stale)}. Run the check again before using its result."
         return f"- {result.name}: stale, because {' and '.join(result.stale)}. It was \"{result.status}\" for commit {result.commit[:12]}{summary}"
     note = " (not compared with the tracker's criteria as they are now)" if result.kind in {records.ACCEPTANCE, records.QA_PACK} else ""
     return f"- {result.name}: {result.status}{note}{summary}"
@@ -427,6 +429,7 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
         team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, shown[0].state.task["key"]),
         same_content=taskstate.same_content_in(repo),
+        evidence_cutoff=taskstate.cutoff(at),
     )
     assert judged is not None  # the same records gave a state a moment ago
     return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), observed=observed, at=at, questions=lines)

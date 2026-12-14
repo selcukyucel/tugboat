@@ -278,15 +278,23 @@ class CheckpointTests(unittest.TestCase):
         checkpoint = self.checkpoint()
         kept, expired = taskstate.within_window([*self.old, checkpoint], NOW)
         self.assertEqual((kept, expired), ([checkpoint], 4))
-        state = taskstate.compute(kept, TASK, REPO, commit=COMMIT)
+        state = taskstate.compute(kept, TASK, REPO, commit=COMMIT, evidence_cutoff=taskstate.cutoff(NOW))
         self.assertEqual(state.story, STORY)
         self.assertEqual((state.step, state.next_action), ("checks-run", "Wait for the developer's choice."))
         self.assertEqual(state.pending_choice, "Fix the findings, or leave the code as it is?")
-        self.assertEqual([(item.name, item.status, item.kind, item.at, item.stale) for item in state.results], [("build", "passed", None, stamp(6, "2026-04-14"), ()), ("unit-tests", "failed", "checks", stamp(6, "2026-04-14"), ())])
+        age = (taskstate.EVIDENCE_OUTSIDE_WINDOW,)
+        self.assertEqual([(item.name, item.status, item.kind, item.at, item.stale) for item in state.results], [("build", "passed", None, stamp(6, "2026-04-14"), age), ("unit-tests", "failed", "checks", stamp(6, "2026-04-14"), age)])
+        from tugboat.brief import _result_line
+
+        self.assertNotIn("passed", _result_line(state.results[0]))
         self.assertEqual([(claim.author, claim.machine) for claim in state.claims], [("pat-dev", "pats-macbook")])
         self.assertEqual(state.history, (checkpoint,))
         # The saved results still know what they were made for.
         self.assertEqual({item.stale for item in taskstate.compute(kept, TASK, REPO, commit=OTHER_COMMIT).results}, {("the commit changed",)})
+        fresh = event(1, day="2026-11-01", results=[result("build")])
+        resumed = taskstate.compute([checkpoint, fresh], TASK, REPO, commit=COMMIT, evidence_cutoff=taskstate.cutoff(NOW))
+        self.assertTrue(by_name(resumed)["build"].current)
+        self.assertFalse(by_name(resumed)["unit-tests"].current)
 
     def test_what_a_checkpoint_saves_is_a_valid_event_and_reads_back_the_same(self):
         before = taskstate.compute(self.old, TASK, REPO)

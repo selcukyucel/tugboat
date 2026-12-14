@@ -539,13 +539,15 @@ def git_problem(command: str, cwd: str, shared: tuple[str, ...], current_branch:
     return None
 
 
-def runs_tug(command: str, *words: str, unless_flags: tuple[str, ...] = ()) -> bool:
+def runs_tug(command: str, *words: str, unless_flags: tuple[str, ...] = (), required_flag: str | None = None) -> bool:
     """True for a shell command that runs `tug` with these first words, such as ("records", "publish")."""
     if words[-1] not in command:
         return False
     for segment in _segments(_tokens(command)):
         found = _command_words(segment)
         if found and os.path.basename(found[0]) == "tug" and _operands(found)[: len(words)] == list(words):
+            if required_flag is not None and not any(word.partition("=")[0] == required_flag for word in found[1:]):
+                continue
             if not any(flag in found[1:] for flag in unless_flags):
                 return True
     return False
@@ -645,6 +647,8 @@ def decide(
     from tugboat.confirmation import ACTIONS
     if any(runs_tug(command, "question", action) for action in ACTIONS):
         return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
+    if runs_tug(command, "notes", required_flag="--propose-conflict"):
+        return Decision(DENY, "Tugboat: a developer reviews and sends a note conflict from Terminal. Agents can save a local report.")
     if runs_tug(command, "bootstrap", unless_flags=("--help", "-h")):
         return Decision(DENY, "Tugboat: a maintainer runs bootstrap in Terminal. Drafts are private.")
     if runs_tug(command, "setup", unless_flags=("--check", "--help", "-h")):
@@ -665,6 +669,8 @@ def decide(
         return Decision(DENY, f"Tugboat: this command changes the tracker. {_TRACKER_DENIED}")
     if runs_tug(command, "expire"):
         return Decision(DENY, "Tugboat: `tug expire` removes task records from the team repo for the whole team. A teammate runs it in a terminal and confirms. Tell the developer that it is due.")
+    if runs_tug(command, "records", "history"):
+        return Decision(DENY, "Tugboat: published historical records are for direct review in Terminal. Use tug status for active task context.")
     if runs_tug(command, "task", "remove", unless_flags=("--check", "--help", "-h")):
         return Decision(DENY, "Tugboat: `tug task remove` deletes a task's records, for the whole team when they are published. A person reviews and confirms it in a terminal. Run `tug task remove --check KEY` to show the review, and tell the developer.")
     if runs_tug(command, "records", "discard"):

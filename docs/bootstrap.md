@@ -113,6 +113,9 @@ An accepted decision can prefer async for new work. The same note can preserve c
 Check the agreed trigger before converting an existing caller.
 When intent remains unclear, run `tug bootstrap clarify RUN`. An undecided answer leaves that finding blocked.
 Local answers stay private. Use a separate team decision or rule proposal to establish a preference.
+
+If the app requires [note evidence](team-repo-contract.md#optional-knowledgeevidencejson), the proposal includes the reviewed source commit and cited file.
+A reassessment writes the newly reviewed text as the active note. Git preserves the previous text.
 Conflicting guidance, uncertain decision scope and matching note titles require separate review.
 
 ### Submit and distribute

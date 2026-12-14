@@ -4,8 +4,10 @@ import time
 import unittest
 from html.parser import HTMLParser
 
-from tugboat import acceptance, analysis, brief, checkrun, recordstore
+from tugboat import acceptance, analysis, brief, checkrun, note_evidence, recordstore
+from tugboat.strict_json import pretty_json
 
+from test_knowledge import note
 from test_taskstart import KEY, StartCase
 
 STORY = """## Story
@@ -74,6 +76,26 @@ class ReportCase(StartCase):
             path.write_text(json.dumps(judgement), encoding="utf-8")
             argv = (*argv, "--file", os.fspath(path))
         return self.tug(self.ios, "acceptance", *argv)
+
+    def test_fresh_tracker_comparison_reports_affected_note_without_repeating_it(self):
+        name = "checkout.md"
+        title = "Original checkout instructions"
+        source_file = "Shop/App.swift"
+        self.push(*note(name, title, [source_file]))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.assertEqual(self.cli("compare", "--key", KEY, text=STORY)[0], 0)
+        code, out, err = self.tug(self.ios, "notes", "--snapshot", name, "--story", KEY, "--criteria", source_file)
+        self.assertEqual((code, err), (0, ""), out)
+        self.push(note_evidence.FILE, pretty_json({
+            "schema": note_evidence.SCHEMA, "repos": ["acme/shop-ios"], "notes": json.loads(out),
+        }))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.assertIn(title, self.tug(self.ios, "notes", source_file)[1])
+        code, out, err = self.cli("compare", "--key", KEY, text=STORY.replace("It works offline.", "It requires a connection."))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Knowledge notes: 1 evidence entry needs review", out)
+        self.assertNotIn(title, out)
+        self.assertNotIn(title, self.tug(self.ios, "notes", source_file)[1])
 
     def report(self):
         return [item.record for item in recordstore.read_all(self.address).records if item.record.get("report") == "acceptance"][-1]

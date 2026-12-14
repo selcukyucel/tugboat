@@ -493,7 +493,9 @@ def held_task(repo: Path, address, key: str | None):  # noqa: ANN001, ANN201
     for item in kept:
         if item.record["repo"].lower() == now.repo.lower():
             by_task.setdefault(recordstore.task_path(item.record["task"]), []).append(item)
-    states = [state for stored in by_task.values() if (state := taskstate.compute(stored, stored[0].record["task"], now.repo)) is not None]
+    cutoff = taskstate.cutoff()
+    states = [state for stored in by_task.values()
+              if (state := taskstate.compute(stored, stored[0].record["task"], now.repo, evidence_cutoff=cutoff)) is not None]
     if key is not None:
         wanted = taskstart._task_of(key, address)
         states = [state for state in states if state.task == wanted]
