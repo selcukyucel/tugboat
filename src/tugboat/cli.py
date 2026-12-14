@@ -2068,6 +2068,13 @@ def _checkpoint(args: argparse.Namespace) -> int:
         for line in checkpoint.render(view):
             print(line)
         checkpoint.save_question(address, task_state, now, view, repo)
+        from tugboat import visual
+
+        if visual.folder(repo, task_state).is_dir():
+            try:
+                visual.refresh(repo, visual.current(repo, address, task_state, now))
+            except (OSError, TugError) as error:
+                print(f"Visual record could not refresh: {error}", file=sys.stderr)
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
@@ -2176,6 +2183,94 @@ def _status(_args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_visual(parser: argparse.ArgumentParser) -> None:
+    from tugboat.visual import STAGES
+
+    actions = parser.add_subparsers(dest="action", required=True)
+    for action, help_text in (
+        ("start", "start a private record for the held task"),
+        ("update", "add an entry to the task's record"),
+        ("open", "refresh and open the local page"),
+        ("export", "save selected stages to a separate HTML file for review"),
+        ("publish", "preview selected stages and propose an HTML snapshot to the team"),
+    ):
+        command = actions.add_parser(action, help=help_text)
+        command.add_argument("--key", help="select a held task by key")
+        if action in {"start", "update"}:
+            command.add_argument("--note", required=True)
+        if action == "update":
+            command.add_argument("--stage", choices=STAGES, required=True)
+        if action in {"export", "publish"}:
+            command.add_argument("--stage", choices=STAGES, action="append", required=True)
+        if action == "export":
+            command.add_argument("--output", type=Path, required=True)
+
+
+def _visual(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from tugboat import apprepo, checkrun, teamcopy, visual
+    from tugboat.address import parse_team_repo_address
+
+    repo = apprepo.find_app_repo(".")
+    setup = teamcopy.read_state(repo)
+    if setup is None:
+        raise TugError("run `tug init` in the app repository first.")
+    address = parse_team_repo_address(setup["team_repo"])
+    found = checkrun.held_task(repo, address, args.key)
+    if found is None:
+        raise TugError("this machine holds no matching task. Use `tug task start` or resume the task.")
+    state, now = found
+    directory = visual.folder(repo, state)
+    if args.action == "export":
+        content = visual.render(directory, state, stages=set(args.stage))
+        try:
+            with args.output.open("x", encoding="utf-8") as file:
+                file.write(content)
+        except FileExistsError as exc:
+            raise TugError("the export file already exists. Choose a new output path.") from exc
+        print(args.output.resolve())
+        return EXIT_OK
+    if args.action == "publish":
+        from uuid import uuid4
+
+        from tugboat import teampr
+
+        if not sys.stdin.isatty():
+            raise TugError("run visual publication in your terminal to review and confirm the snapshot.")
+        snapshot = directory / f"preview-{uuid4().hex}.html"
+        content = visual.render(directory, state, stages=set(args.stage))
+        snapshot.write_text(content, encoding="utf-8")
+        print(f"Review this snapshot before sharing it with {address.slug}: {snapshot}")
+        if input("Open a team pull request with this snapshot? [y/N] ").strip().lower() not in {"y", "yes"}:
+            raise TugError("stopped. Nothing was proposed.")
+        target = f"visual-records/{directory.name[:16]}/{uuid4().hex}.html"
+        print(teampr.render(teampr.propose(
+            address, title="Share a visual development record",
+            body="Selected entries from a local task record for team review.",
+            changes={target: content.encode("utf-8")}, create_at=setup["revision"],
+        )))
+        return EXIT_OK
+    current = visual.current(repo, address, state, now)
+    if args.action == "start":
+        apprepo.ensure_excluded(repo, "/.tugboat/")
+        visual.start(directory, args.note)
+    elif args.action == "update":
+        visual.update(directory, args.stage, args.note)
+    else:
+        visual.require_started(directory)
+    page = visual.refresh(repo, current)
+    if page is None:
+        raise TugError("the visual record folder is missing.")
+    print(page)
+    if args.action == "open":
+        try:
+            webbrowser.open(page.resolve().as_uri())
+        except webbrowser.Error:
+            print("Open the HTML file at the path shown above.", file=sys.stderr)
+    return EXIT_OK
+
+
 def _configure_remove(parser: argparse.ArgumentParser) -> None:
     from tugboat import remove
 
@@ -2217,6 +2312,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("options", "Preview alternatives for a story without starting work or recording a choice", _options, _configure_options),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start, resume, release or trace a story with `tug task`", _task, _configure_task),
+    Command("visual", "Maintain a local HTML development record for a task", _visual, _configure_visual),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
     Command("acceptance", "Compare acceptance criteria and record evidence with `tug acceptance compare`, `criteria` and `record`", _acceptance, _configure_acceptance),
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),

@@ -2806,3 +2806,23 @@ uv run tug version
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Visual development records
+
+Start an optional HTML record from an app checkout with a held task.
+
+```sh
+tug visual start --note "Describe the requested change and why it matters"
+tug visual update --stage planned --note "Describe the expected behaviour"
+tug visual open
+```
+
+Use `--key` to select a held task. The packaged `tug-visual-record` skill guides agents
+through updates as they implement, verify, and review the change.
+
+The page stays under `.tugboat/visual/`. Opening it or running a task checkpoint
+refreshes recorded check status, including stale results.
+
+Export selected stages with `tug visual export --stage implemented --output record.html`.
+Use `tug visual publish --stage implemented` from your terminal to preview a snapshot
+before proposing a team pull request. Repeat `--stage` to include more stages.

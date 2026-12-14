@@ -67,7 +67,8 @@ def _check_changes(changes: dict[str, bytes | None], *, upgrade: bool = False,
             checked[path] = content
             continue
         history = additions and re.fullmatch(r"bootstrap-history/[0-9a-f]{16}/[0-9]{8}\.json", path)
-        if not history and path.split("/")[0] not in PROPOSABLE:
+        visual_snapshot = additions and re.fullmatch(r"visual-records/[0-9a-f]{16}/[0-9a-f]{32}\.html", path)
+        if not (history or visual_snapshot) and path.split("/")[0] not in PROPOSABLE:
             raise TugError(f"{path} is not in a part of the team repo that Tugboat may propose changes to ({', '.join(PROPOSABLE)})")
         if content is not None and len(content) > MAX_FILE_BYTES:
             raise TugError(f"{path} is larger than {MAX_FILE_BYTES // 1024} KB")

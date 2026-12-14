@@ -632,6 +632,8 @@ def decide(
         return Decision(DENY, "Tugboat: `tug expire` removes task records from the team repo for the whole team. A teammate runs it in a terminal and confirms. Tell the developer that it is due.")
     if runs_tug(command, "records", "discard"):
         return Decision(DENY, "Tugboat: `tug records discard` deletes a task record. Only the developer runs it, in a terminal. Tell them which record and why.")
+    if runs_tug(command, "visual", "publish"):
+        return Decision(DENY, "Tugboat: review and confirm the visual record snapshot in your terminal.")
     if runs_tug(command, "records", "publish"):
         what = "Tugboat: `tug records publish` sends this machine's task records to the team repo, where the whole team reads them."
         if surface == CLAUDE:
