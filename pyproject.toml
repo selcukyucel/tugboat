@@ -12,6 +12,10 @@ license-files = ["LICENSE"]
 dependencies = []
 dynamic = ["version"]
 
+[project.urls]
+Repository = "https://github.com/selcukyucel/tugboat"
+Issues = "https://github.com/selcukyucel/tugboat/issues"
+
 [project.scripts]
 tug = "tugboat.cli:main"
 

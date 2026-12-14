@@ -1,4 +1,4 @@
 """Tugboat: a governance layer for teams that build with AI coding agents."""
 
 # The one place the version is written. A release tag is "v" plus this value.
-__version__ = "0.77.0"
+__version__ = "0.78.0"

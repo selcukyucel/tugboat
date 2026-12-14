@@ -1,0 +1,27 @@
+name: General feedback
+description: Share an observation, question, or idea about Tugboat.
+title: "[Feedback]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for sharing feedback.
+        Do not include secrets, tokens, private code, or personal data.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+      description: Tell us what worked, what did not work, or what felt unclear.
+      placeholder: Share your experience.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Include the Tugboat version, platform, and coding tool when useful.
+  - type: textarea
+    id: next
+    attributes:
+      label: What should we improve?
+      description: Suggest a next step, if you have one.
