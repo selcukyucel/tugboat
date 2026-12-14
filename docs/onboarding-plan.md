@@ -197,7 +197,7 @@ Record time to first result, repeated prompts and points where people needed hel
 ## Shared codebase analysis
 
 [Phase 5](bootstrap.md) provides local analysis and preview in version 0.74.0.
-[Phase 6](bootstrap.md#phase-6-team-review-in-development) adds team review and distribution in the development build.
+[Phase 6](bootstrap.md#phase-6-team-review) adds team review and distribution in version 0.75.0.
 The team reviews scoped notes through a pull request. Normal sync distributes the merged notes.
 Phase 7 covers shared history and repeat analysis.
 

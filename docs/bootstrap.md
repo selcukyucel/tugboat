@@ -1,6 +1,6 @@
 # Bootstrap an app
 
-Tugboat 0.74.0 creates a private draft for one app.
+Tugboat creates a private draft for one app. Version 0.75.0 adds team review for selected findings.
 Start with [Bootstrap an app](../README.md#bootstrap-an-app). Use a disposable project to try it first.
 
 ## Scope and permissions
@@ -87,10 +87,9 @@ An unregistered user shares the local operating system account's draft space.
 Drafts include file names, evidence locations, observations, risk hypotheses, review answers and model usage when available.
 The scanner does not save raw prompts or whole source files. Review the draft as private project information.
 
-## Phase 6 team review in development
+## Phase 6 team review
 
-The development build can review completed Phase 5 drafts with compatible analysis settings.
-The released 0.74.0 command set ends at private preview and clarification.
+Tugboat 0.75.0 can review completed 0.74.0 drafts with compatible analysis settings.
 Use the same app, team and local account that created the draft.
 Replace `RUN` with the run ID from `tug bootstrap status`.
 

@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.74.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.75.0
 tug version
 ```
 
@@ -348,7 +348,7 @@ One machine can serve several projects. Each project's minimum is checked in tha
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
 | `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
-| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Private preview in 0.74.0. Team review in development. |
+| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Private preview in 0.74.0. Team review in 0.75.0. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
@@ -380,7 +380,7 @@ Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a
 
 ## Bootstrap an app
 
-Version 0.74.0 adds bootstrap. Run `tug update` if you have an earlier version.
+Version 0.74.0 introduced private analysis. Version 0.75.0 adds team review. Run `tug update` if you have an earlier version.
 Bootstrap reads a committed snapshot of one registered app. It never runs on join, sync, update or session start.
 The default mode uses local Git and code patterns. It requires no model.
 
@@ -406,9 +406,9 @@ When a choice remains unclear, run `tug bootstrap clarify RUN`. Replace `RUN` wi
 You can limit a recommendation to new work, specify a migration trigger, keep both approaches, identify an experiment or leave it undecided.
 A local answer cannot override an accepted team decision.
 
-### Team review in development
+### Team review
 
-The development build adds two commands after preview. Version 0.74.0 includes only local analysis.
+Use Tugboat 0.75.0 or later to share selected findings after preview.
 
 1. Run `tug bootstrap review RUN` in Terminal.
 2. Verify each note against its cited lines and agreed owner.
