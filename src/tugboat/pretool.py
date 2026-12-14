@@ -610,6 +610,8 @@ def decide(
     from tugboat.confirmation import ACTIONS
     if any(runs_tug(command, "question", action) for action in ACTIONS):
         return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
+    if runs_tug(command, "bootstrap", unless_flags=("--help", "-h")):
+        return Decision(DENY, "Tugboat: a maintainer runs bootstrap in Terminal. Drafts are private.")
     if runs_tug(command, "setup", unless_flags=("--check", "--help", "-h")):
         return Decision(DENY, "Tugboat: a developer runs tug setup in a terminal. Agents can run tug setup --check.")
     if runs_tug(command, "init", unless_flags=("--yes", "--check", "--help", "-h")):
