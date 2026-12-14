@@ -150,6 +150,31 @@ class DecideTests(unittest.TestCase):
 
         return pretool.decide(payload, Path(self.REPO), PROTECTED, lambda folder: branch, ("main",))
 
+    def test_a_hash_starts_a_comment_only_where_a_shell_starts_one(self):
+        def action(command, claude=True):
+            return self.decide("Bash", {"command": command}, claude=claude).action
+
+        for claude in (True, False):
+            with self.subTest(claude=claude):
+                # A `#` inside a story key is part of the word, so the flag after it counts.
+                self.assertEqual(action("tug task remove acme/shop-ios#311 --check", claude), "allow")
+                self.assertEqual(action("tug task remove acme/shop-ios#311", claude), "deny")
+                # A real comment hides nothing on the next line, and is no command itself.
+                self.assertEqual(action("echo hi # tug expire", claude), "allow")
+                self.assertEqual(action("echo hi #note\ntug expire", claude), "deny")
+                self.assertEqual(action("# just a note\ntug records discard x", claude), "deny")
+                # A `#` in quotes or after a backslash starts no comment.
+                self.assertEqual(action("echo '#' ; tug expire", claude), "deny")
+                self.assertEqual(action('echo "a #b" && tug expire', claude), "deny")
+                self.assertEqual(action("echo \\# ; tug expire", claude), "deny")
+                self.assertEqual(action("echo $# ; tug expire", claude), "deny")
+
+    def test_comments_are_left_out_as_a_shell_leaves_them_out(self):
+        self.assertEqual(pretool._without_comments("a b#c # d\ne"), "a b#c \ne")
+        self.assertEqual(pretool._without_comments("echo '#x' \"#y\" \\#z"), "echo '#x' \"#y\" \\#z")
+        self.assertEqual(pretool._without_comments("#only"), "")
+        self.assertEqual(pretool._without_comments("x;#y\nz"), "x;\nz")
+
     def test_personal_decisions_are_terminal_only(self):
         for claude in (True, False):
             for action in ("confirm", "resolve", "evidence", "delegate", "escalate", "defer", "withdraw"):
