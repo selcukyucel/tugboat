@@ -199,7 +199,7 @@ Record time to first result, repeated prompts and points where people needed hel
 [Phase 5](bootstrap.md) provides local analysis and preview in version 0.74.0.
 [Phase 6](bootstrap.md#phase-6-team-review) adds team review and distribution in version 0.75.0.
 The team reviews scoped notes through a pull request. Normal sync distributes the merged notes.
-[Phase 7](bootstrap.md#phase-7-shared-history-in-development) adds shared history and selective reassessment in the development build.
+[Phase 7](bootstrap.md#phase-7-shared-history) adds shared history and selective reassessment in version 0.76.0.
 
 The [North Starr bootstrap skill](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md) provides the model for the analysis.
 Reuse its module map, recurring patterns, documented hazards, narrow file scopes and evidence checks.
@@ -226,7 +226,7 @@ Run the team checks before publication. Never overwrite app instructions, instal
 
 ### History and repeat analysis
 
-The development build uses an [optional history record](team-repo-contract.md#bootstrap-history-extension) with UTC events.
+Tugboat 0.76.0 uses an [optional history record](team-repo-contract.md#bootstrap-history-extension) with UTC events.
 The format works with both team contract versions. It leaves the profile, task records and agent files unchanged.
 Each proposal uses the next sequence number for that app. Concurrent proposals compete for the same file.
 

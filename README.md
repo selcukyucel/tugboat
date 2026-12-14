@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.75.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.79.0
 tug version
 ```
 
@@ -378,7 +378,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
 | `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
-| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Private preview in 0.74.0. Team review in 0.75.0. |
+| `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Shared history and selective reassessment in 0.76.0. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
 | `tug signing use`, `propose`, `check` | Sets up signed commits for the team repo: picks this machine's SSH key, proposes it for the team repo's `signers` file, and checks the setup with GitHub | Works. Not yet run against GitHub with a real key. |
@@ -399,6 +399,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug inversion KEY` | Saves a local HTML report of possible failures of a story's agreed outcome | Works. Run by the skill `tug-inversion-report`. |
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
+| `tug task remove KEY` | Removes a task from published records, local records, local task files and the saved story list, after you review it in Terminal | Works. See "Removing a task". |
 | `tug update` | Updates `tug` to the newest release | Works |
 | `tug records history KEY` | Reviews verified published history for one task | Works |
 | `tug expire` | Removes published files past the team's retention cutoff, after a teammate confirms in Terminal | Works |
@@ -411,7 +412,7 @@ Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a
 
 ## Bootstrap an app
 
-Version 0.74.0 introduced private analysis. Version 0.75.0 adds team review. Run `tug update` if you have an earlier version.
+Version 0.76.0 adds shared history to private analysis and team review. Run `tug update` if you have an earlier version.
 Bootstrap reads a committed snapshot of one registered app. It never runs on join, sync, update or session start.
 The default mode uses local Git and code patterns. It requires no model.
 
@@ -452,9 +453,9 @@ Use `tug notes Sources/Cart/Load.swift` to find notes for that file.
 Existing teammates and new members receive merged guidance without another scan.
 See the [bootstrap guide](docs/bootstrap.md) for selection, recovery, detection limits and optional local AI analysis.
 
-### Shared history and selective reassessment in development
+### Shared history and selective reassessment
 
-Phase 7 adds a scan record to the first proposal from each new run.
+Tugboat 0.76.0 adds a scan record to the first proposal from each new run.
 The team accepts a baseline when it merges the record. A baseline identifies the last accepted scan for one app and scope.
 
 1. Run `tug sync` in the app checkout.
@@ -464,7 +465,7 @@ The team accepts a baseline when it merges the record. A baseline identifies the
 
 Tugboat skips unchanged inputs. Use `tug bootstrap start PLAN --repeat` for a deliberate full repeat.
 Use `tug bootstrap start PLAN --claim` to reserve the same scope during a long scan.
-See [Phase 7](docs/bootstrap.md#phase-7-shared-history-in-development) for privacy, concurrent work and recovery.
+See [Phase 7](docs/bootstrap.md#phase-7-shared-history) for privacy, concurrent work and recovery.
 
 ## The team repo
 
@@ -906,7 +907,7 @@ Only tools that write files or run shell commands are checked. A read passes at 
 | Change a file inside Tugboat's folder on the machine, `~/.tugboat/` | Asks the developer | Denied |
 | Run `tug remove`, which takes these checks out of the repo | Asks the developer | Denied |
 | Run `git reset --hard` while on a shared branch | Denied | Denied |
-| Run `tug records discard` or `tug expire`, which delete task records | Denied | Denied |
+| Run `tug records discard`, `tug expire` or `tug task remove`, which delete task records | Denied. `tug task remove --check KEY` is allowed. | Denied. `tug task remove --check KEY` is allowed. |
 | Post a comment to the tracker, through a tracker connection or with `gh`, `jira`, or `acli` | Asks the developer, for each comment | Denied: the developer posts it |
 | Change the tracker in any other way: a transition, an assignment, a field, a new or deleted issue | Denied | Denied |
 | Anything else | Allowed | Allowed |
@@ -2122,6 +2123,33 @@ In Terminal, run `tug records history SHOP-123` for a Jira story. For GitHub, us
 Use `--app-repo acme/shop-ios` to narrow the lookup to one app. Use `--show ID` to read one record.
 History reads the last fetched published branch and its Git history. It reports when a record was removed from the branch tip.
 The history command never feeds records into the active brief.
+
+### Removing a task
+
+Remove a task that was started by mistake, or that the team no longer wants in its records.
+
+```sh
+tug task remove --check SHOP-123    # shows what would go. Changes nothing.
+tug task remove SHOP-123            # shows the same review, asks, then removes it
+```
+
+The review lists each item before you confirm:
+
+- **Published records** of the story on the `records` branch, with the date, kind, app repo, author and machine. They leave in one commit signed with your key, for the whole team.
+- **Unpublished records** of the story on this machine.
+- **Local task files** in app repos on this machine that use the same team repo: analysis and acceptance work in progress, the last acceptance criteria read, the story's report pages, its inversion report and its visual record.
+- **Active task lists.** The task brief, `tug status`, `tug stories progress` and `tug task overlap` stop showing the task once its records are gone. The story also leaves this machine's saved list of assigned stories until the tracker list is read again.
+
+- **Only after a person confirms in Terminal.** No option skips the question. An agent can run `tug task remove --check KEY` and must ask you to run the removal.
+- **Only what you reviewed.** A record that another machine publishes after the review stays, and Tugboat names it. Run the command again to review it.
+- **Records by other people are marked.** Removing them removes them for everyone.
+- **All or nothing.** If GitHub refuses the push, nothing is removed on the machine either.
+- **Published records stay in Git history.** `tug records history KEY` still shows them, marked as removed.
+- **Unreadable records stay.** This includes records from a newer Tugboat. The review names them.
+- **The tracker, pull requests and tracked app files do not change.**
+
+Publishing needs the same setup as `tug expire`: a signing key listed in `signers`, a supported tool version, and no records waiting to be pushed.
+A task that was never published needs no signing key.
 
 ### Records from other machines
 
