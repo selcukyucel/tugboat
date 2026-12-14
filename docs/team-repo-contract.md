@@ -21,7 +21,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 
 ### Bootstrap history extension
 
-The development build adds optional `tug.bootstrap-history/1` records to contracts 1 and 2.
+Tugboat 0.76.0 adds optional `tug.bootstrap-history/1` records to contracts 1 and 2.
 Older readers ignore this folder. It is outside the app copy and the task record branch.
 No marker, profile, signing or agent file changes are necessary.
 

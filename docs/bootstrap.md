@@ -147,9 +147,9 @@ Tugboat checks the committed source, review choices, team revision and repositor
 It protects existing files from automatic replacement. If the team revision changed, run `tug sync`.
 Create a new plan if the reviewed inputs changed. Compare new findings with any open proposals before submitting.
 
-## Phase 7 shared history in development
+## Phase 7 shared history
 
-The new commands require the development build. Installing the published 0.75.0 package gives you Phase 6.
+Use Tugboat 0.76.0 or later to record shared history and reassess changed modules.
 The team can keep its existing repository and approved profile.
 A **baseline** records the last accepted scan for an app and an exact scope.
 A full scan and a scan of `Sources/Cart` have separate baselines.
