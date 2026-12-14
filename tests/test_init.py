@@ -30,6 +30,8 @@ class InitCase(SyncCase):
         self.git(self.work, "commit", "--quiet", "-m", "starter")
         self.git(self.work, "push", "--quiet", "origin", "HEAD:main")
         self.config = self.tmp / "gitconfig"
+        # No automatic gc: it runs in the background after a push, and races the removal of the test folder.
+        self.config.write_text("[gc]\n\tauto = 0\n[receive]\n\tautogc = false\n[maintenance]\n\tauto = false\n", encoding="utf-8")
         self.redirect(TEAM, self.remote)
         self.address = parse_team_repo_address(TEAM)
         self.use_home("home")
