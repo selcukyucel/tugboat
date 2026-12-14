@@ -58,6 +58,23 @@ class ProposeCase(CopyCase):
 
 
 class ProposeTests(ProposeCase):
+    def test_reviewed_additions_preserve_existing_files_and_reject_changed_bytes(self):
+        path = "knowledge/bootstrap/new.md"
+        base = self.push(path, NOTE_TEXT.decode())
+        with self.assertRaisesRegex(TugError, "replace an existing"):
+            self.propose({path: NOTE_TEXT}, create_at=base)
+        with self.assertRaisesRegex(TugError, "committed content differs"):
+            teampr._check_additions(self.work, self.main, base, {path: NOTE_TEXT + b"changed"})
+        self.assertEqual(self.remote_branches(), ["main"])
+        self.nothing_left_behind()
+
+    def test_reviewed_additions_require_a_valid_team_base(self):
+        base = self.push("knowledge/broken.md", "Missing headers")
+        with self.assertRaisesRegex(TugError, "team repository checks"):
+            self.propose(create_at=base)
+        self.assertEqual(self.remote_branches(), ["main"])
+        self.nothing_left_behind()
+
     def test_a_branch_with_the_right_files_appears_and_nothing_is_merged(self):
         proposal = self.propose()
         self.assertRegex(proposal.branch, r"^tug/add-a-note-on-token-refresh-\d{8}-\d{6}$")

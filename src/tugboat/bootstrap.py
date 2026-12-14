@@ -1,4 +1,4 @@
-"""On-demand, local bootstrap. No hooks, team writes, task records or automatic model selection."""
+"""On-demand local bootstrap. Only an explicit proposal can send reviewed notes."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pathlib import Path
 from tugboat import apprepo, brief, paths, prompts, teamcopy
 from tugboat import bootstrap_findings as findings
 from tugboat import bootstrap_model as model
+from tugboat import bootstrap_review as review
 from tugboat import bootstrap_source as source
 from tugboat.errors import EXIT_OK, DataError, TugError
 from tugboat.strict_json import canonical_json, read_json_file
@@ -88,7 +89,7 @@ def prior(folder: Path) -> list[dict]:
 
 def status(folder: Path, ctx: dict) -> None:
     print(f"App {ctx['app']} · fetched team revision {ctx['revision'][:12]}.")
-    print("Shared baseline and remote attempts unknown. These are local drafts only.")
+    print("Local attempts. Shared baseline and remote attempts unknown.")
     for path in sorted(folder.glob("plan-*.json")):
         item = load(path)
         print(f"Plan {item['id']} · {item['commit'][:12]} · {item['scope'] or 'whole app'}")
@@ -100,6 +101,7 @@ def status(folder: Path, ctx: dict) -> None:
             state = "cancelled"
         print(f"Run {run['id']} · plan {run['plan']} · {run['started']} · {state} · "
               f"{run['done']}/{run['total']} packets · {run['updated']}")
+        review.status(ctx, run)
         if run["revision"] != ctx["revision"]:
             print("  Team revision changed. Plan again before using this draft.")
 
@@ -166,9 +168,9 @@ def packet_path(folder: Path, run: dict, i: int) -> Path:
     return folder / f"{run['id']}-{i}.packet"
 
 
-def verify(ctx: dict, plan: dict) -> None:
+def verify(ctx: dict, plan: dict, *, completed: bool = False) -> None:
     if (plan["revision"] != teamcopy.approved_revision(ctx["clone"]) or plan["version"] != VERSION
-            or plan["prompt"] != model.PROMPT_HASH or plan["tug"] != str(installed_version())
+            or plan["prompt"] != model.PROMPT_HASH or (not completed and plan["tug"] != str(installed_version()))
             or any(plan[k] != ctx[k] for k in ("team", "app", "actor"))):
         raise DataError("Team, account or analyser inputs changed. Create a new plan.")
 
@@ -220,6 +222,13 @@ def read_packets(folder: Path, run: dict) -> list[dict]:
     return files
 
 
+def read_plan(folder: Path, key: str) -> dict:
+    plan = load(folder / f"plan-{identifier(key)}.json")
+    if plan["id"] != key or source.digest({k:v for k,v in plan.items() if k != "id"})[:16] != key:
+        raise DataError("Local plan identity mismatch.")
+    return plan
+
+
 def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> None:
     if args.limit is not None and args.limit < 1:
         raise DataError("The packet limit must be positive.")
@@ -230,9 +239,7 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
         if run["state"] in ("previewable", "cancelled") or cancelled(folder, run):
             raise DataError("This attempt is finished or cancelled. Preview it or plan a separate run.")
         key = identifier(run["plan"])
-    plan = load(folder / f"plan-{key}.json")
-    if plan["id"] != key or source.digest({k:v for k,v in plan.items() if k != "id"})[:16] != key:
-        raise DataError("Local plan identity mismatch.")
+    plan = read_plan(folder, key)
     verify(ctx, plan)
     if not run:
         for old in prior(folder):
@@ -328,7 +335,7 @@ def clarify(folder: Path, run: dict, groups: list[dict]) -> None:
         raise DataError("Clarify a completed local preview in Terminal.")
     for group in groups:
         key = group["key"]
-        if (not group["mixed"] or key in run["answers"]
+        if (not group["mixed"] or run["answers"].get(key, {}).get("choice", "unknown") != "unknown"
                 or group["category"] in ("migration", "new work", "coexistence", "experiment")):
             continue
         print(f"{group['module']} · {group['case']} · {', '.join(group['variants'])} · {group['category']}")
@@ -452,10 +459,13 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
                 print(f"    Hypothesis: {row['risk']} Safer action: {row['action']} Verify: {row['check']}")
     for group in groups:
         show_group(group, None if stale else run["answers"].get(group["key"]))
-    if run["state"] == "previewable" and not stale and any(g["mixed"] and g["key"] not in run["answers"]
+    if run["state"] == "previewable" and not stale and any(g["mixed"]
+            and run["answers"].get(g["key"], {}).get("choice", "unknown") == "unknown"
             and g["category"] not in ("migration", "new work", "coexistence", "experiment") for g in groups):
         print(f"\nOpen questions remain. Run tug bootstrap clarify {run['id']}.")
     print("Review citations and scope. No team notes, rules or app files were changed.")
+    if run["state"] == "previewable" and not stale:
+        print(f"Run tug bootstrap review {run['id']} --list to see candidate notes.")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -465,7 +475,7 @@ def run(args: argparse.Namespace) -> int:
     ctx["actor"] = ctx["account"] or f"local-{os.getuid()}"
     folder = private_folder(repo, ctx)
     action = args.action
-    if not ctx["current"] and action in ("plan", "start", "resume", "clarify"):
+    if not ctx["current"] and action in ("plan", "start", "resume", "clarify", "review", "propose"):
         raise DataError("Run tug sync before analysing against a changed team revision.")
     if action == "status":
         status(folder, ctx)
@@ -495,7 +505,19 @@ def run(args: argparse.Namespace) -> int:
                 key = identifier(args.id)
                 path = folder / f"run-{key}.json"
                 attempt = load(path)
-                if action == "clarify":
+                if attempt["id"] != key:
+                    raise DataError("Local run identity mismatch.")
+                if action in ("review", "propose"):
+                    plan = read_plan(folder, attempt["plan"])
+                    verify(ctx, plan, completed=True)
+                    if (attempt["state"] != "previewable" or cancelled(folder, attempt)
+                            or attempt["done"] != plan["total"] or attempt["total"] != plan["total"]
+                            or any(attempt[k] != plan[k] for k in ("actor", "revision"))):
+                        raise DataError("Review requires a completed run for this account and team revision.")
+                    review.process(repo, ctx, plan, attempt, read_packets(folder, attempt),
+                                   load(folder / (key+".history")), args,
+                                   lambda: checkpoint(folder, attempt, "previewable"))
+                elif action == "clarify":
                     preview(folder, ctx, attempt, True)
                 elif action == "discard" and prompts.interactive() and prompts.confirm(f"Delete local attempt {key}?"):
                     for packet in folder.glob(key+"-*.packet"):
