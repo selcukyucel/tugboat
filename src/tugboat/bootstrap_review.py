@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from tugboat import formats, frontmatter, prompts, teampr
+from tugboat import formats, frontmatter, note_evidence, note_watches, prompts, teampr
 from tugboat import bootstrap_coordination as coordination
 from tugboat import bootstrap_findings as findings
 from tugboat import bootstrap_history as ledger
 from tugboat import bootstrap_model as model
 from tugboat import bootstrap_source as source
 from tugboat.errors import DataError
+from tugboat.strict_json import pretty_json
 
 OPTIONS = [
     ("ready", "Verify for a team proposal"),
@@ -42,7 +44,7 @@ class Candidate:
     def destination(self) -> str:
         return f"knowledge/bootstrap/{self.key}.md"
 
-    def render(self, plan: dict, choice: dict) -> str:
+    def render(self, plan: dict, choice: dict, *, replace_previous: bool = False) -> str:
         owner = choice["owner"]
         if not model.wording(owner) or len(owner) > 100 or "](" in owner:
             raise DataError("Use a plain owner name or account of at most 100 characters.")
@@ -55,7 +57,8 @@ class Candidate:
         if self.existing:
             if owner != self.existing["owner"]:
                 raise DataError("Update note ownership separately.")
-            body = self.existing["text"] + f"\n\n## Reassessment on {choice['verified']}\n\n" + body
+            if not replace_previous:
+                body = self.existing["text"] + f"\n\n## Reassessment on {choice['verified']}\n\n" + body
         formats.validate_note(fields, body)
         return frontmatter.render(fields, body)
 
@@ -167,11 +170,14 @@ def verify_sources(repo: Path, plan: dict, files: list[dict]) -> None:
                 raise DataError("Cannot verify the cited source lines. Plan a new run.")
 
 
-def decide(note: Candidate, previous: dict, plan: dict, ctx: dict) -> dict | None:
+def decide(note: Candidate, previous: dict, plan: dict, ctx: dict, *, replace_previous: bool) -> dict | None:
     if note.existing:
         print(f"Previous guidance · verified {note.existing['last_verified']} by {note.existing['owner']}")
         print(note.existing["text"])
-        print("A new dated section will follow the previous text. Check for conflicts before verifying.")
+        if replace_previous:
+            print("The verified text will replace this version. Git preserves the previous text for review.")
+        else:
+            print("A new dated section will follow the previous text. Check for conflicts before verifying.")
     print(previous.get("edit") or note.summary)
     print(note.evidence)
     action = prompts.one("What should happen to this finding?", OPTIONS, default="defer")
@@ -187,7 +193,7 @@ def decide(note: Candidate, previous: dict, plan: dict, ctx: dict) -> dict | Non
     choice.update(owner=note.existing["owner"] if note.existing else
                   prompts.text("Agreed note owner", default=previous.get("owner") or ctx["account"]),
                   verified=date.today().isoformat())
-    content = note.render(plan, choice)
+    content = note.render(plan, choice, replace_previous=replace_previous)
     print(content)
     if prompts.confirm("Did you verify this note, its scope and the cited lines today with the agreed owner?"):
         choice.update(state="ready", digest=source.digest(content))
@@ -221,6 +227,7 @@ def process(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], his
     if guide["problems"]:
         raise DataError("Resolve team guidance errors before review.")
     verify_sources(repo, plan, files)
+    policy = note_evidence.approved(ctx["clone"], plan["revision"], ctx["app"])
     choices = run.setdefault("reviews", {})
     requested = set(args.finding or [])
     notes = [n for n in candidates(plan, run, files, history, guide) if not requested or n.key in requested]
@@ -237,7 +244,7 @@ def process(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], his
     print(f"Team {ctx['team']} · reviewed revision {plan['revision']}")
     print("Local answers stay private. Use a separate decision review for new team preferences.")
     if args.action == "propose":
-        propose(repo, ctx, plan, run, [] if baseline_only else notes, files, bool(requested), save)
+        propose(repo, ctx, plan, run, [] if baseline_only else notes, files, bool(requested), save, policy=policy)
         return
     interactive = prompts.interactive() and not args.list
     for note in notes:
@@ -251,7 +258,7 @@ def process(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], his
         elif note.existing and not requested:
             print(f"  To reassess this note, run tug bootstrap review {run['id']} --finding {note.key}.")
         elif interactive and state != "submitted" and (requested or state in ("defer", "unreviewed")):
-            choice = decide(note, previous, plan, ctx)
+            choice = decide(note, previous, plan, ctx, replace_previous=policy is not None)
             if choice is None:
                 break
             choices[note.key] = choice
@@ -264,10 +271,15 @@ def process(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], his
 
 
 def propose(repo: Path, ctx: dict, plan: dict, run: dict, notes: list[Candidate], files: list[dict],
-            explicit: bool, save: Callable[[], None]) -> None:
+            explicit: bool, save: Callable[[], None], *, policy: tuple[dict, str] | None) -> None:
     choices = run["reviews"]
     changes = {}
     keys = []
+    evidence = {}
+    blobs = {file["path"]: file["blob"] for file in files}
+    head = source.revision(repo, "HEAD") if policy else None
+    watches = note_watches.Review(repo, ctx["app"], head) if head else None
+    baseline = note_watches.Review(repo, ctx["app"], plan["commit"]) if head and plan["commit"] != head else None
     for note in notes:
         choice = choices.get(note.key, {})
         if choice.get("state") != "ready":
@@ -276,10 +288,21 @@ def propose(repo: Path, ctx: dict, plan: dict, run: dict, notes: list[Candidate]
             continue
         if note.blocked or choice["fingerprint"] != note.fingerprint:
             raise DataError(f"Review {note.key} again. Its evidence or guidance changed.")
-        content = note.render(plan, choice)
+        content = note.render(plan, choice, replace_previous=policy is not None)
         if source.digest(content) != choice["digest"]:
             raise DataError(f"Review {note.key} again. Its wording changed.")
-        changes[note.destination] = content.encode()
+        raw = content.encode()
+        changes[note.destination] = raw
+        if watches and policy:
+            name = note.destination.removeprefix("knowledge/")
+            entry = watches.snapshot({
+                "note_sha256": hashlib.sha256(raw).hexdigest(),
+                "commit": plan["commit"],
+                "files": {note.path: blobs[note.path]},
+            }, prior=policy[0]["notes"].get(name))
+            if baseline and entry["dependencies"] != baseline.committed_dependency_digest([note.path]):
+                raise DataError("Dependencies changed since the scan. Plan a new run.")
+            evidence[name] = entry
         keys.append(note.key)
     if not changes and notes:
         status(ctx, run)
@@ -288,7 +311,7 @@ def propose(repo: Path, ctx: dict, plan: dict, run: dict, notes: list[Candidate]
     include_history = bool(run.get("events")) and not run.get("proposals")
     if not notes and not include_history:
         raise DataError("Only a new completed scan can propose a baseline. Check tug bootstrap history.")
-    maximum = teampr.MAX_FILES - int(include_history)
+    maximum = teampr.MAX_FILES - int(include_history) - int(bool(evidence))
     if len(changes) > maximum:
         raise DataError(f"Select up to {maximum} notes with repeated --finding options.")
     count = len(changes)
@@ -306,16 +329,25 @@ def propose(repo: Path, ctx: dict, plan: dict, run: dict, notes: list[Candidate]
         print("This proposal includes shared scan history. Check the requester, scope, dates and coverage.")
     else:
         print("Notes only. This submission does not create a shared baseline.")
+    existing = {note.destination: note.existing["blob"] for note in notes if note.existing and note.key in keys}
+    if evidence and policy:
+        manifest, blob = policy
+        changes[note_evidence.FILE] = note_evidence.updated_manifest(manifest, evidence)
+        existing[note_evidence.FILE] = blob
     print(title, body, sep="\n")
     for path, data in changes.items():
-        print(path, data.decode(), sep="\n")
+        print(path, pretty_json(evidence) if path == note_evidence.FILE else data.decode(), sep="\n")
     if not prompts.interactive():
         raise DataError("Confirm the exact proposal in Terminal. Nothing was sent.")
     if not prompts.confirm(f"Push this proposal to {ctx['team']} and request team review?"):
         print("Nothing was sent.")
         return
     verify_sources(repo, plan, files)
-    existing = {note.destination: note.existing["blob"] for note in notes if note.existing and note.key in keys}
+    if evidence:
+        current = note_watches.Review(repo, ctx["app"], source.revision(repo, "HEAD"))
+        for entry in evidence.values():
+            if problem := current.problem(entry):
+                raise DataError(f"Review this bootstrap submission again because {problem}.")
     proposal = teampr.propose(ctx["address"], title=title, body=body, changes=changes,
                               name=coordination.proposal_name(plan), create_at=plan["revision"], rechecks=existing)
     print(teampr.render(proposal))

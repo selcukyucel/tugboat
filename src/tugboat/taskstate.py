@@ -6,12 +6,11 @@ so two machines can never overwrite each other's view of a task.
 
 Four rules:
 
-- A record older than six months is left out on every read, by its own
-  time and not by when it was committed. Nothing in a state, a result, or
-  a history comes from such a record.
+- Active task reads leave out records older than six months, by their own
+  timestamps. Historical review reads published records separately.
 - The newest checkpoint is the base. A checkpoint holds the task's full
-  state, so a task that stays open past six months loses nothing when its
-  early records expire. Events after the checkpoint are applied on top.
+  progress, choices, and ownership after its early records leave the active
+  window. Events after the checkpoint are applied on top.
   A checkpoint never hides a result: of each check the newest result in
   the window counts, also one the checkpoint's machine had not seen.
 - A result counts only for what it was made for. When the commit changed,
@@ -51,6 +50,7 @@ RULES_CHANGED = "the team's rules changed"
 RULES_UNKNOWN = "the team repo changed, and whether its rules changed could not be worked out"
 CRITERION_CHANGED = "an acceptance criterion changed"
 CRITERIA_UNKNOWN = "its report is no longer among the records, so its criteria could not be compared"
+EVIDENCE_OUTSIDE_WINDOW = "its original result is outside the active evidence window"
 
 # Answers "did the rules change between these two revisions of the team repo?". None when that cannot be told.
 RulesChanged = Callable[[str, str], bool | None]
@@ -114,18 +114,17 @@ def _moment(stamp: str) -> datetime:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
 
 
-def cutoff(now: datetime | None = None) -> datetime:
-    """The moment six months before now. A record from before it has expired."""
+def cutoff(now: datetime | None = None, *, months: int = WINDOW_MONTHS) -> datetime:
+    """Go back by calendar months, using the last day if the target month is shorter."""
     moment = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    year, month = moment.year, moment.month - WINDOW_MONTHS
-    if month < 1:
-        year, month = year - 1, month + 12
+    year, zero_based = divmod(moment.year * 12 + moment.month - 1 - months, 12)
+    month = zero_based + 1
     # The same day of the month, or the last day of a shorter month.
     return moment.replace(year=year, month=month, day=min(moment.day, calendar.monthrange(year, month)[1]))
 
 
 def within_window(stored: Iterable[Stored], now: datetime | None = None) -> tuple[list[Stored], int]:
-    """The records that have not expired, oldest first, and how many were left out. Used on every read."""
+    """The active records, oldest first, and how many older records were left out."""
     limit = cutoff(now)
     kept, expired = [], 0
     for item in stored:
@@ -280,6 +279,7 @@ def compute(
     criteria: Sequence[str] | None = None,
     same_content: SameContent | None = None,
     observed: CriteriaRead | None = None,
+    evidence_cutoff: datetime | None = None,
 ) -> TaskState | None:
     """The state of one story in one app repo, from records that are all inside the window.
 
@@ -289,6 +289,7 @@ def compute(
     is compared with what the results were made for. One that is left out
     is not judged. Without `same_content` every other commit is a change;
     without `rules_changed` every other team repo revision is one.
+    Active readers give `evidence_cutoff` so that a checkpoint cannot renew a saved result.
     """
     # Questions can precede a claim or follow a handover. They never start or resume work.
     mine = sorted((item for item in stored if item.record.get("report") not in (records.QUESTION, records.DECISION, records.ASSUMPTION) and _same_task(item.record, task, repo)),
@@ -354,10 +355,13 @@ def compute(
 
     newest = mine[-1].record
     handover = newest if records.kind_of(newest) == records.HANDOVER else None
-    marked = tuple(
-        result._replace(stale=_why_stale(result, reports, commit, team_repo_revision, rules_changed, criteria, same_content, observed))
-        for result in sorted(results.values(), key=lambda result: (_moment(result.at), result.name))
-    )
+    marked = []
+    for result in sorted(results.values(), key=lambda result: (_moment(result.at), result.name)):
+        stale = _why_stale(result, reports, commit, team_repo_revision, rules_changed, criteria, same_content, observed)
+        if evidence_cutoff is not None and _moment(result.at) < evidence_cutoff:
+            marked.append(result._replace(stale=(EVIDENCE_OUTSIDE_WINDOW, *stale), summary=None))
+        else:
+            marked.append(result._replace(stale=stale))
     return TaskState(
         task={"tracker": task["tracker"], "key": task["key"]},
         repo=newest["repo"],
@@ -367,7 +371,7 @@ def compute(
         branch=newest_event["branch"] if newest_event else None,
         commit=newest_event["commit"] if newest_event else None,
         team_repo_revision=newest_event["team_repo_revision"] if newest_event else None,
-        results=marked,
+        results=tuple(marked),
         pending_choice=pending,
         next_action=newest_event["next_action"] if newest_event else None,
         claims=tuple(sorted(holding.values(), key=lambda claim: (_moment(claim.at), claim.author, claim.machine))),
@@ -413,7 +417,8 @@ def load(
     checked = recordverify.load(address, dict(task))
     listing = checked.listing
     kept, expired = within_window(listing.records, now)
-    state = compute(kept, task, repo, commit=commit, team_repo_revision=team_repo_revision, rules_changed=rules_changed, criteria=criteria, same_content=same_content)
+    state = compute(kept, task, repo, commit=commit, team_repo_revision=team_repo_revision, rules_changed=rules_changed,
+                    criteria=criteria, same_content=same_content, evidence_cutoff=cutoff(now))
     questions = questionstate.compute(kept, repo, task=dict(task), partial=bool(checked.unverified or listing.unreadable or listing.cut_short))
     return Loaded(
         state,

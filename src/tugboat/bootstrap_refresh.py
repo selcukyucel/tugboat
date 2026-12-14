@@ -7,10 +7,12 @@ from pathlib import Path
 from tugboat import bootstrap_findings as findings
 from tugboat import bootstrap_history as history
 from tugboat import bootstrap_source as source
+from tugboat import note_evidence
 from tugboat.errors import TugError
 
 DEPENDENCIES = source.MANIFESTS | {
     "Package.resolved", "Podfile", "Podfile.lock", "Cartfile.resolved", "gradle.lockfile",
+    "settings.gradle", "settings.gradle.kts", "gradle.properties", "gradle-wrapper.properties",
     "libs.versions.toml", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock",
     "poetry.lock", "requirements.txt", "Cargo.lock", "go.sum", "pubspec.lock",
 }
@@ -78,7 +80,9 @@ def compare(repo: Path, ctx: dict, plan: dict, files: list[dict], guide: dict) -
         approved = {f"knowledge/bootstrap/{key}.md" for key in prior["notes"]}
         intervening = source.read(ctx["clone"], "diff", "--name-only", "-z", "--no-renames",
                                   prior["team_revision"], prior["merged"], "--", "policies", "decisions", "knowledge")
-        if any(p and p.decode("utf-8", "replace") not in approved for p in intervening.split(b"\0")):
+        # The scanner compares guidance text. Evidence metadata governs later delivery.
+        if any(p and p.decode("utf-8", "replace") not in approved | {note_evidence.FILE}
+               for p in intervening.split(b"\0")):
             return full("Other guidance changed during the earlier review.")
         before = source.guidance(dict(ctx, revision=prior["merged"]))
         if guide["problems"] or before["problems"]:

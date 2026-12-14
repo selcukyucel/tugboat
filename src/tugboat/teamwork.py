@@ -37,7 +37,7 @@ def _states(address: TeamRepoAddress, profile: dict[str, Any], *, key: str | Non
         task = history[-1].record["task"]
         # GitHub owner and repository spelling may have changed case between machines.
         matching = [item._replace(record={**item.record, "task": task}) for item in history]
-        state = taskstate.compute(matching, task, slug)
+        state = taskstate.compute(matching, task, slug, evidence_cutoff=taskstate.cutoff(at))
         if state:
             states.append(state)
     notes = ["Local records from the last six months. Other machines must publish their work before sync can see it."]
@@ -68,6 +68,9 @@ def progress(address: TeamRepoAddress, profile: dict[str, Any], key: str, *, at:
             lines.append(f"  Last event: {brief.one_line(state.branch or 'detached', 120)} at {state.commit[:12]}")
         reports = {item.record["report"]: item.record for item in state.history if "report" in item.record}
         for result in state.results:
+            if taskstate.EVIDENCE_OUTSIDE_WINDOW in result.stale:
+                lines.append(f"  {brief.one_line(result.name, 80)}: stale ({taskstate.EVIDENCE_OUTSIDE_WINDOW})")
+                continue
             freshness = " (different commit)" if state.commit and result.commit != state.commit else ""
             lines.append(f"  {brief.one_line(result.name, 80)}: {result.status}{freshness}")
         for line in risks.lines(address, state.task, slug, state.commit, checkout=checkout):

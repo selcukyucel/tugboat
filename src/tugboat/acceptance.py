@@ -185,10 +185,28 @@ def observation(repo: Path, task: dict[str, str]) -> taskstate.CriteriaRead | No
     if not path.exists():
         return None
     data = require_object(read_json_file(path), "criteria observation")
+    return _criteria_read(data)
+
+
+def _criteria_read(data: Any) -> taskstate.CriteriaRead:
     digest = data.get("digest")
     if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
         raise DataError("invalid criteria observation")
     return taskstate.CriteriaRead(canonical_timestamp(data.get("at"), "criteria observation time"), digest)
+
+
+def note_observation(repo: Path, task: dict[str, str], source: dict[str, str]) -> taskstate.CriteriaRead | None:
+    """Only a complete read from the currently approved source can support a note."""
+    path = _observation_file(repo, task)
+    if not path.exists():
+        return None
+    data = require_object(read_json_file(path), "criteria observation")
+    items = data.get("items")
+    if data.get("source") != source or not isinstance(items, list) or not items:
+        return None
+    if not all(isinstance(item, str) and re.fullmatch(r"[a-f0-9]{64}", item) for item in items):
+        raise DataError("invalid criteria observation")
+    return _criteria_read(data)
 
 
 def _save_observation(path: Path, data: dict[str, Any]) -> None:
@@ -206,7 +224,7 @@ def unavailable(repo: Path, task: dict[str, str]) -> None:
         _save_observation(_observation_file(repo, task), {"at": previous.at, "digest": previous.digest})
 
 
-def compare(repo: Path, state: taskstate.TaskState, criteria: list[str]) -> str:
+def compare(repo: Path, state: taskstate.TaskState, criteria: list[str], *, source: dict[str, str] | None = None) -> str:
     """Remember the last read in this checkout. Never retain the supplied story text here."""
     try:
         previous = observation(repo, state.task)
@@ -217,7 +235,7 @@ def compare(repo: Path, state: taskstate.TaskState, criteria: list[str]) -> str:
     accepted = taskstate.criteria_digest(item["text"] for item in report["criteria"]) if report else None
     at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     _save_observation(_observation_file(repo, state.task), {
-        "at": at, "digest": digest, "items": [taskstate.criteria_digest([text]) for text in criteria],
+        "at": at, "digest": digest, "source": source, "items": [taskstate.criteria_digest([text]) for text in criteria],
     })
     if previous and previous.digest != digest:
         result = "Warning: acceptance criteria changed since the previous read. Review the scope."

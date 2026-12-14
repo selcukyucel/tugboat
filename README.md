@@ -400,7 +400,8 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug task start KEY` | Starts the task of a picked story: a claim and the first event, in this checkout, on a new branch, or in a new worktree | Works |
 | `tug task release KEY`, `resume KEY` | Hands a task over with a note, and takes one up again at the step its records reached | Works |
 | `tug update` | Updates `tug` to the newest release | Works |
-| `tug expire` | Removes task records older than six months from the team repo's `records` branch, after a teammate confirms in a terminal | Works |
+| `tug records history KEY` | Reviews verified published history for one task | Works |
+| `tug expire` | Removes published files past the team's retention cutoff, after a teammate confirms in Terminal | Works |
 | `tug remove` | Takes Tugboat out of a repo, or out of every repo on the machine | Works. See "Remove Tugboat". |
 | `tug hook session-start` | Called by the agent tool at the start of a session. Syncs and reports to the agent. | Works |
 | `tug hook pre-tool-use` | Called by the agent tool before each tool call. Allows, asks, or denies. | Works |
@@ -699,12 +700,17 @@ tug notes Sources/Auth/Login/LoginView.swift
 # - How login tokens are refreshed: .tugboat/team/knowledge/auth/token-refresh.md (covers Sources/Auth/Login/LoginView.swift; owner @pat; last verified 2026-11-13)
 ```
 
-- Sync writes an index into the instruction file: for each note about this repo, its paths, its title, and its file. The text of a note is not in the index. The index names 30 notes and counts the rest.
+- By default, sync writes an index into the instruction file. It names the paths, title and file for up to 30 notes.
 - The agent is told to run `tug notes <path>...` with the files or folders of its task, and to read the notes it names and no others.
 - A file gets the notes whose paths cover it. A folder also gets the notes about anything inside it.
-- Several paths give one list, each note once. With no path, every note about this repo is listed.
+- Several paths give one list, each note once. With no path, Tugboat lists all eligible notes for this app.
 - A note about another repo is never offered. When no note covers a path, the command says so and exits with `0`.
 - When a note and the code disagree, the agent is told that the code is right, and to tell the developer that the note is out of date.
+
+**Optional note evidence.** A team can require evidence for one or more apps.
+Tugboat then withholds unverified notes from normal lookup. Startup reports and generated instructions direct agents to live lookup.
+Use `tug notes --show NOTE` to read a note after a fresh check. Use `tug notes --inspect` to see why Tugboat withheld it.
+See the [evidence format and setup steps](docs/team-repo-contract.md#optional-knowledgeevidencejson).
 
 **No secrets and no chat transcripts.** `tug team check` fails a note that:
 
@@ -1119,9 +1125,10 @@ Records live in the team repo, on one branch named `records`, and nowhere else. 
 
 No file holds the state of a task. It is computed, each time it is needed, from the records of the story for one app repo. This version has the computation. `tug status` shows it as the task brief, and the brief is also shown at the start of a session.
 
-- **A record older than six months is left out on every read**, by its own time and not by when it was committed. Six months are counted on the calendar. Nothing in a state, a result, or a history comes from such a record.
+- **The active task window covers six calendar months.** Tugboat uses each record’s own timestamp. The separate history command can show older published records.
 - **The newest checkpoint is the base.** The step, the pending choice, and the story come from it, and events after it are applied on top.
 - **The newest result of each check counts**, also one from before the checkpoint that the checkpoint's machine had not yet seen. A checkpoint never hides a result. An earlier result stays in the history.
+- **A checkpoint cannot renew a result.** If the original result falls outside the active window, Tugboat marks it stale and leaves out its old summary. The checkpoint can still preserve task progress, ownership and pending choices.
 - **A result counts only for what it was made for.** It is marked stale, with the reason, when:
 
 | What changed | Which results go stale |
@@ -2094,19 +2101,27 @@ tug records publish   # asks, then publishes the ready records in one signed com
 
 ### Expiring old records
 
-Every read leaves out a record older than six months, by its own time. Expiring takes such records off the `records` branch as well, so that the branch does not keep growing.
+The team can choose how long to keep published files at the tip of the `records` branch. The default is six calendar months.
+Use [the team retention policy](docs/team-repo-contract.md#published-history-retention) to keep them longer or disable cleanup.
 
 ```sh
 tug expire    # lists the expired records by story, asks, then removes them in one signed commit
 ```
 
-- **Sync says when they are there.** Each sync, and `tug records status`, gives one line with how many published records are older than six months.
+- **Sync says when they are there.** Sync and `tug records status` report how many published records are past the approved retention cutoff.
 - **Never without a person.** `tug expire` lists them and asks a teammate to confirm, in a terminal. No option skips the question, and the check before each action refuses it for an agent on every surface. Expiring is rare, and it changes the branch for the whole team.
-- **Only what no read uses any more.** The line is the same six months that every read uses, so removing them changes no brief, no task state, and no history anybody sees. A file that cannot be read, or that a newer Tugboat wrote, is left for a tool that can read it. A record that was never published is not touched.
-- **They stay in Git history.** The branch's history keeps every removed record. The goal is that they are unused, not that they are erased.
+- **Only records outside the active window can be removed.** Unreadable, newer and unpublished records stay where they are. Tugboat refreshes the policy after confirmation and checks it again on retries.
+- **They stay in Git history.** Teammates can look up verified published records that Git still holds. Historical review uses the currently approved signing keys.
 - **One commit, signed with the teammate's key,** that only deletes files, with the same checks as a publish: a key listed in `signers`, a tool at or above the project's minimum version, and nothing waiting to be pushed on this machine.
 - **Two teammates can expire at the same moment.** As with a publish, the second machine goes again on top of what the first pushed. A record the other one removed already is simply not removed again.
 - **When GitHub refuses the push, nothing is removed.** The removal is undone on the machine, the records are back, and `tug expire` can run again.
+
+### Review published task history
+
+In Terminal, run `tug records history SHOP-123` for a Jira story. For GitHub, use a key such as `acme/shop-ios#311`.
+Use `--app-repo acme/shop-ios` to narrow the lookup to one app. Use `--show ID` to read one record.
+History reads the last fetched published branch and its Git history. It reports when a record was removed from the branch tip.
+The history command never feeds records into the active brief.
 
 ### Records from other machines
 
@@ -2836,3 +2851,23 @@ uv run tug version
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Visual development records
+
+Start an optional HTML record from an app checkout with a held task.
+
+```sh
+tug visual start --note "Describe the requested change and why it matters"
+tug visual update --stage planned --note "Describe the expected behaviour"
+tug visual open
+```
+
+Use `--key` to select a held task. The packaged `tug-visual-record` skill guides agents
+through updates as they implement, verify, and review the change.
+
+The page stays under `.tugboat/visual/`. Opening it or running a task checkpoint
+refreshes recorded check status, including stale results.
+
+Export selected stages with `tug visual export --stage implemented --output record.html`.
+Use `tug visual publish --stage implemented` from your terminal to preview a snapshot
+before proposing a team pull request. Repeat `--stage` to include more stages.

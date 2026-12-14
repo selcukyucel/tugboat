@@ -177,7 +177,10 @@ class QuestionTests(Commands, StartCase):
         recent = opening._replace(record={**opening.record, "at": (boundary + timedelta(days=10)).isoformat()})
         pending = questionstate.compute([recent], REPO)
         self.assertIn("within 30 days", " ".join(questionstate.summary(pending, at=current)))
-        missing = questionstate.compute([i for i in items if i != opening], REPO)
+        old = opening._replace(record={**opening.record, "at": (boundary - timedelta(seconds=1)).isoformat()})
+        kept, expired = taskstate.within_window([old, *(item for item in items if item != opening)], current)
+        self.assertEqual(expired, 1)
+        missing = questionstate.compute(kept, REPO)
         self.assertEqual(missing[0].status, "unverified")
         self.assertIsNone(missing[0].details)
 

@@ -1,10 +1,8 @@
-"""Expiring task records: taking records older than six months off the `records` branch.
+"""Expiring task records: removing old files from the tip of the `records` branch.
 
-Every read already leaves out a record older than six months, by its own
-time. So an expired record changes nothing that anybody sees. Expiring
-takes it off the branch, so that the branch does not keep growing. It
-stays in the branch's Git history: the goal is that it is unused, not that
-it is erased.
+The approved retention policy controls which published files can leave the
+branch tip. It never removes a record inside the active six-month window.
+Git history still contains removed files for explicit historical review.
 
 Four rules:
 
@@ -12,8 +10,8 @@ Four rules:
   branch. `tug expire` lists them, and a teammate confirms in a terminal.
   No option skips the question, and the check before each action refuses
   it for an agent.
-- Only what every reader already leaves out: a published record whose own
-  time is before the same six-month line that the reads use. A file that
+- Only what active readers already leave out: a published record whose own
+  timestamp is before the approved retention cutoff. A file that
   cannot be read, or that a newer tool wrote, is left for a tool that can
   read it.
 - One commit, signed with the teammate's key, that only deletes files.
@@ -36,7 +34,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import paths, publish, recordstore, sync, taskstate
+from tugboat import paths, publish, recordstore, retention, sync
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.gitrun import GitError, git
@@ -52,11 +50,12 @@ STORIES_IN_MESSAGE = 50
 class Plan(NamedTuple):
     """What expiring would do now. Worked out from the machine alone, with no network."""
 
-    expired: tuple[Stored, ...]  # published records older than six months, oldest first
-    cutoff: datetime  # a record from before this moment has expired
+    expired: tuple[Stored, ...]  # records past the retention cutoff, oldest first
+    cutoff: datetime | None  # None when cleanup is disabled or the policy is unreadable
     login: str | None  # the account this machine's key signs for
     stop: str | None  # why nothing can be removed now
     cut_short: bool  # the store held more files than one read looks at, so more may follow
+    months: int | None = retention.DEFAULT_MONTHS
 
 
 class Expired(NamedTuple):
@@ -75,19 +74,22 @@ def _published(store: Path) -> set[str]:
 
 
 def find(address: TeamRepoAddress, *, now: datetime | None = None, listing: Listing | None = None) -> tuple[Stored, ...]:
-    """The published records older than six months, oldest first. Reads only, and needs no network.
+    """The published records past retention, oldest first. Reads only, and needs no network.
 
     `listing` is a read of the whole store that the caller already made, so
     that a session start reads the records once.
     """
+    return _find(address, retention.cutoff(retention.months_for(address), now), listing)
+
+
+def _find(address: TeamRepoAddress, limit: datetime | None, listing: Listing | None) -> tuple[Stored, ...]:
     store = recordstore.folder(address)
-    if not recordstore.is_worktree(store):
+    if limit is None or not recordstore.is_worktree(store):
         return ()
     on_branch = _published(store)
     if not on_branch:
         return ()
     found = recordstore.read_all(address) if listing is None else listing
-    limit = taskstate.cutoff(now)  # the same line every read uses
     return tuple(item for item in found.records if item.path in on_branch and _moment(item) < limit)
 
 
@@ -97,12 +99,19 @@ def _moment(item: Stored) -> datetime:
 
 def plan(address: TeamRepoAddress, *, now: datetime | None = None) -> Plan:
     """Find the expired records, and say whether they can be removed now. Reads only."""
+    try:
+        months = retention.months_for(address)
+    except TugError as error:
+        return Plan((), None, None, str(error), False, None)
+    if months is None:
+        return Plan((), None, None, None, False, None)
     checked = publish.plan(address)  # the signing key, the minimum version, and published records edited here
     stop = checked.stop
     if stop is None and checked.pending:
         stop = "this machine has published records that GitHub has not taken yet. `tug records publish` pushes them first"
     listing = recordstore.read_all(address)
-    return Plan(find(address, now=now, listing=listing), taskstate.cutoff(now), checked.login, stop, listing.cut_short)
+    cutoff = retention.cutoff(months, now)
+    return Plan(_find(address, cutoff, listing), cutoff, checked.login, stop, listing.cut_short, months)
 
 
 def _by_story(found: tuple[Stored, ...]) -> dict[str, list[Stored]]:
@@ -114,11 +123,14 @@ def _by_story(found: tuple[Stored, ...]) -> dict[str, list[Stored]]:
 
 def render_plan(address: TeamRepoAddress, found: Plan) -> str:
     """The expired records on the branch, by story, for a person to confirm."""
+    if found.cutoff is None or found.months is None:
+        return f"Cleanup is unavailable: {found.stop}." if found.stop else "The team retention policy keeps published records on the branch."
     day = found.cutoff.date().isoformat()
+    duration = retention.duration(found.months)
     if not found.expired:
-        return f"No task record on the `records` branch of {address.slug} is older than six months (dated before {day})."
+        return f"No task record on the `records` branch of {address.slug} is older than {duration} (dated before {day})."
     count = len(found.expired)
-    lines = [f"Task records on the `records` branch of {address.slug} that are older than six months (dated before {day}): {count}."]
+    lines = [f"Task records on the `records` branch of {address.slug} that are older than {duration} (dated before {day}): {count}."]
     stories = _by_story(found.expired)
     for key, items in list(stories.items())[:STORIES_SHOWN]:
         first, last = items[0].record["at"][:10], items[-1].record["at"][:10]
@@ -126,7 +138,7 @@ def render_plan(address: TeamRepoAddress, found: Plan) -> str:
         lines.append(f"  {key}: {len(items)} record{'' if len(items) == 1 else 's'}, {when}")
     if len(stories) > STORIES_SHOWN:
         lines.append(f"  and {len(stories) - STORIES_SHOWN} more stories")
-    lines.append("No read uses them any more. Removing them changes no brief, no task, and no history anybody sees. They stay in the branch's Git history.")
+    lines.append("Active briefs already exclude these records. They stay in the branch's Git history.")
     if found.cut_short:
         lines.append("The store holds more files than one run looks at, so more may follow. Run `tug expire` again afterwards.")
     if found.stop:
@@ -136,13 +148,13 @@ def render_plan(address: TeamRepoAddress, found: Plan) -> str:
     return "\n".join(lines)
 
 
-def _message(files: list[str], expired: tuple[Stored, ...], cutoff: datetime) -> str:
+def _message(files: list[str], expired: tuple[Stored, ...], cutoff: datetime, months: int) -> str:
     chosen = set(files)
     stories = {key: sum(1 for item in items if item.path in chosen) for key, items in _by_story(expired).items()}
     stories = {key: number for key, number in stories.items() if number}
     count = len(files)
-    lines = [f"Remove {count} task record{'' if count == 1 else 's'} older than six months", ""]
-    lines.append(f"Records dated before {cutoff.date().isoformat()}. No read uses them. They stay in this branch's history.")
+    lines = [f"Remove {count} task record{'' if count == 1 else 's'} older than {retention.duration(months)}", ""]
+    lines.append(f"Records dated before {cutoff.date().isoformat()}. They stay in this branch's history.")
     lines.append("")
     lines += [f"- {key}: {number}" for key, number in sorted(stories.items())[:STORIES_IN_MESSAGE]]
     if len(stories) > STORIES_IN_MESSAGE:
@@ -203,10 +215,10 @@ def expire(address: TeamRepoAddress, found: Plan, *, now: datetime | None = None
     """
     if found.stop:
         raise TugError(f"nothing was removed, because {found.stop}.")
-    if not found.expired:
-        raise TugError("no record is older than six months. Nothing was removed.")
-    limit = taskstate.cutoff(now)
-    confirmed = {item.path for item in found.expired if _moment(item) < limit}
+    if not found.expired or found.cutoff is None or found.months is None:
+        raise TugError("no record is eligible for cleanup. Nothing was removed.")
+    limit = min(found.cutoff, retention.cutoff(found.months, now) or found.cutoff)
+    confirmed = {item.path: item.record for item in found.expired if _moment(item) < limit}
     store = recordstore.ensure(address)
     clone = paths.team_repo_clone(address)
     with sync.hold_lock(paths.records_lock_file(address), LOCK_WAIT) as held:
@@ -216,14 +228,19 @@ def expire(address: TeamRepoAddress, found: Plan, *, now: datetime | None = None
         committed = False
         try:
             for attempt in range(1, MAX_TRIES + 1):
-                if publish._fetch(clone):
-                    publish._catch_up(store)
+                synced = sync.sync_team_repo(address)
+                if not synced.ok or retention.months_for(address) != found.months:
+                    raise TugError("the reviewed retention policy could not be confirmed. Run tug expire again. Nothing was removed.")
+                if not publish._fetch(clone):
+                    raise TugError("the published records branch is unavailable. Nothing was removed.")
+                publish._catch_up(store)
                 if not committed:
                     # Another teammate may have removed some of them since the list was made.
-                    files = sorted(confirmed & _published(store))
+                    files = sorted(item.path for item in _find(address, limit, None)
+                                   if confirmed.get(item.path) == item.record)
                     if not files:
                         return Expired(None, (), attempt)
-                    _remove(store, files, _message(files, found.expired, found.cutoff))
+                    _remove(store, files, _message(files, found.expired, found.cutoff, found.months))
                     committed = True
                 ok, output = publish._push(store)
                 if ok:
@@ -243,13 +260,22 @@ def expire(address: TeamRepoAddress, found: Plan, *, now: datetime | None = None
             raise
 
 
-def note(found: tuple[Stored, ...]) -> str | None:
+def note(found: tuple[Stored, ...], months: int = retention.DEFAULT_MONTHS) -> str | None:
     """The line a sync gives when expired records are on the branch."""
     if not found:
         return None
     count = len(found)
     are = "is" if count == 1 else "are"
     return (
-        f"Task records: {count} on the `records` branch {are} older than six months. No read uses {'it' if count == 1 else 'them'}. "
+        f"Task records: {count} on the `records` branch {are} older than {retention.duration(months)}. "
+        f"Active briefs exclude {'it' if count == 1 else 'them'}. "
         "`tug expire` removes them from the branch after a teammate confirms, in a terminal."
     )
+
+
+def notice(address: TeamRepoAddress, listing: Listing) -> str | None:
+    try:
+        months = retention.months_for(address)
+        return None if months is None else note(_find(address, retention.cutoff(months), listing), months)
+    except TugError as error:
+        return f"Task record cleanup is unavailable: {error}."

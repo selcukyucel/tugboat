@@ -339,7 +339,7 @@ def review(repo: Path, address: TeamRepoAddress, key: str, *, case: str | None =
         observed = None
         lines.append("Criteria comparison is unreadable.")
     state = taskstate.compute(stored, task, remote.slug, observed=observed, commit=head, team_repo_revision=revision,
-                              rules_changed=taskstate.rules_changed_in(clone, entry["platform"], key))
+                              rules_changed=taskstate.rules_changed_in(clone, entry["platform"], key), evidence_cutoff=taskstate.cutoff())
     signals: dict[str, str] = {}
     events: Timeline = []
     lines.extend(_workspace(repo, remote, key, state, entry.get("default_branch"), events, signals))

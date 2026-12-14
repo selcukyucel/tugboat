@@ -1,0 +1,1286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Tugboat · Source guide</title>
+<style>
+:root {
+  --bg:#f7f8f3;
+  --surface:#fff;
+  --ink:#192a28;
+  --muted:#4b625e;
+  --line:#d7e0d8;
+  --dark:#102e2a;
+  --green:#14614d;
+  --mint:#cffa9f;
+  --light:#e7f5de;
+  --blue:#204ac5;
+  --sky:#eaf0ff;
+  --rust:#7f3c20;
+  --peach:#f9ece1;
+  --radius:16px;
+  --head:64px;
+  --rail:222px;
+  font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  color:var(--ink);
+  background:var(--bg);
+  font-synthesis:none;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0}
+button,input,select {font:inherit}
+button {cursor:pointer}
+a {color:var(--green);text-underline-offset:.2em}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible {
+  outline:3px solid #386def;
+  outline-offset:3px;
+}
+h1,h2,h3,p,ul,ol,dl,dd,figure {margin:0}
+p,li,dd {line-height:1.55}
+h1,h2,h3 {line-height:1.07;letter-spacing:-.04em;text-wrap:balance}
+h1 {font-size:clamp(36px,5vw,68px)}
+h2 {font-size:clamp(25px,3.1vw,39px)}
+h3 {font-size:clamp(18px,2vw,24px)}
+code,kbd,.mono {font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+code {font-size:.9em}
+.sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip {position:fixed;top:-60px;left:12px;z-index:30;padding:10px;background:white}
+.skip:focus {top:12px}
+header {
+  height:var(--head);position:sticky;top:0;z-index:10;
+  background:var(--bg);border-bottom:1px solid var(--line);
+}
+.head {max-width:1640px;height:100%;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 25px}
+.brand {display:inline-flex;align-items:center;gap:10px;text-decoration:none;white-space:nowrap;color:var(--ink);font-size:20px;font-weight:800;letter-spacing:-.05em}
+.brand small {font-size:13px;font-weight:650;letter-spacing:0;color:var(--muted)}
+.mark {position:relative;width:27px;height:26px;background:var(--green);border-radius:8px}
+.mark::before,.mark::after {content:"";position:absolute;left:6px;height:3px;background:var(--mint);border-radius:10px;transform:rotate(-16deg)}
+.mark::before {top:9px;width:15px}
+.mark::after {top:15px;width:11px}
+.actions {display:flex;align-items:center;gap:8px}
+.button {
+  display:inline-flex;align-items:center;justify-content:center;min-height:40px;gap:8px;
+  padding:8px 13px;border:1px solid var(--line);border-radius:9px;
+  background:var(--surface);color:var(--ink);font-weight:700;font-size:14px;line-height:1.2;text-decoration:none;
+}
+.button:hover {border-color:var(--green);background:var(--light)}
+.button.primary {background:var(--green);border-color:var(--green);color:white}
+.button.primary:hover {background:var(--dark)}
+.button.inverse {background:var(--mint);border-color:var(--mint);color:var(--dark)}
+.button.inverse:hover {background:#e2ffc5}
+.button kbd {padding:2px 5px;border:1px solid var(--line);border-radius:5px;color:var(--muted);font-size:12px}
+.search-trigger {min-width:190px;justify-content:space-between}
+.menu-trigger {display:none}
+.shell {max-width:1640px;margin:auto;display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
+.rail {position:sticky;top:var(--head);height:calc(100dvh - var(--head));padding:24px 14px;display:flex;flex-direction:column;gap:20px;border-right:1px solid var(--line);overflow:auto}
+.rail nav {display:grid;gap:5px}
+.nav-link {display:flex;align-items:center;gap:10px;padding:11px 10px;color:var(--muted);font-size:14px;font-weight:700;text-decoration:none;border-radius:8px}
+.nav-link:hover,.nav-link[aria-current=page] {background:var(--light);color:var(--ink)}
+.nav-link[aria-current=page] {box-shadow:inset 3px 0 var(--green)}
+.nav-icon {display:grid;place-items:center;width:21px;height:21px;font-size:15px;color:var(--green);font-weight:800}
+.rail-meta {margin-top:auto;padding:14px 9px 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.rail-meta small {display:block;margin-top:4px}
+main {min-width:0;padding:clamp(22px,4vw,48px);max-width:1418px;outline:none}
+.view {animation:appear .18s ease-out}
+@keyframes appear {from {opacity:.55} to {opacity:1}}
+.view h1[tabindex]:focus {outline:none}
+.heading {margin-bottom:24px}
+.heading p {margin-top:11px}
+.lead {color:var(--muted);font-size:clamp(16px,1.6vw,21px);max-width:750px}
+.kicker {font-size:12px;font-weight:800;letter-spacing:.105em;text-transform:uppercase;color:var(--green)}
+.hero {
+  color:white;background:var(--dark);border-radius:20px;padding:clamp(23px,3.6vw,52px);
+  display:grid;grid-template-columns: minmax(0,1.1fr) minmax(220px,.9fr);gap:clamp(18px,3vw,47px);align-items:center;
+  box-shadow:0 12px 32px #20372c17;
+}
+.hero .kicker {color:var(--mint);margin-bottom:14px}
+.hero h1 {font-size:clamp(43px,5.15vw,77px);max-width:610px;text-wrap:initial}
+.hero .lead {color:#d5e8df;margin-top:17px;font-size:clamp(16px,1.5vw,21px)}
+.hero .buttons {margin-top:23px}
+.buttons,.choices,.pills {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hero .quiet {background:#24453e;color:white;border-color:#668077}
+.hero .quiet:hover {background:#376052}
+.mini-map {border:1px solid #638478;border-radius:13px;background:#143833;padding:15px;overflow:hidden}
+.mini-title {border-bottom:1px solid #638478;margin-bottom:12px;padding-bottom:9px;color:#c9e1d6;font-size:13px;font-weight:750}
+.mini-route {display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1.08fr);align-items:center;gap:5px;color:#b3d7ca;margin:9px 0}
+.mini-node {border:1px solid #638478;border-radius:6px;min-height:47px;padding:7px;color:white;font-size:13px;font-weight:750;line-height:1.25;display:grid;align-content:center}
+.mini-node small {font-size:11px;font-weight:550;color:#c9e1d6}
+.mini-route:first-of-type .mini-node,.mini-route:nth-of-type(2) .mini-node {border-color:#81b374}
+.mini-arrow {text-align:center;color:var(--mint);font-size:18px}
+.section {margin-top:32px}
+.section > h2 {margin-bottom:13px}
+.section > .lead {margin-bottom:17px}
+.cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.card {border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:19px;min-width:0}
+.card h3 {margin-bottom:8px}
+.card p {font-size:15px;color:var(--muted)}
+.card-link {display:flex;flex-direction:column;gap:7px;text-decoration:none;color:var(--ink)}
+.card-link:hover {border-color:var(--green);background:#fafef8}
+.card-link h3 {margin-bottom:0}
+.card-link .arrow {margin-top:auto;color:var(--green);font-weight:800}
+.cardIcon {display:grid;place-items:center;width:38px;height:37px;border-radius:9px;background:var(--light);color:var(--green);font-size:19px;font-weight:800;margin-bottom:8px}
+.card-link:nth-child(2) .cardIcon {background:var(--sky);color:var(--blue)}
+.card-link:nth-child(3) .cardIcon {background:var(--peach);color:var(--rust)}
+.split {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:start}
+.intro-note {display:grid;gap:8px;padding:17px 0;border-bottom:1px solid var(--line)}
+.callout {border-left:3px solid var(--green);border-radius:0 9px 9px 0;background:var(--light);padding:12px 15px;margin-top:18px;color:var(--ink)}
+.callout p + p {margin-top:7px}
+.choice {
+  border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink);
+  padding:8px 13px;min-height:41px;font-size:14px;font-weight:750;
+}
+.choice:hover {border-color:var(--green)}
+.choice[aria-pressed=true] {background:var(--green);border-color:var(--green);color:white}
+.map {padding:15px;background:white;border:1px solid var(--line);border-radius:var(--radius)}
+.map-head,.map-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(46px,.32fr) minmax(0,1fr) minmax(46px,.32fr) minmax(0,1fr);gap:5px;align-items:center}
+.map-head {padding:0 5px 9px;color:var(--muted);font-size:13px;font-weight:750}
+.map-head span:nth-child(2) {grid-column:3}
+.map-head span:nth-child(3) {grid-column:5}
+.map-row {
+  width:100%;border:1px solid transparent;border-radius:9px;background:transparent;
+  color:var(--ink);padding:5px;margin:2px 0;text-align:left;
+}
+.map-node {
+  display:grid;align-content:center;gap:4px;min-height:68px;height:100%;padding:8px;border:1px solid var(--line);
+  border-radius:8px;background:#fafbf8;
+}
+.map-node strong {font-size:clamp(12px,1.18vw,16px);line-height:1.18}
+.map-node small {font-size:clamp(10px,.92vw,13px);color:var(--muted);overflow-wrap:anywhere;line-height:1.23}
+.map-row:hover .map-node,.map-row[aria-pressed=true] .map-node {border-color:#5b8f6a}
+.map-row[aria-pressed=true] {background:var(--light)}
+.map-row[aria-pressed=true] .map-node {background:white}
+.map-edge {text-align:center;color:var(--muted);font-size:10px;line-height:1.1;overflow-wrap:anywhere}
+.map-edge span {display:block;color:var(--green);font-weight:800;font-size:23px}
+.inspector {padding:19px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);min-width:0}
+.inspector h2,.inspector h3 {margin-bottom:8px}
+.inspector .kicker {margin-bottom:7px}
+.inspector p {color:var(--muted)}
+.inspector p + p {margin-top:9px}
+.inspector .pills {margin-top:12px}
+.chip {display:inline-flex;align-items:center;gap:5px;border:1px solid #c6dcc8;background:#f3faf1;color:#164936;text-decoration:none;border-radius:6px;padding:5px 8px;font-weight:650;font-size:13px;line-height:1.3;overflow-wrap:anywhere;max-width:100%}
+.chip:hover {background:var(--light);border-color:var(--green)}
+.data-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.data {padding:14px;border:1px solid var(--line);border-radius:10px;background:white}
+.data dt {font-size:14px;font-weight:800}
+.data dd {color:var(--muted);font-size:14px;margin-top:4px}
+.data code {color:var(--green);font-weight:700}
+.story {display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:var(--sky);border:1px solid #c8d4fb;border-radius:12px;padding:15px;margin-bottom:17px}
+.story code {color:#143a9d;font-size:14px;font-weight:800}
+.story p {color:#34456d}
+.workflow {display:grid;grid-template-columns:minmax(180px,.75fr) minmax(0,1.6fr);gap:16px;align-items:start}
+.steps {padding:0;list-style:none;display:grid;gap:7px}
+.step-button {display:grid;grid-template-columns:27px 1fr;gap:7px;align-items:center;text-align:left;width:100%;padding:8px 10px;min-height:42px;background:white;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-weight:750;font-size:14px}
+.step-button span {font-size:11px;font-weight:800;color:var(--green)}
+.step-button:hover,.step-button[aria-pressed=true] {background:var(--light);border-color:#699875}
+.flow-panel {padding:22px}
+.flow-panel .lead {font-size:16px}
+.flow-facts {display:grid;gap:8px;margin:16px 0}
+.flow-facts div {display:grid;grid-template-columns:90px 1fr;gap:9px;border-top:1px solid var(--line);padding-top:8px}
+.flow-facts dt {font-weight:800;font-size:14px}
+.flow-facts dd {color:var(--muted);font-size:15px;min-width:0}
+.terminal {padding:13px 15px;margin:12px 0 0;border-radius:8px;background:var(--dark);color:#e4ffcc;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.step-nav {display:flex;gap:7px;margin-top:15px}
+.step-nav button:disabled {cursor:default;opacity:.42}
+.source-controls {display:grid;grid-template-columns:minmax(0,1fr) minmax(185px,.4fr);gap:9px;margin-bottom:10px}
+.input {width:100%;min-width:0;min-height:43px;border-radius:8px;border:1px solid #99afa5;background:white;color:var(--ink);padding:9px 12px}
+.module-group-list {margin-bottom:16px}
+.details {border:1px solid var(--line);border-radius:9px;padding:9px 12px;background:white}
+.details summary {cursor:pointer;font-size:14px;font-weight:750}
+.details[open] summary {margin-bottom:8px}
+.group-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.group-links a {display:grid;gap:3px;border:1px solid var(--line);border-radius:7px;padding:9px;color:var(--ink);text-decoration:none}
+.group-links a:hover {background:var(--light)}
+.group-links small {font-size:12px;color:var(--muted)}
+.explorer {display:grid;grid-template-columns:minmax(200px,.73fr) minmax(0,1.45fr);gap:12px;align-items:start}
+.file-list {border:1px solid var(--line);padding:7px;border-radius:12px;min-width:0;background:white}
+.file-list p {font-size:13px;font-weight:750;color:var(--muted);padding:7px 8px}
+.file-list ul {padding:0;list-style:none;max-height:565px;overflow:auto}
+.file-link {display:grid;gap:3px;border-radius:7px;padding:7px 8px;color:var(--ink);text-decoration:none;line-height:1.25;overflow-wrap:anywhere}
+.file-link:hover,.file-link[aria-current=true] {background:var(--light)}
+.file-link strong {font-size:14px}
+.file-link small {font-size:12px;color:var(--muted)}
+.file-detail {min-height:230px}
+.file-detail h2 {overflow-wrap:anywhere}
+.file-detail h2:focus {outline:none}
+.file-detail .path {font-size:13px;margin:8px 0;color:var(--muted)}
+.file-detail .buttons {margin-top:12px}
+.file-detail .buttons .button {font-size:13px}
+.file-detail .explain {margin-top:13px}
+.relations {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(84px,.63fr) auto minmax(0,1fr);gap:7px;margin:14px 0;align-items:stretch}
+.rel {border:1px solid var(--line);border-radius:8px;background:#f7faf6;padding:9px;min-width:0}
+.rel h3 {font-size:15px;letter-spacing:-.01em;margin:0 0 5px}
+.rel p {font-size:13px}
+.rel .chip {margin:3px 2px 1px 0}
+.rel .pills {margin-top:7px}
+.rel-arrow {color:var(--green);align-self:start;padding-top:12px;font-size:19px;font-weight:800}
+.rel-current {align-self:start;border-color:var(--green);background:var(--light);text-align:center;font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.rel-current strong {display:block;margin-bottom:3px}
+.rel-single {margin:15px 0}
+.flow-artifact {margin-top:12px}
+.flow-artifact .terminal {margin-top:0}
+.symbols,.test-files {margin-top:9px}
+.symbols ul,.test-files ul {list-style:none;padding:0;margin:0}
+.symbols li,.test-files li {padding:6px 0;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.symbols small {display:block;color:var(--muted);font-size:12px}
+.lab-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px;margin-top:15px}
+.lab-stage {margin-top:12px}
+.lab-stage h2 {margin-bottom:7px}
+.lab-stage .choices {margin-top:12px}
+.lab-evidence {padding:0;list-style:none}
+.lab-evidence li {display:grid;grid-template-columns:1fr auto;gap:3px 7px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lab-evidence li:first-child {padding-top:0}
+.lab-evidence li small {grid-column:1 / -1;font-size:13px;color:var(--muted)}
+.status {padding:2px 7px;border-radius:5px;background:var(--sky);color:#143a9d;font-size:12px;font-weight:800;line-height:1.5;font-style:normal;align-self:start}
+.status[data-status=passed],.status[data-status=met],.status[data-status=available] {background:var(--light);color:var(--green)}
+.status[data-status=failed],.status[data-status=blocked],.status[data-status=stale],.status[data-status=unverified],.status[data-status=unavailable] {background:var(--peach);color:var(--rust)}
+.lab-result {background:var(--dark);color:white;border-color:var(--dark)}
+.lab-result .kicker {color:var(--mint)}
+.lab-result p {color:#d4e8df}
+.lab-result .chip {background:#254940;color:white;border-color:#638478}
+.lab-result .chip:hover {background:#386255}
+.library {display:grid;gap:10px}
+.command-card {display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,1.25fr);gap:14px;align-items:center}
+.command-card .terminal {margin:0}
+.command-card h3 {font-size:18px}
+.command-card p {font-size:14px}
+.command-card .pills {margin-top:7px}
+.guide-footer {margin:30px 0 0;padding:13px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+dialog {width:min(690px,calc(100% - 28px));max-height:82dvh;border:1px solid var(--line);border-radius:15px;padding:0;background:var(--bg);color:var(--ink);box-shadow:0 16px 75px #102a24a3}
+dialog::backdrop {background:#172c27a5}
+.dialog-head {position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:13px 17px;gap:10px;border-bottom:1px solid var(--line)}
+.dialog-head h2 {font-size:23px}
+.dialog-body {padding:15px 17px}
+.search-results {padding:0;list-style:none;margin-top:9px}
+.search-results a {display:block;padding:8px 9px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink);overflow-wrap:anywhere}
+.search-results a:hover {background:var(--light)}
+.search-results small {display:block;color:var(--muted);font-size:13px}
+.results-hint {color:var(--muted);font-size:13px;margin-top:7px}
+@media(max-width:1120px) {
+  :root {--rail:182px}
+  .split {grid-template-columns:1fr}
+  .rail {padding-inline:10px}
+}
+@media(max-width:900px) {
+  .cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero {grid-template-columns:1fr}
+  .mini-map {max-width:520px}
+}
+@media(max-width:760px) {
+  :root {--head:56px}
+  .shell {display:block}
+  .rail {display:none}
+  .menu-trigger {display:inline-flex}
+  .head {padding:0 13px}
+  .search-trigger {min-width:0}
+  .button kbd {display:none}
+  main {padding:22px 14px}
+}
+@media(max-width:530px) {
+  .brand small {display:none}
+  .head,.actions {gap:5px}
+  .cards,.data-grid,.explorer,.lab-layout,.command-card {grid-template-columns:1fr}
+  .source-controls {grid-template-columns:minmax(0,1fr)}
+  .relations {grid-template-columns:minmax(0,1fr);gap:3px}
+  .rel-current {text-align:left}
+  .rel-arrow {padding-top:0;justify-self:center;transform:rotate(90deg)}
+  .file-list ul {max-height:240px}
+  .map {padding:5px}
+  .map-head,.map-row {grid-template-columns:minmax(0,1fr) 26px minmax(0,1fr) 26px minmax(0,1fr);gap:1px}
+  .map-head {font-size:10px}
+  .map-node {padding:4px;min-height:69px}
+  .map-edge {font-size:8px}
+  .map-edge span {font-size:17px}
+  .workflow {grid-template-columns:1fr}
+  .steps {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .step-button {grid-template-columns:18px 1fr;padding:7px 6px;font-size:12px}
+  .flow-panel,.inspector,.card {padding:15px}
+  .flow-facts div {grid-template-columns:77px 1fr}
+  .story {grid-template-columns:1fr;gap:3px}
+}
+@media(prefers-reduced-motion:reduce) {* {animation:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header>
+  <div class="head">
+    <a class="brand" href="#start"><span class="mark" aria-hidden="true"></span>Tugboat <small>Source guide</small></a>
+    <div class="actions">
+      <button class="button menu-trigger" type="button" id="open-menu">Sections</button>
+      <button class="button search-trigger" type="button" id="open-search">Search guide <kbd>⌘ / Ctrl K</kbd></button>
+    </div>
+  </div>
+</header>
+<div class="shell">
+  <aside class="rail">
+    <nav id="sections" aria-label="Guide sections">
+      <a class="nav-link" href="#start"><span class="nav-icon" aria-hidden="true">⌂</span> Start here</a>
+      <a class="nav-link" href="#system"><span class="nav-icon" aria-hidden="true">⇄</span> System map</a>
+      <a class="nav-link" href="#story"><span class="nav-icon" aria-hidden="true">↳</span> Follow a story</a>
+      <a class="nav-link" href="#source"><span class="nav-icon" aria-hidden="true">⌘</span> Explore source</a>
+      <a class="nav-link" href="#try"><span class="nav-icon" aria-hidden="true">◇</span> Try examples</a>
+      <a class="nav-link" href="#commands"><span class="nav-icon" aria-hidden="true">›_</span> Commands</a>
+    </nav>
+    <div class="rail-meta"><strong id="version"></strong><small id="revision"></small></div>
+  </aside>
+  <main id="content" tabindex="-1">
+    <section class="view" data-view="start">
+      <div class="hero">
+        <div>
+          <p class="kicker">Tugboat source guide</p>
+          <h1 tabindex="-1">How Tugboat fits together</h1>
+          <p class="lead">Tugboat gives mobile coding agents approved team rules and records what happened on each story. It runs on the developer’s Mac.</p>
+          <div class="buttons">
+            <a class="button inverse" href="#story">Follow a story <span aria-hidden="true">→</span></a>
+            <a class="button quiet" href="#source">Explore source</a>
+          </div>
+        </div>
+        <figure class="mini-map" aria-label="Overview of Tugboat data movement">
+          <figcaption class="mini-title">What moves through Tugboat</figcaption>
+          <div class="mini-route"><span class="mini-node">Team main<small>Approved policy</small></span><span class="mini-arrow" aria-hidden="true">→</span><span class="mini-node">Agent workspace<small>Rules, skills and hooks</small></span></div>
+          <div class="mini-route"><span class="mini-node">Story tracker<small>Criteria and context</small></span><span class="mini-arrow" aria-hidden="true">→</span><span class="mini-node">Delivery work<small>Commit, checks and review</small></span></div>
+          <div class="mini-route"><span class="mini-node">Task records<small>Local evidence</small></span><span class="mini-arrow" aria-hidden="true">→</span><span class="mini-node">Team records<small>Verified handover</small></span></div>
+        </figure>
+      </div>
+      <div class="section">
+        <h2>Explore by question</h2>
+        <div class="cards">
+          <a class="card card-link" href="#system"><span class="cardIcon" aria-hidden="true">⇄</span><h3>Where does the data go?</h3><p>Trace policy, task records, app code and stories across GitHub and the developer’s Mac.</p><span class="arrow" aria-hidden="true">→</span></a>
+          <a class="card card-link" href="#source/hostfiles.py"><span class="cardIcon" aria-hidden="true">⌘</span><h3>What is this file for?</h3><p>Find every file under <code>src/tugboat</code>. Trace what imports it and what it imports.</p><span class="arrow" aria-hidden="true">→</span></a>
+          <a class="card card-link" href="#try"><span class="cardIcon" aria-hidden="true">◇</span><h3>What happens when a check fails?</h3><p>Try a failed review, a blocked test, or a handover to another developer.</p><span class="arrow" aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div class="section">
+        <h2>Three things to explain first</h2>
+        <div class="intro-note"><h3>One team repo, two branches</h3><p><code>main</code> holds approved policy. <code>records</code> holds published task history. The app repo holds the product code. Tugboat uses GitHub and the tracker through existing connections.</p></div>
+        <div class="intro-note"><h3>Python runs the commands. Skills guide the agent.</h3><p>The CLI validates inputs and writes records. A skill tells the agent when to call the CLI and when to ask the developer.</p></div>
+        <div class="intro-note"><h3>The developer makes the decisions</h3><p>Tugboat checks what evidence applies. The developer chooses the next action and confirms publishing.</p></div>
+      </div>
+    </section>
+
+    <section class="view" data-view="system" hidden>
+      <div class="heading"><h1 tabindex="-1">System map</h1><p class="lead">Select a path to see what crosses the boundary, who controls it, and which modules handle it.</p></div>
+      <div class="split">
+        <div class="map" role="group" aria-label="System paths">
+          <div class="map-head" aria-hidden="true"><span>Remote system</span><span>Developer’s Mac</span><span>Workspace or session</span></div>
+          <button class="map-row" data-path="policy" type="button" aria-pressed="true" aria-controls="map-detail">
+            <span class="map-node"><strong>Team GitHub repo</strong><small>main · approved rules</small></span><span class="map-edge"><span aria-label="to">→</span> fetch</span>
+            <span class="map-node"><strong>Team clone</strong><small>~/.tugboat/<wbr>team-repos/</small></span><span class="map-edge"><span aria-label="to">→</span> sync</span>
+            <span class="map-node"><strong>App policy copy</strong><small>.tugboat/team/</small></span>
+          </button>
+          <button class="map-row" data-path="records" type="button" aria-pressed="false" aria-controls="map-detail">
+            <span class="map-node"><strong>Team GitHub repo</strong><small>records · signed history</small></span><span class="map-edge"><span aria-label="both ways">↔</span> fetch / push</span>
+            <span class="map-node"><strong>Records worktree</strong><small>~/.tugboat/<wbr>records/</small></span><span class="map-edge"><span aria-label="both ways">↔</span> via tug</span>
+            <span class="map-node"><strong>Task brief</strong><small>Claims, reports and next action</small></span>
+          </button>
+          <button class="map-row" data-path="app" type="button" aria-pressed="false" aria-controls="map-detail">
+            <span class="map-node"><strong>App GitHub repo</strong><small>Code, PRs and CI</small></span><span class="map-edge"><span aria-label="both ways">↔</span> Git</span>
+            <span class="map-node"><strong>App checkout</strong><small>Task branch or worktree</small></span><span class="map-edge"><span aria-label="both ways">↔</span> work</span>
+            <span class="map-node"><strong>Development</strong><small>Edits and local checks</small></span>
+          </button>
+          <button class="map-row" data-path="tracker" type="button" aria-pressed="false" aria-controls="map-detail">
+            <span class="map-node"><strong>Story tracker</strong><small>Jira or GitHub Projects</small></span><span class="map-edge"><span aria-label="both ways">↔</span> tracker tools</span>
+            <span class="map-node"><strong>Agent connection</strong><small>Developer’s sign-in</small></span><span class="map-edge"><span aria-label="both ways">↔</span> story data</span>
+            <span class="map-node"><strong>Agent session</strong><small>Story list and criteria</small></span>
+          </button>
+        </div>
+        <aside class="inspector" id="map-detail" aria-live="polite"></aside>
+      </div>
+      <div class="section">
+        <h2>Where to look on disk</h2>
+        <dl class="data-grid">
+          <div class="data"><dt><code>src/tugboat/</code></dt><dd>The source in this guide. It contains Python modules, bundled skills and the team repo starter.</dd></div>
+          <div class="data"><dt><code>.claude/</code> in an app checkout</dt><dd>Generated rule pointers, agent skills, reviewer definitions and Tugboat’s entries in local settings.</dd></div>
+          <div class="data"><dt><code>.tugboat/</code> in an app checkout</dt><dd>Git-ignored team policy copy, intermediate files, capture drafts and readable reports.</dd></div>
+          <div class="data"><dt><code>~/.tugboat/</code> on the Mac</dt><dd>Team clones, records worktrees, story cache and logs. The same team’s app checkouts share its records worktree.</dd></div>
+          <div class="data"><dt><code>profile.json</code> on team main</dt><dd>Team choices such as app repos, tracker, criteria source, agent hosts and CI features.</dd></div>
+          <div class="data"><dt><code>tugboat-checks.json</code> in the app repo</dt><dd>The local build, test and lint profile. Tugboat uses it to determine which checks to run.</dd></div>
+        </dl>
+      </div>
+      <div class="callout"><p><strong>Where enforcement lives.</strong> Local hooks help catch mistakes. GitHub branch protection and required checks enforce merge conditions when the team configures them.</p></div>
+    </section>
+
+    <section class="view" data-view="story" hidden>
+      <div class="heading"><h1 tabindex="-1">Follow a story</h1><p class="lead">Select a step to see who acts, what changes, and where to read the code.</p></div>
+      <div class="story"><code>SHOP-123</code><div><strong>Show the delivery fee before the customer places the order.</strong><p>Example story for an iOS app. The steps use the same task and follow its evidence.</p></div></div>
+      <div class="workflow">
+        <ol class="steps" id="story-steps" aria-label="Story steps"></ol>
+        <div class="inspector flow-panel">
+          <div id="story-detail" aria-live="polite"></div>
+          <div class="step-nav"><button type="button" class="button" id="prior-step">Previous step</button><button type="button" class="button primary" id="next-step">Next step <span aria-hidden="true">→</span></button></div>
+        </div>
+      </div>
+      <div class="callout"><p><strong>Other paths.</strong> The developer opens the app pull request. Tugboat can record its checks. A handover needs published task records and a separate Git push for the app branch.</p></div>
+    </section>
+
+    <section class="view" data-view="source" hidden>
+      <div class="heading"><h1 tabindex="-1">Explore source</h1><p class="lead" id="source-lead"></p></div>
+      <div class="source-controls">
+        <label><span class="sr">Filter files</span><input class="input" id="file-search" type="search" placeholder="Filter files, commands or symbols…" autocomplete="off"></label>
+        <label><span class="sr">File group</span><select class="input" id="file-group"><option value="">All groups</option></select></label>
+      </div>
+      <details class="details module-group-list"><summary>Browse the file groups</summary><div class="group-links" id="group-links"></div></details>
+      <div class="explorer">
+        <nav class="file-list" aria-label="Source files"><p id="file-count" aria-live="polite"></p><ul id="file-list"></ul></nav>
+        <article class="inspector file-detail" id="file-detail" aria-label="Selected file"></article>
+      </div>
+    </section>
+
+    <section class="view" data-view="try" hidden>
+      <div class="heading"><h1 tabindex="-1">Try examples</h1><p class="lead">Change an input and see the result. These examples use sample data and run in this page.</p></div>
+      <div class="choices" id="lab-list" role="group" aria-label="Examples"></div>
+      <div id="lab" class="lab-stage"></div>
+    </section>
+
+    <section class="view" data-view="commands" hidden>
+      <div class="heading"><h1 tabindex="-1">Commands to find your way</h1><p class="lead">Run these inspection commands inside an app checkout with Tugboat set up. The paths in the examples are illustrative.</p></div>
+      <div class="library" id="command-list"></div>
+      <div class="section">
+        <h2>Repository references</h2>
+        <div class="buttons" id="repo-references"></div>
+      </div>
+    </section>
+    <footer class="guide-footer"><span id="footer-revision"></span></footer>
+  </main>
+</div>
+<dialog id="search-dialog" aria-labelledby="search-title">
+  <div class="dialog-head"><h2 id="search-title">Search guide</h2><form method="dialog"><button type="submit" class="button">Close</button></form></div>
+  <div class="dialog-body">
+    <label><span class="sr">Search query</span><input class="input" id="guide-search" type="search" placeholder="Try checkpoint, tug status, or a file name" autocomplete="off"></label>
+    <p class="results-hint" id="results-hint" aria-live="polite"></p>
+    <ul class="search-results" id="search-results"></ul>
+  </div>
+</dialog>
+<dialog id="menu-dialog" aria-labelledby="menu-title">
+  <div class="dialog-head"><h2 id="menu-title">Sections</h2><form method="dialog"><button type="submit" class="button">Close</button></form></div>
+  <nav class="dialog-body" id="mobile-sections" aria-label="Guide sections"></nav>
+</dialog>
+<noscript><p style="padding:14px">Enable JavaScript to open the source explorer and examples.</p></noscript>
+<script type="application/json" id="source-index">
+{"revision":"2d5caeb8f571dcc279cf4558448b682f1ce1bad9","version":"0.59.1","groups":[{"id":"setup","name":"Entry and setup","description":"Install the command and connect a mobile checkout."},{"id":"sync","name":"Team policy and sync","description":"Validate approved content and load it into a project."},{"id":"hooks","name":"Agent files and hooks","description":"Install agent instructions and check supported actions."},{"id":"delivery","name":"Story and delivery evidence","description":"Move from a selected story to a commit, review and QA handoff."},{"id":"records","name":"Task records and state","description":"Store, publish and verify the evidence that builds a task brief."},{"id":"knowledge","name":"Team knowledge and ownership","description":"Find owners and propose reusable notes, decisions or rules."},{"id":"ci","name":"CI and change signals","description":"Read changes and dependencies locally or in GitHub Actions."},{"id":"helpers","name":"Shared helpers","description":"Provide the common Git, path, format and input functions."},{"id":"skills","name":"Bundled agent skills","description":"Recipes that tell the coding agent when and how to use Tugboat."},{"id":"starter","name":"Team repo starter","description":"Files that seed a new team repo and describe its contract."}],"files":{"__init__.py":{"group":"setup","description":"Defines the package and its version string.","context":"The release tooling and the CLI read the installed version from here.","example":"version","imports":[],"symbols":[],"tests":[],"importedBy":[]},"__main__.py":{"group":"setup","description":"Runs the CLI when Python starts the package as a module.","context":"Use `python -m tugboat version` to reach the same CLI through Python.","example":"python -m tugboat","imports":["cli.py"],"symbols":[],"tests":[],"importedBy":[]},"acceptance.py":{"group":"delivery","description":"Extracts story criteria and records evidence for each one.","context":"The profile names the criteria source. A passing build alone gives no behavioral evidence.","example":"tug acceptance criteria","imports":["apprepo.py","checkrun.py","errors.py","gitrun.py","recordcheck.py","records.py","reportpage.py","strict_json.py","taskstart.py","teamcopy.py","validate.py"],"symbols":[["extract",129,"The criteria in the text the agent read, each with its tracker text, from the source the profile names."],["read_pending",169,""],["take_criteria",177,"Take the criteria out of the story text and keep them for `record`. Returns them, numbered from 1."],["Judged",199,""],["judge",205,"The criteria with their statuses, after Tugboat's own rules."],["overall",243,"One result for the task's state: blocked, failed (a criterion not met), untested (one unverified or blocked), or passed."],["summary",257,""],["next_action",268,""],["record",277,"Write the acceptance report and an \"acceptance-reported\" event, and the readable page. Returns a sentence and the page."]],"tests":["tests/test_acceptance.py"],"importedBy":["cli.py"]},"address.py":{"group":"helpers","description":"The address of a team repo.","context":"","example":"","imports":["errors.py"],"symbols":[["TeamRepoAddress",19,""],["parse_team_repo_address",30,"Read an address as GitHub shows it under \"Code\": SSH or HTTPS."],["parse_remote_url",56,"Read the URL of a Git remote. Return None when it is not a GitHub-style address."]],"tests":[],"importedBy":["appsync.py","brief.py","capture.py","changesize.py","ciworkflows.py","cli.py","decisions.py","detect.py","doctor.py","expire.py","hook.py","hostfiles.py","initrepo.py","paths.py","profile.py","publish.py","recordcheck.py","recordstore.py","recordverify.py","remove.py","signing.py","stories.py","sync.py","taskstart.py","taskstate.py","teamcopy.py","teampr.py"]},"agentdefs.py":{"group":"hooks","description":"The agent registry: the agent definitions the team approved.","context":"","example":"","imports":["apprepo.py","errors.py","formats.py","frontmatter.py","teamcopy.py"],"symbols":[["Agent",29,""],["Registry",50,""],["load",55,"Read the approved definitions for one app repo from its copy of the team repo."],["render",80,"The part of the instruction file that names the agents the team approved."]],"tests":["tests/test_agents.py"],"importedBy":["hostfiles.py"]},"agentlines.py":{"group":"hooks","description":"How many lines an agent wrote in each file: counted by the hook, handed to the next event.","context":"","example":"","imports":["apprepo.py","errors.py","pretool.py","strict_json.py","sync.py"],"symbols":[["Taken",48,""],["counts",67,"How many lines one write adds to each file, by the path the tool gave."],["note",122,"Count one write the check allowed. Never raises: a count that cannot be kept must not stop the agent."],["take",161,"The counts since the last event, for the next event, and a fresh start. Files that Git ignores are left out."],["clear",189,"Start counting from nothing: a new task, or a task taken up again."]],"tests":["tests/test_agentlines.py"],"importedBy":["checkrun.py","hook.py","taskstart.py"]},"aitools.py":{"group":"sync","description":"The AI tool register: the team's list of approved agent tools, models, and MCP servers.","context":"","example":"","imports":["apprepo.py","errors.py","formats.py","strict_json.py","teamcopy.py"],"symbols":[["Register",28,""],["load",33,"Read the register from the app repo's copy of the team repo."],["match_server",44,"The register entry that approves one configured MCP server. None when no entry does."],["render",75,"The part of the instruction file that hands the register to the agent."]],"tests":["tests/test_aitools.py"],"importedBy":["doctor.py","hostfiles.py"]},"aiuse.py":{"group":"sync","description":"The team's AI use policy: one page, in force in every agent session.","context":"","example":"","imports":["apprepo.py","errors.py","formats.py","frontmatter.py","teamcopy.py"],"symbols":[["Policy",21,""],["load",32,"Read the policy from the app repo's copy of the team repo."],["unfinished",48,"What is missing before a policy is in force, as a setup step. None when one is."],["render",63,"The part of the instruction file that puts the policy in front of the agent."]],"tests":["tests/test_aiuse.py"],"importedBy":["appsync.py","doctor.py","hostfiles.py"]},"analysis.py":{"group":"delivery","description":"Prepares a candidate for the reviewer and records the verdict.","context":"The reviewer works in its own context. The code checks candidate identity and coverage before accepting the result.","example":"tug analysis prepare","imports":["apprepo.py","brief.py","checkrun.py","errors.py","estate.py","featureflags.py","gitrun.py","hostfiles.py","paths.py","radar.py","recordcheck.py","records.py","storecheck.py","strict_json.py","taskstart.py","taskstate.py","teamcopy.py","validate.py"],"symbols":[["Prepared",46,""],["candidate_base",76,"What the candidate is compared with: where it left the default branch, else where the task started."],["prepare",97,"Set the analysis up for the task's current candidate. Raises TugError when it cannot be."],["ownership_lines",148,""],["reviewer_installed",184,""],["Verdict",191,""],["judge",204,"What the review counts as, after Tugboat's own checks. Only a complete review of every changed file, of the same candidate, in time, can be passed."],["read_pending",247,""],["next_action",255,""],["record",263,"Write the analysis report and an \"analysis-done\" event for the task this machine holds."],["blocked",336,""]],"tests":["tests/test_analysis.py","tests/test_loop.py"],"importedBy":["changesize.py","cli.py","qapack.py"]},"apprepo.py":{"group":"helpers","description":"An app repo, and the one local folder Tugboat owns inside it.","context":"","example":"","imports":["errors.py","gitrun.py"],"symbols":[["find_app_repo",21,"The top folder of the Git repo that holds `start`."],["local_folder",35,""],["excluded_patterns",45,"The patterns in Tugboat's block of the local exclude file."],["set_excluded_patterns",58,"Make Tugboat's block hold exactly these patterns. Every other line stays. Return True when the file changed."],["ensure_excluded",82,"Add one pattern to Tugboat's block if it is not there."]],"tests":[],"importedBy":["acceptance.py","agentdefs.py","agentlines.py","aitools.py","aiuse.py","analysis.py","capture.py","cli.py","decisions.py","detect.py","doctor.py","estate.py","hook.py","hostfiles.py","knowledge.py","observed.py","permissions.py","qapack.py","remove.py","rules.py","suggestions.py","teamcopy.py"]},"appsync.py":{"group":"sync","description":"Coordinates a refresh of the team clone, app copy and agent files.","context":"Trace run to see the order. It checks the contract before applying team content.","example":"tug sync","imports":["address.py","aiuse.py","ciworkflows.py","errors.py","expire.py","hostfiles.py","paths.py","profile.py","recordstore.py","recordverify.py","releases.py","repolist.py","sync.py","teamcopy.py","version.py"],"symbols":[["AppSync",18,""],["unfinished_setup",31,"What the profile says about this machine's setup, and about this app repo. Needs no network."],["run",59,"Sync everything for one app repo. `quick` is for a session start, where the agent tool is waiting."],["render",119,""]],"tests":[],"importedBy":["cli.py","doctor.py","hook.py","taskstart.py"]},"brief.py":{"group":"records","description":"Formats the visible summary of a task and its next action.","context":"Both tug status and the session-start hook use this view.","example":"tug status","imports":["address.py","detect.py","errors.py","gitrun.py","hostfiles.py","paths.py","pullrequest.py","recordcheck.py","records.py","recordstore.py","recordverify.py","reportpage.py","signing.py","taskstate.py","teamcopy.py"],"symbols":[["machine_name",63,"The name of this machine in a record. TUG_MACHINE replaces it."],["this_machine_holds",74,"A claim of this machine: the same machine's name, and the account this machine signs for."],["Now",83,"Where this app repo stands, for the comparison with what the results were made for."],["Shown",96,""],["Counts",102,""],["when",115,""],["one_line",120,"Text from a record as one line of a fixed greatest length, with nothing unseen in it."],["choose",134,"The tasks a brief in this app repo is about, the main one first."],["render",263,"The brief as text. Never longer than `limit`."],["signing_account",302,"The account that the team repo's signers gives for this machine's key. None without a key, or when the file cannot be used."],["position",317,"Where the app repo stands now. None when it has no GitHub address, so no record can be about it."],["build",372,"The brief for one app repo. None when this machine has no task records at all. Reads only, and needs no network."]],"tests":["tests/test_brief.py"],"importedBy":["analysis.py","changesize.py","checkpoint.py","checkrun.py","cli.py","featureflags.py","guardrails.py","hook.py","stories.py","taskstart.py"]},"capture.py":{"group":"knowledge","description":"Tracks drafts and decisions for knowledge notes.","context":"The agent can retain a lesson as a local draft. Accepted notes can go into a team pull request.","example":"tug capture status","imports":["address.py","apprepo.py","errors.py","formats.py","frontmatter.py","strict_json.py","teamcopy.py","teampr.py","validate.py"],"symbols":[["Draft",45,""],["Outcome",63,""],["today",69,""],["drafts_folder",73,""],["fingerprint",77,"What a note says: its title, its paths, and its text. The owner, the date, and line breaks do not count."],["dropped_before",117,"The proposals dropped in this repo on this machine, newest last."],["scan",153,"Every draft in the repo's capture folder, with where it stands."],["accept",239,"The developer accepted these drafts as they are now. A later edit must be accepted again."],["drop",256,"The developer does not want these. The drafts are removed and their content is remembered."],["ready_to_propose",273,""],["propose",287,"Open one team repo pull request with the chosen note or all accepted drafts."],["draft_line",329,""],["render_status",337,""]],"tests":["tests/test_capture.py"],"importedBy":["checkpoint.py","cli.py"]},"changesize.py":{"group":"ci","description":"Advisory changed-line limits for tracked Git changes.","context":"","example":"","imports":["address.py","analysis.py","brief.py","checkrun.py","gitrun.py","hostfiles.py","rules.py","teamcopy.py"],"symbols":[["FileChange",14,""],["Size",24,""],["measure",41,"Count added and deleted lines against a commit. Without a head, use the tracked working tree."],["suggest_split",62,""],["inspect",70,"Evaluate every applicable limit. Keep this signal separate from check results."]],"tests":[],"importedBy":["cli.py","guardrails.py"]},"checkpoint.py":{"group":"delivery","description":"Summarizes current reports and records the developer’s next choice.","context":"The recommendation depends on current evidence. A missing or stale report holds the decision.","example":"tug checkpoint show","imports":["brief.py","capture.py","decisions.py","detect.py","errors.py","gitrun.py","paths.py","recordcheck.py","records.py","recordstore.py","taskstart.py","taskstate.py","teamcopy.py"],"symbols":[["View",45,""],["build",65,"The checkpoint of the task this machine holds, for the commit that is checked out."],["question",112,"The question the developer owes an answer to, as the checkpoint record keeps it."],["render",120,""],["save_question",154,"Keep the open question in a checkpoint record, so that the brief shows it in later sessions too."],["is_a_choice",188,"False for words that choose nothing: nothing at all, a greeting, a thank-you, a bare yes or ok."],["choose",193,"Record the developer's choice. Raises TugError when what was said chooses nothing, or the choice is not complete."]],"tests":["tests/test_checkpoint.py","tests/test_loop.py"],"importedBy":["cli.py"]},"checkrun.py":{"group":"delivery","description":"Runs the configured app checks and records their outcomes.","context":"checksprofile defines the commands. Check logs stay on the developer’s machine.","example":"tug checks run","imports":["agentlines.py","brief.py","checksprofile.py","gitrun.py","paths.py","recordcheck.py","records.py","recordstore.py","recordverify.py","taskstart.py","taskstate.py","teamcopy.py"],"symbols":[["Outcome",81,""],["judge",158,"The result of one step from its exit code, its output, and, for a test step, what counted the tests: Xcode's result bundle or Gradle's reports."],["Ready",214,"Whether the steps can run on this machine, and how."],["prepare_android",295,"Why no Gradle step can run here, or the environment to run them in."],["prepare",309,"Whether the steps can run on this machine, and in which environment."],["needs_device",316,"True for a Gradle command that runs tests on a device or emulator, such as `connectedDebugAndroidTest`."],["clear_reports",349,"Delete the test reports of earlier runs, so that what is read afterwards is this run's. Gradle runs a test task again when its reports are gone."],["junit_summary",356,"The tests in the JUnit XML reports under the Gradle root, in the shape a result bundle gives. None when there is no report."],["preflight",394,"Why no step can run on this machine. None when they can."],["run",410,"Run the profile's steps. A step that is not set up for this platform is left out."],["next_action",471,""],["held_task",483,"The task this machine holds in this repo: the one named, or the one the brief shows first. None when there is none."],["record",504,"Record the results for the task this machine holds. Returns one sentence on what was recorded, or why nothing was."]],"tests":["tests/test_checkrun.py","tests/test_checkrun_android.py"],"importedBy":["acceptance.py","analysis.py","changesize.py","cli.py","guardrails.py","pullrequest.py","qapack.py"]},"checksprofile.py":{"group":"delivery","description":"Defines how to build, test and lint the app repo.","context":"This profile lives with the app as tugboat-checks.json. The team profile has a different purpose.","example":"tug checks show","imports":["errors.py","secretscan.py","strict_json.py","validate.py"],"symbols":[["destination_parts",88,"`platform=iOS Simulator,name=iPhone 17` as a dict. None when it is not in that form."],["validate",132,"The checked profile. Raises DataError that names the field."],["path",152,""],["load",156,"The repo's profile. None when there is none. Raises DataError when it cannot be used."],["text_of",172,""],["write",176,"Write a new profile. Never replaces one: the file belongs to the repo."],["Step",191,""],["tugboat_command",197,"The command Tugboat makes from the fields. Run from the repo root."],["steps",217,"What each step runs: the repo's own command, Tugboat's, or nothing."],["shell_line",226,""],["render",232,""],["Scheme",253,""],["containers",267,"The project, or the workspace and the projects it names. Only those inside the repo."],["shared_schemes",292,""],["find_scheme",300,"The scheme file: shared first, then one developer's own."],["Testables",314,""],["testables",319,"The test targets a scheme runs. None when the scheme file cannot be read."],["Simulator",360,""],["simulators",367,"The available simulators from `xcrun simctl list devices available -j`, newest runtime first."],["matching_simulator",385,""],["java_major",414,"21 from `openjdk version \"21.0.5\"`, 8 from `java version \"1.8.0_392\"`."],["find_xcode_project",443,""],["choose_scheme",455,""],["choose_test_target",467,""],["choose_destination",480,""],["find_gradle_wrapper",492,""],["module_folder",512,"The folder of a Gradle project path, as Gradle lays it out by default: :feature:login is feature/login."],["find_module",517,""],["jdk_in_build_files",531,""]],"tests":["tests/test_checksprofile.py"],"importedBy":["checkrun.py","cli.py","doctor.py","guardrails.py","lockfiles.py"]},"ciworkflows.py":{"group":"ci","description":"Generates caller workflows for selected CI features.","context":"The app repo holds the caller. The team repo holds the reusable workflow.","example":"tug init --ci","imports":["address.py","gitrun.py","sync.py"],"symbols":[["Feature",32,""],["Change",56,""],["caller_text",61,"The workflow an app repo gets. It only calls the check in the team repo."],["state",107,"Whether the caller workflow is absent, is exactly what Tugboat writes, or was changed by someone."],["is_committed",119,"True when the caller workflow is in the commit the repo is on."],["reusable_present",127,"True when the team repo's approved revision has the check the caller needs."],["apply",135,"Bring one caller workflow in line with the profile. Nothing is committed."],["apply_all",189,"Bring every caller workflow in line with the profile, and say what changed. Nothing is committed."],["unfinished",201,"What the sync report says when the caller workflows and the profile disagree. Sync changes no tracked file."]],"tests":["tests/test_ciworkflows.py"],"importedBy":["appsync.py","initrepo.py","remove.py","team_repo.py"]},"cli.py":{"group":"setup","description":"Parses the tug command and routes each action to its implementation.","context":"Start at build_parser or main. The command handlers import the relevant feature when needed.","example":"tug --help","imports":["acceptance.py","address.py","analysis.py","apprepo.py","appsync.py","brief.py","capture.py","changesize.py","checkpoint.py","checkrun.py","checksprofile.py","contractupgrade.py","decisions.py","depcheck.py","detect.py","doctor.py","errors.py","estate.py","expire.py","formats.py","gitrun.py","guardrails.py","hook.py","hostfiles.py","initrepo.py","knowledge.py","lockfiles.py","observed.py","paths.py","permissions.py","profile.py","publish.py","pullrequest.py","qapack.py","radar.py","recordcheck.py","records.py","recordstore.py","recordverify.py","remove.py","signing.py","storecheck.py","stories.py","strict_json.py","suggestions.py","sync.py","taskstart.py","team_repo.py","teamcopy.py","teampr.py","update.py","version.py"],"symbols":[["Command",25,""],["build_parser",1718,""],["main",1735,""]],"tests":["tests/test_cli.py"],"importedBy":["__main__.py"]},"contractupgrade.py":{"group":"sync","description":"Moving a team repo from contract version 1 to 2: `tug team upgrade`.","context":"","example":"","imports":["errors.py","formats.py","gitrun.py","profile.py","strict_json.py","teamcopy.py","teampr.py","version.py"],"symbols":[["Switch",38,""],["raise_minimum",68,"The approved version 1 profile with a minimum that reads version 2: this tool's version. Raises TugError when there is nothing to raise."],["switch",81,"The change that moves the approved revision to contract version 2. Raises TugError when it must wait."],["check",125,"Refuse a switch whose files would not pass the version 2 checks."]],"tests":["tests/test_contractupgrade.py"],"importedBy":["cli.py"]},"decisions.py":{"group":"knowledge","description":"Decision records: technology and architecture choices, with their reasons.","context":"","example":"","imports":["address.py","apprepo.py","errors.py","formats.py","frontmatter.py","teamcopy.py","teampr.py"],"symbols":[["Record",37,""],["Records",48,""],["Draft",53,""],["today",65,""],["load",85,"Read every decision record from the app repo's copy of the team repo."],["records_of",104,"The records that hold in one app repo: those about it, and those about the whole project."],["next_id",109,"The first ID after every ID in the team repo's copy and in the drafts."],["render",120,"The part of the instruction file that names the decisions in force, and says when to draft one."],["drafts_folder",155,""],["scan",159,"Every draft record in the app repo, with whether it can be proposed."],["propose",213,"Open one pull request in the team repo with the named draft records. The drafts are then removed."],["render_status",251,""]],"tests":["tests/test_decisions.py"],"importedBy":["checkpoint.py","cli.py","hostfiles.py"]},"depcheck.py":{"group":"ci","description":"Checks newly added dependencies for exact versions, registry entries and radar rings.","context":"Dependency verification reports advisory findings.","example":"tug deps verify","imports":["gitrun.py","radar.py"],"symbols":[["Check",47,""],["dependencies",86,"The radar's reading of a revision, with versions from the version catalog where it gives them."],["added",101,""],["fetch",112,"(status, body) of a GET, or None when the registry cannot be reached."],["git_tags",124,""],["verify",211,"One check for each dependency the head adds. `get` and `tags` reach the registries: tests give fakes."],["findings",225,"Each finding: a missing pin, a package or version not in its registry, a library on hold, or one the radar does not name."],["report",241,""],["annotations",256,"GitHub workflow commands: one warning for each finding, on the file it was read from."]],"tests":["tests/test_depcheck.py"],"importedBy":["cli.py","storecheck.py"]},"detect.py":{"group":"setup","description":"Detects an iOS or Android project and reads its GitHub remote.","context":"Init uses this result to decide which app setup is available.","example":"tug init","imports":["address.py","apprepo.py","errors.py","gitrun.py"],"symbols":[["Detection",29,""],["remote_address",54,"The GitHub address of an app repo, or None when it has none that Tugboat can read."],["detect",129,"Read what the repo at `start` is. Raise TugError, with the reason, when something cannot be found."],["render",164,""]],"tests":["tests/test_detect.py"],"importedBy":["brief.py","checkpoint.py","cli.py","doctor.py","hostfiles.py","initrepo.py","remove.py","taskstart.py"]},"doctor.py":{"group":"setup","description":"Reports whether this machine and app checkout are ready.","context":"Read the results together with the observations from a real agent session.","example":"tug doctor","imports":["address.py","aitools.py","aiuse.py","apprepo.py","appsync.py","checksprofile.py","detect.py","errors.py","formats.py","gitrun.py","hostfiles.py","observed.py","paths.py","permissions.py","profile.py","releases.py","settingsmerge.py","signing.py","strict_json.py","sync.py","teamcopy.py","update.py","version.py"],"symbols":[["Check",51,""],["Report",58,""],["Server",68,""],["user_home",85,""],["find_program",89,""],["program_output",93,"Run one program that prints its version. Return (it worked, its first line). Never raises."],["program_stdout",105,"Run one program that prints a list. Return (it worked, all it printed on standard output). Never raises."],["check_tool_version",160,""],["check_uv",174,""],["check_claude_code",185,""],["copilot_home",206,""],["check_copilot_cli",211,""],["check_vscode",238,""],["check_build_profile",256,"The repo's build and test profile, and whether it can be used. The profile is None when it cannot."],["check_toolchain",279,""],["check_clone",429,""],["check_signing",453,"Signed commits: this machine's key, the team repo's list of keys, and what the last `tug signing check` saw in GitHub."],["check_copy",508,""],["check_host_files",523,""],["check_hooks",550,""],["check_protected_paths",569,""],["check_git_sees_nothing",588,""],["check_project",599,""],["configured_servers",637,"The MCP servers in the settings files of the project's agent tools. Returns (servers, files that could not be read)."],["check_mcp_servers",670,""],["check_agents",702,""],["run",724,""],["render",779,""],["check_sessions",825,"What each of the project's agent tools showed in a session of its own."],["observe",858,"The check an agent starts from inside its session. Returns (everything worked, the report for the agent)."]],"tests":["tests/test_doctor.py"],"importedBy":["cli.py"]},"errors.py":{"group":"helpers","description":"Errors and exit codes shared by every command.","context":"","example":"","imports":[],"symbols":[["TugError",13,"An error with a message that is safe to show to the developer."],["DataError",19,"Raised when data read from a file or another program is not acceptable."]],"tests":[],"importedBy":["acceptance.py","address.py","agentdefs.py","agentlines.py","aitools.py","aiuse.py","analysis.py","apprepo.py","appsync.py","brief.py","capture.py","checkpoint.py","checksprofile.py","cli.py","contractupgrade.py","decisions.py","detect.py","doctor.py","estate.py","expire.py","formats.py","frontmatter.py","gitrun.py","guardrails.py","hook.py","hostfiles.py","initrepo.py","knowledge.py","lockfiles.py","observed.py","permissions.py","profile.py","prompts.py","publish.py","pullrequest.py","qapack.py","radar.py","recordcheck.py","records.py","recordstore.py","recordverify.py","releases.py","remove.py","repolist.py","rules.py","settingsmerge.py","signing.py","stories.py","strict_json.py","suggestions.py","sync.py","taskstart.py","taskstate.py","team_repo.py","teamcopy.py","teampr.py","update.py","validate.py","version.py"]},"estate.py":{"group":"knowledge","description":"Maps the team’s app modules to owners.","context":"Code analysis can list who owns the changed areas.","example":"tug owner","imports":["apprepo.py","errors.py","formats.py","globmatch.py","strict_json.py","teamcopy.py"],"symbols":[["Estate",24,""],["Owner",29,""],["load",36,"Read the map from the app repo's copy of the team repo."],["apps_of",47,"The apps that live in one app repo, named as owner/name."],["owners_of",52,"Who owns one path, among the apps of its repo."],["review_ownership",73,"Name each affected module or app owner once, using the file lookup rules."],["repo_path",91,"A path as typed, turned into a path from the top of the app repo. The file need not exist."],["owner_words",103,""],["render",109,"The part of the instruction file that says who owns what in this repo."]],"tests":["tests/test_estate.py"],"importedBy":["analysis.py","cli.py","hostfiles.py"]},"expire.py":{"group":"records","description":"Expiring task records: taking records older than six months off the `records` branch.","context":"","example":"","imports":["address.py","errors.py","gitrun.py","paths.py","publish.py","recordstore.py","sync.py","taskstate.py","version.py"],"symbols":[["Plan",52,"What expiring would do now. Worked out from the machine alone, with no network."],["Expired",62,""],["find",77,"The published records older than six months, oldest first. Reads only, and needs no network."],["plan",98,"Find the expired records, and say whether they can be removed now. Reads only."],["render_plan",115,"The expired records on the branch, by story, for a person to confirm."],["expire",197,"Remove the confirmed records from the `records` branch in one signed commit, and push it, retrying on top of other machines' pushes."],["note",246,"The line a sync gives when expired records are on the branch."]],"tests":["tests/test_expire.py"],"importedBy":["appsync.py","cli.py"]},"featureflags.py":{"group":"knowledge","description":"Session review of sensitive paths that need an owned remote flag.","context":"","example":"","imports":["brief.py","gitrun.py","globmatch.py","rules.py","validate.py"],"symbols":[["affected",16,""],["describe",31,""],["required_rules",35,""],["evaluate",66,"Return advisory findings and required rule violations for this review."]],"tests":[],"importedBy":["analysis.py"]},"formats.py":{"group":"sync","description":"The file formats of a team repo.","context":"","example":"","imports":["errors.py","secretscan.py","strict_json.py","validate.py","version.py"],"symbols":[["contract_platforms",104,""],["contract_scopes",108,""],["rule_ids_named",126,"Every rule ID a text names, such as IOS-005, each once, in the order they appear."],["rule_scope",131,"The scope a rule ID belongs to: IOS-005 is an ios rule."],["skill_platforms",136,"The platforms a skill is for, read from the rules it names."],["platforms_of_rules",146,"The one platform a list of rule IDs is for, or the empty set when it is not one platform only."],["validate_rule_id",152,""],["validate_marker",162,"tugboat.json: says that this folder is a Tugboat team repo, and which version of the contract it follows."],["contract_of",170,"The contract version of a checked marker."],["validate_profile",181,"profile.json: the choices one project made at init."],["minimum_tugboat",244,"The oldest Tugboat a checked profile accepts. None when it names no minimum for Tugboat."],["validate_protected_paths",251,"permissions/protected-paths.json: files the agent must not edit unasked."],["validate_ai_tools",273,"permissions/ai-tools.json: the approved AI tools, models, and MCP servers."],["validate_estate",313,"estate/estate.json: apps, modules, repos, owners, and environments."],["validate_rule",401,"policies/<scope>/<ID>.md: one engineering rule. The scope `general` needs contract version 2."],["validate_ai_use",425,"policies/ai-use.md: the one page that says how the team uses AI tools."],["validate_note",441,"knowledge/**/*.md: one note about the code. No secret and no raw chat transcript."],["validate_decision",468,"decisions/DEC-NNNN-*.md: one technology or architecture choice."],["validate_agent",503,"agents/<name>.md: one approved agent definition."],["validate_skill_header",526,"skills/<name>/SKILL.md: only the two fields every agent tool needs."]],"tests":["tests/test_formats.py"],"importedBy":["agentdefs.py","aitools.py","aiuse.py","capture.py","cli.py","contractupgrade.py","decisions.py","doctor.py","estate.py","guardrails.py","hostfiles.py","knowledge.py","permissions.py","profile.py","records.py","rules.py","suggestions.py","team_repo.py","teamcopy.py","teampr.py"]},"frontmatter.py":{"group":"helpers","description":"The header at the top of a Markdown file.","context":"","example":"","imports":["errors.py","strict_json.py"],"symbols":[["parse",45,"Split a Markdown file into its header fields and its body."],["render",78,"Write header fields and a body as one Markdown file."]],"tests":["tests/test_frontmatter.py"],"importedBy":["agentdefs.py","aiuse.py","capture.py","decisions.py","hostfiles.py","knowledge.py","rules.py","suggestions.py","team_repo.py","teamcopy.py"]},"gitrun.py":{"group":"helpers","description":"Run Git without ever waiting for a person.","context":"","example":"","imports":["errors.py"],"symbols":[["GitError",23,"A Git command failed. `reason` is one short line for the developer."],["git_environment",32,""],["run_process",50,"Run one command. Return its output, or raise GitError with a short reason."],["git",73,"Run `git <args>` and return what it printed, without the final line break."]],"tests":[],"importedBy":["acceptance.py","analysis.py","apprepo.py","brief.py","changesize.py","checkpoint.py","checkrun.py","ciworkflows.py","cli.py","contractupgrade.py","depcheck.py","detect.py","doctor.py","expire.py","featureflags.py","guardrails.py","hook.py","hostfiles.py","initrepo.py","profile.py","publish.py","pullrequest.py","qapack.py","radar.py","recordstore.py","recordverify.py","releases.py","remove.py","settingsmerge.py","signing.py","storecheck.py","sync.py","taskstart.py","taskstate.py","teamcopy.py","teampr.py","update.py"]},"globmatch.py":{"group":"helpers","description":"Match a path in a repo against a path pattern from the team repo.","context":"","example":"","imports":[],"symbols":[["matches",38,"True when the pattern covers the path. Both use forward slashes and are relative to the repo top."],["reaches",51,"True when the pattern covers the folder, or can match something inside it."],["specificity",60,"How narrow a pattern is: the parts before its first wildcard, then all its parts. More is narrower."]],"tests":[],"importedBy":["estate.py","featureflags.py","guardrails.py","knowledge.py","permissions.py","pretool.py"]},"guardrails.py":{"group":"ci","description":"Runs deterministic policy checks and the app test step in CI.","context":"The policy job checks adopted rules it can evaluate. Required mode can make a detected rule violation fail the job.","example":"tug guardrails check · tug guardrails test","imports":["brief.py","changesize.py","checkrun.py","checksprofile.py","errors.py","formats.py","gitrun.py","globmatch.py","profile.py","records.py","reportpage.py","rules.py","secretscan.py","strict_json.py"],"symbols":[["Result",19,""],["test_profile",26,""],["set_test_outputs",36,""],["run_tests",44,""],["policy",84,"Apply static rules from the team's checkout to the committed app change."],["report",137,""]],"tests":["tests/test_guardrails.py"],"importedBy":["cli.py"]},"hook.py":{"group":"hooks","description":"Handles session start, pre-action checks and chat compaction.","context":"The agent host calls these entry points. Session start runs sync and builds the task brief.","example":"tug hook","imports":["address.py","agentlines.py","apprepo.py","appsync.py","brief.py","errors.py","gitrun.py","observed.py","permissions.py","pretool.py","recordcheck.py","records.py","recordverify.py","strict_json.py","taskstart.py","taskstate.py","teamcopy.py"],"symbols":[["context_output",40,"Text for the agent, in the one shape both Claude Code and Copilot accept."],["session_identity",55,"Use an exact host-provided identity. Missing or invalid IDs cannot bind a chat."],["session_context",69,""],["pre_compact",120,"Save a checkpoint only for the task explicitly started or resumed in this chat."],["after_compaction",175,"The task brief again, right after the agent tool compacted the conversation. No sync: the session synced at its start."],["session_start",197,"Sync this repo and return the report for the agent. Returns \"\" outside a Tugboat repo."],["session_text",231,"The sync report and, after it, the task brief. When both do not fit, the sync report is cut: the brief is what a new session cannot get elsewhere."],["decision_output",246,"An \"ask\" or a \"deny\" in the shapes the agent tools read."],["is_check_command",260,"True for a shell command that runs `tug doctor observe`, the setup check inside a session."],["pre_tool_use",282,"Check one tool call. Returns what to print: \"\" to allow, or an \"ask\" or \"deny\" decision."],["main",327,""]],"tests":["tests/test_compaction.py","tests/test_tracker_comment.py","tests/test_limits.py"],"importedBy":["cli.py"]},"hostfiles.py":{"group":"hooks","description":"Generates the rules pointer, skills, agents and hook settings.","context":"Team skills can replace bundled skills with the same name. The generated paths live under .claude/.","example":".claude/","imports":["address.py","agentdefs.py","aitools.py","aiuse.py","apprepo.py","decisions.py","detect.py","errors.py","estate.py","formats.py","frontmatter.py","gitrun.py","knowledge.py","permissions.py","profile.py","radar.py","releases.py","rules.py","settingsmerge.py","storecheck.py","strict_json.py","teamcopy.py","validate.py","version.py"],"symbols":[["HostReport",51,""],["resolve_tug_command",72,"The command the hooks call. A full path, so a hook does not depend on the agent tool's PATH."],["repo_entry",85,"What the project profile says about this app repo. None when the repo is not in the profile."],["repo_platform",97,"The platform the project profile gives this app repo. None when the repo is not in the profile."],["pointer_text",103,""],["desired_units",266,"Everything Tugboat wants under `.claude/`, read from the copy of the team repo."],["read_manifest",326,"The files Tugboat wrote last time, as {path: sha256}. Empty when there is none."],["apply",361,"Bring the generated files in line with the copy. A second run with nothing new writes nothing."],["render",419,""]],"tests":["tests/test_hostfiles.py","tests/test_skills.py"],"importedBy":["analysis.py","appsync.py","brief.py","changesize.py","cli.py","doctor.py","initrepo.py","remove.py","taskstart.py"]},"initrepo.py":{"group":"setup","description":"Connects an app checkout to a team repo and sets it up.","context":"It detects the app, prepares project profile choices and generates the selected CI caller files.","example":"tug init","imports":["address.py","ciworkflows.py","detect.py","errors.py","gitrun.py","hostfiles.py","paths.py","profile.py","prompts.py","repolist.py","sync.py","teamcopy.py","teampr.py","validate.py","version.py"],"symbols":[["Options",35,""],["known_team_repos",57,"The team repos this machine already has a clone of."],["default_project_name",131,"A project name from the team repo's name: `Shop-team-repo` gives `shop`."],["run",213,""]],"tests":["tests/test_init.py"],"importedBy":["cli.py","remove.py"]},"knowledge.py":{"group":"knowledge","description":"Finds knowledge notes that cover app paths.","context":"Pass the changed file or folder to find notes for that part of the code.","example":"tug notes","imports":["apprepo.py","errors.py","formats.py","frontmatter.py","globmatch.py","teamcopy.py"],"symbols":[["Note",37,""],["Knowledge",46,""],["Match",51,""],["load",65,"Read every note from the app repo's copy of the team repo."],["notes_of",90,"The notes about one app repo, named as owner/name."],["matching",100,"The notes that cover at least one of the paths, each note once, in file order."],["note_line",119,""],["render",124,"The part of the instruction file that says which notes exist for this repo, and for which paths."]],"tests":["tests/test_knowledge.py"],"importedBy":["cli.py","hostfiles.py"]},"lockfiles.py":{"group":"ci","description":"Reads local SwiftPM, CocoaPods and Gradle lockfiles.","context":"The inventory shows resolved versions without building the app.","example":"tug deps inventory","imports":["checksprofile.py","errors.py","strict_json.py"],"symbols":[["Pin",22,""],["swiftpm",31,"Read the pins shared by the inventory and the tech radar."],["cocoapods",66,"Read the resolved PODS rows. Nested dependency requirements are not pins."],["gradle",107,""],["inventory",144,""]],"tests":["tests/test_lockfiles.py"],"importedBy":["cli.py","radar.py"]},"observed.py":{"group":"setup","description":"What was seen working inside an agent session, for one app repo.","context":"","example":"","imports":["apprepo.py","errors.py","strict_json.py"],"symbols":[["Check",45,""],["surface_of",55,"Which agent tool is calling a hook."],["read",83,"Everything that was seen, as {surface: {...}}. A missing or broken file reads as nothing seen."],["record_hook",112,"Note that one hook ran. Never raises: a mark that cannot be written must not stop a session or an action."],["fresh_probe",128,"The hook mark the check command just left, as (surface, session, the session-start hook ran in that session)."],["record_check",146,""],["last_check",159,""],["days_since",169,"Whole days since a recorded moment. A moment that cannot be read counts as very long ago."],["stamp_now",175,""]],"tests":[],"importedBy":["cli.py","doctor.py","hook.py"]},"paths.py":{"group":"helpers","description":"Where Tugboat keeps its own files on a machine.","context":"","example":"","imports":["address.py"],"symbols":[["tug_home",11,"The one folder Tugboat owns on this machine. TUG_HOME moves it, for tests."],["team_repo_clone",17,"The fixed local path of the clone of one team repo."],["records_worktree",27,"The team repo's `records` branch, checked out beside its clone. Task records are written and read here."],["records_lock_file",32,""],["signing_check_file",37,"What the last `tug signing check` saw in GitHub, for the setup check, which reaches no network."],["record_signatures_file",42,"What was found for each commit of the `records` branch, so that a signature is checked once."],["sync_state_file",47,""],["sync_lock_file",51,""],["pending_profile_file",55,"A profile change this machine proposed for one team repo and that is not merged yet."],["release_check_file",60,"What this machine last learned about the tool's own releases."],["app_repos_file",65,"The list of the app repos Tugboat set up on this machine."],["stories_file",70,"The developer's assigned stories, as the agent last read them from the tracker. On this machine only."],["kept_folder",75,"Where `tug remove` puts the drafts and the unpublished task records a developer chose to keep."]],"tests":[],"importedBy":["analysis.py","appsync.py","brief.py","checkpoint.py","checkrun.py","cli.py","doctor.py","expire.py","initrepo.py","pretool.py","profile.py","publish.py","qapack.py","recordstore.py","recordverify.py","releases.py","remove.py","repolist.py","signing.py","stories.py","sync.py","teamcopy.py","teampr.py"]},"permissions.py":{"group":"hooks","description":"Protected paths: one source in the team repo, compiled for each agent tool.","context":"","example":"","imports":["apprepo.py","errors.py","formats.py","globmatch.py","strict_json.py","teamcopy.py"],"symbols":[["Protected",52,""],["Compiled",58,""],["read_compiled",79,"The compiled file as sync left it. None when there is none, or it cannot be read."],["compile_for",102,"Work out what is protected in this repo. `generated` are the patterns of the files Tugboat generates."],["write_compiled",129,"Write the compiled file when its content changed. Returns True when it was written."],["match",149,"The entry that protects a path from the top of the repo, or None. The narrowest pattern is named."],["claude_ask_rules",160,"The \"ask\" rules for Claude Code: one or two for each protected path."],["has_limits_page",183,"True when the team repo holds the page that says what the checks cannot do."],["render",189,"The part of the instruction file that names the protected paths of this repo."]],"tests":["tests/test_permissions.py"],"importedBy":["cli.py","doctor.py","hook.py","hostfiles.py","pretool.py"]},"pretool.py":{"group":"hooks","description":"Makes an allow, ask or deny decision for a supported agent action.","context":"permissions supplies the protected paths. hook translates the decision for the host.","example":"tug hook pre-tool-use","imports":["globmatch.py","paths.py","permissions.py","secretscan.py"],"symbols":[["Decision",65,""],["surface_of",70,"Which agent tool is calling. Claude Code sends the path of its transcript. Copilot does not."],["kind_of",75,"\"tracker\" for a tool that writes to the tracker, \"write\" for a tool that changes files, \"shell\" for one that runs commands, None for the rest."],["write_parts",122,"The paths a write tool is about to change, and the text it is about to write."],["tracker_action",166,"What a tool does to the tracker, from its name: a comment, another write, a read, or not known. None for a tool that is not the tracker's."],["shell_tracker_action",260,"What a shell command does to the tracker through `gh`, `jira`, or `acli`: a comment, another write, or nothing it recognises."],["repo_relative",299,"A path as the tool gave it, from the top of the repo. None when it is outside the repo."],["in_tug_home",312,"True for a path inside Tugboat's own folder on this machine, where the team repo clone and the task records are."],["shell_writes",377,"The paths a shell command writes, as far as this module can tell. The flag is True for a removal."],["is_shared",432,""],["git_problem",439,"Why a shell command is a forbidden git action on a shared branch, or None."],["runs_tug",491,"True for a shell command that runs `tug` with these first words, such as (\"records\", \"publish\")."],["removes_tugboat",502,"True for a shell command that runs `tug remove`, which takes these very checks out of the repo."],["decide",549,"Allow, ask, or deny one tool call."]],"tests":["tests/test_pretool.py"],"importedBy":["agentlines.py","hook.py"]},"profile.py":{"group":"sync","description":"Loads the team’s project choices and tracks pending proposals.","context":"The profile names the app repos, tracker, criteria source, agent surfaces and approval mode.","example":"tug profile show","imports":["address.py","errors.py","formats.py","gitrun.py","paths.py","strict_json.py","team_repo.py","teamcopy.py","teampr.py","validate.py","version.py"],"symbols":[["Pending",49,"A profile this machine proposed, or tried to propose, and that is not merged yet."],["Working",59,""],["names",66,""],["ordered",71,"The chosen values in the order of their table, so that the same choice always gives the same file."],["is_team_repo",76,""],["contract",81,"The team repo contract version on the fetched `main`."],["approved",95,"The profile on the fetched `main`. None when the project has none yet."],["read_pending",123,"The proposal this machine keeps for one team repo. None when missing or broken."],["write_pending",141,""],["clear_pending",155,""],["where",160,"Where a person finds the proposal in GitHub."],["load",165,"The profile to work from: the approved one, or this machine's proposal while it waits."],["new_profile",190,"A first profile, in the version that the team repo's contract version gives."],["with_choices",209,"A copy with some choices changed. None leaves a choice as it is."],["with_criteria_source",233,"A copy that says where the project's stories keep their acceptance criteria."],["find_repo",244,""],["with_repo",248,"A copy that lists this app repo. An entry for the same repo is replaced in its place."],["without_repo",261,"A copy that no longer lists this app repo."],["minimum",267,"The oldest Tugboat the project accepts, as written in its profile. None when it names none."],["below_minimum",272,"True when the installed tool is older than the project accepts."],["to_bytes",278,""],["source_words",293,""],["describe",297,"The profile as the few lines a person reads."],["changes",311,"What differs between two profiles, one line per difference."],["plan",330,"Decide whether `proposed` needs a pull request."],["propose",347,"Open the pull request for a profile and keep the profile on this machine until the merge."]],"tests":[],"importedBy":["appsync.py","cli.py","contractupgrade.py","doctor.py","guardrails.py","hostfiles.py","initrepo.py","publish.py","remove.py","teamcopy.py","teampr.py"]},"prompts.py":{"group":"helpers","description":"Questions asked in a terminal.","context":"","example":"","imports":["errors.py"],"symbols":[["interactive",20,""],["confirm",35,""],["text",39,"Ask for one line. `check` raises DataError for an answer that will not do."],["one",62,"Ask for exactly one of the options, by its number."],["many",81,"Ask for any number of the options, by their numbers. \"none\" and \"all\" are understood."]],"tests":[],"importedBy":["initrepo.py","remove.py"]},"publish.py":{"group":"records","description":"Signs and pushes eligible task records after confirmation.","context":"It plans the batch, commits it in the records worktree and retries when another push arrives first.","example":"tug records publish","imports":["address.py","errors.py","gitrun.py","paths.py","profile.py","recordcheck.py","records.py","recordstore.py","signing.py","sync.py","version.py"],"symbols":[["Plan",54,"What publishing would do now. Worked out from the machine alone, with no network."],["Published",65,""],["plan",82,"Sort this machine's unpublished records, and say whether publishing can go ahead. Reads only."],["describe",126,"What publishing would send, in lines for a person: how many records of each story, and of which kinds."],["publish",249,"Commit the ready records in one signed commit and push it to the `records` branch, retrying on top of other machines' pushes."],["render_plan",290,"The state of this machine's unpublished records, for `tug records status` and before the confirmation."]],"tests":["tests/test_publish.py"],"importedBy":["cli.py","expire.py"]},"pullrequest.py":{"group":"delivery","description":"Records the state and checks of a developer-opened app pull request.","context":"The agent reads GitHub and sends the result to Tugboat. The report names the PR head commit.","example":"tug pr show","imports":["checkrun.py","errors.py","gitrun.py","recordcheck.py","records.py","taskstart.py","teamcopy.py","validate.py"],"symbols":[["status_of",61,"Tugboat's result for one check, and GitHub's own word for it."],["build_report",86,"The report from what the agent read. Raises DataError for what it gave."],["latest",122,"The newest pull request record of the task: what the brief shows."],["lines",128,"The pull request part of the brief. `here` is the commit checked out now."],["record",165,"Record the pull request and its checks for the task this machine holds. Returns one sentence."],["here",184,""]],"tests":["tests/test_pullrequest.py"],"importedBy":["brief.py","cli.py"]},"qapack.py":{"group":"delivery","description":"Builds a tester’s handoff for the current commit.","context":"It copies criteria from the acceptance report and adds risks for unfinished or failed evidence.","example":"tug qa-pack prepare","imports":["analysis.py","apprepo.py","checkrun.py","errors.py","gitrun.py","paths.py","recordcheck.py","records.py","reportpage.py","taskstart.py","taskstate.py","teamcopy.py","validate.py"],"symbols":[["Facts",44,"What Tugboat knows about the task's candidate. Worked out from the machine alone."],["facts",63,"The candidate's facts. Raises TugError when no pack can be made for it."],["render_facts",92,"What `tug qa-pack prepare` prints for the agent."],["build_report",137,"The pack as a report record: Tugboat's facts and the agent's part. Raises DataError for what the agent gave."],["record",166,"Record the pack and write its pages. Returns a sentence and the Markdown page, which is what would be posted."]],"tests":["tests/test_qapack.py"],"importedBy":["cli.py"]},"radar.py":{"group":"ci","description":"The tech radar: which libraries the team adopts, trials, assesses, or holds (REQ-G34M-28, B5).","context":"","example":"","imports":["errors.py","gitrun.py","lockfiles.py","strict_json.py","teamcopy.py","validate.py"],"symbols":[["Entry",45,""],["Dependency",53,""],["Placed",61,""],["validate",69,""],["load",90,"The radar from the app repo's copy of the team repo. Returns (the entries, why they cannot be used). (None, None) when there is none."],["for_platform",104,""],["dependencies",151,"Every dependency the lock and build files of one revision name, by (ecosystem, name)."],["added",169,"The dependencies that the head names and the base does not."],["place",193,""],["findings",197,"The analysis findings: one for each added dependency that the radar holds."],["describe",214,"The added dependencies as a developer reads them."],["render",230,"The part of the instruction file that hands the radar to the agent."],["entries_by_ring",246,""]],"tests":["tests/test_radar.py"],"importedBy":["analysis.py","cli.py","depcheck.py","hostfiles.py","team_repo.py"]},"recordcheck.py":{"group":"records","description":"Checks task records before they leave the machine.","context":"A held record stays local with a reason. Eligible records can still publish.","example":"tug records status","imports":["address.py","errors.py","records.py","recordstore.py","secretscan.py"],"symbols":[["Refused",51,"A record that was not written, because publishing would hold it back. `reasons` says why."],["Held",59,"A record that stays on this machine, and why."],["Checked",67,""],["findings",92,"Why a checked record may not be published, one reason for each field. Empty for a record that may."],["write",105,"Add a record to the store, unpublished. This is how a command writes a record."],["check_one",121,"Check one file of the store."],["check",133,"Check every unpublished record of the store. Reads only, and needs no network."],["discard",148,"Delete one unpublished record that was held back, and return what it was held for."]],"tests":["tests/test_recordcheck.py"],"importedBy":["acceptance.py","analysis.py","brief.py","checkpoint.py","checkrun.py","cli.py","hook.py","publish.py","pullrequest.py","qapack.py","recordverify.py","taskstart.py"]},"records.py":{"group":"records","description":"Defines the task record schemas and checks their fields.","context":"Use this module to understand the shape of a claim, event, report, summary or handover.","example":"tug.claim · tug.task-event · tug.report","imports":["errors.py","formats.py","secretscan.py","validate.py","version.py"],"symbols":[["NewerSchema",108,"A record that a newer tool wrote. This tool cannot read it, and does not try."],["write_schema",117,"The schema a record of this kind is written with, in a team repo of this contract version."],["schema_name",124,"The schema this tool writes for one kind of record."],["schema_of",129,"The kind and the schema number a record says it has."],["new_id",138,"An ID for a new record. It starts with the time, so IDs sort by age, and ends with random letters, so two machines never make the same one."],["common_fields",208,"The fields every record of this record's contract version has."],["validate_claim",330,"A claim: this developer, on this machine, took this story at this time. It is advisory and locks nothing."],["validate_event",445,"A task event: one step of the work, with the results of that step and what comes next."],["overall",483,"One status for several checks. Anything short of every check passing is not a pass, and no check at all is untested."],["validate_report",661,"A report, bound to the commit it was made for: check results, analysis findings, the acceptance report, or the QA pack."],["validate_summary",691,"A session summary: what one agent session did. A few paragraphs, never the chat itself."],["validate_handover",708,"A handover note: why the task was released, and what whoever resumes it should do next."],["validate_record",731,"Check a record of any kind. Raises NewerSchema for one that a newer tool wrote."],["kind_of",739,"The kind of a record that was checked before."],["text_fields",744,"Every piece of text in a record with the name of its field, such as `checks[1].summary`. For the check before a record is published."],["text_values",756,"Every piece of text in a record."]],"tests":["tests/test_records.py"],"importedBy":["acceptance.py","analysis.py","brief.py","checkpoint.py","checkrun.py","cli.py","guardrails.py","hook.py","publish.py","pullrequest.py","qapack.py","recordcheck.py","recordstore.py","reportpage.py","stories.py","taskstart.py","taskstate.py"]},"recordstore.py":{"group":"records","description":"Reads and writes files in the records worktree.","context":"A worktree is another checkout of a Git repo. The worktree is shared by app checkouts on this Mac for the same team.","example":"~/.tugboat/records/","imports":["address.py","errors.py","gitrun.py","paths.py","records.py","strict_json.py","sync.py"],"symbols":[["Stored",64,""],["Unreadable",69,""],["Changes",75,"What Git has not committed in the store. Only `new` can ever be published."],["Listing",83,""],["folder",89,""],["is_worktree",93,"True when the folder is a checkout of the `records` branch."],["ensure",144,"Make sure the `records` branch is checked out on this machine, and return its folder. Needs no network."],["task_path",180,"The folder of one story's records. Every record of the story is in it, whichever app repo it is about."],["record_path",190,"Where a checked record lives, relative to the store."],["write",215,"Check a record and add it to the store, unpublished. Raises TugError when it is not valid or is already there."],["read_file",254,"One record file of the store, checked. Raises DataError with the reason, or NewerSchema, and names no folder of this machine."],["read_all",265,"Every record in the store, published or not, or every record of one story. Never raises for what a file holds."],["changes",306,"What Git has not committed in the store, in three groups, with paths relative to the store. Empty when there is no store."],["unpushed",334,"Record files that a publish committed on this machine and could not push yet. Empty when there is no store."],["unpublished",354,"The record files that have not reached GitHub, relative to the store: new files, and those a publish committed and could not push."]],"tests":["tests/test_recordstore.py"],"importedBy":["appsync.py","brief.py","checkpoint.py","checkrun.py","cli.py","expire.py","publish.py","recordcheck.py","recordverify.py","remove.py","taskstart.py","taskstate.py"]},"recordverify.py":{"group":"records","description":"Fetches shared records and verifies their signatures and authors.","context":"It checks the signing key against approved signers on team main.","example":"tug records status","imports":["address.py","errors.py","gitrun.py","paths.py","recordcheck.py","recordstore.py","signing.py","strict_json.py","sync.py"],"symbols":[["Unverified",55,""],["Checked",60,""],["Fetched",65,""],["fetch",89,"Fetch the `records` branch and bring this machine's checkout of it up to date. Never raises."],["signatures",191,"For each commit: Git's verdict on its signature (G is good, and found in `signers`) and the account `signers` gives for the key."],["load",236,"Every record that may be used, or every one of one story, and the published ones that may not. Needs no network."],["render",283,"The published records that are not used, in lines for a person."]],"tests":["tests/test_recordverify.py","tests/test_verify_helpers.py"],"importedBy":["appsync.py","brief.py","checkrun.py","cli.py","hook.py","taskstart.py","taskstate.py"]},"releases.py":{"group":"setup","description":"The releases of Tugboat itself.","context":"","example":"","imports":["errors.py","gitrun.py","paths.py","strict_json.py","validate.py","version.py"],"symbols":[["read_releases",35,"Every release of the tool, oldest first, asked from the tool's repo. Raises GitError."],["install_command",47,"The uv arguments that install one release. The version is three numbers, so the text is safe."],["remember",92,"Keep the answer of a lookup that worked."],["newest_seen",98,"The newest release this machine knows of. None when it knows none."],["newer_release",121,"A release newer than the installed tool, when this machine knows of one."]],"tests":["tests/test_releases.py"],"importedBy":["appsync.py","doctor.py","hostfiles.py","update.py"]},"remove.py":{"group":"setup","description":"`tug remove`: take Tugboat out of an app repo, or out of every repo on this machine.","context":"","example":"","imports":["address.py","apprepo.py","ciworkflows.py","detect.py","errors.py","gitrun.py","hostfiles.py","initrepo.py","paths.py","profile.py","prompts.py","recordstore.py","repolist.py","settingsmerge.py","strict_json.py","sync.py","teamcopy.py","teampr.py","update.py"],"symbols":[["Options",49,""],["Plan",57,"What Tugboat left in one app repo, read from the repo itself."],["Result",79,""],["read_plan",163,"Everything of Tugboat's in one app repo. Nothing is changed."],["render_plan",219,""],["execute",320,"Remove what the plan lists. The hooks go first."],["render_result",392,""],["run",637,""]],"tests":["tests/test_remove.py"],"importedBy":["cli.py"]},"repolist.py":{"group":"setup","description":"The app repos Tugboat set up on this machine.","context":"","example":"","imports":["errors.py","paths.py","strict_json.py","validate.py"],"symbols":[["Entry",30,""],["read",36,"Every listed repo. A missing or broken file reads as an empty list."],["record",68,"Put one repo on the list. Returns True when the list changed. An unchanged entry writes nothing."],["forget",84,"Take one repo off the list. Returns True when it was on it."]],"tests":[],"importedBy":["appsync.py","initrepo.py","remove.py"]},"reportpage.py":{"group":"delivery","description":"A report as a page a person reads: as Markdown, or as one HTML file.","context":"","example":"","imports":["records.py"],"symbols":[["Link",41,"A web address that is shown as a link. Any other text is shown as text."],["Heading",47,""],["Text",52,""],["Facts",56,""],["Bullets",60,""],["Table",64,""],["clean",83,"Text with nothing unseen in it. Also right for text that is printed in a terminal."],["markdown_text",103,"Text for a Markdown page, so that it shows as the text it is."],["html_text",123,"Text for an HTML page, also inside an attribute."],["to_markdown",142,"The page as Markdown."],["to_html",185,"The page as one HTML file, with no script and nothing loaded from elsewhere."],["title_of",286,"The title of a report's page, as text: the kind of report and the story it is about."],["page",291,"The blocks of one report's page."],["report_markdown",317,""],["report_html",321,""]],"tests":["tests/test_reportpage.py"],"importedBy":["acceptance.py","brief.py","guardrails.py","qapack.py"]},"rules.py":{"group":"sync","description":"The engineering rules that apply in one app repo.","context":"","example":"","imports":["apprepo.py","errors.py","formats.py","frontmatter.py","teamcopy.py"],"symbols":[["Rule",30,""],["origin_of",47,"The task a rule was suggested in, from its `## Origin` section. None for a rule with none."],["RuleSet",53,""],["statement",60,"The rule itself: the text above the first `## ` heading, as one paragraph."],["load",87,"Read the rules for one app repo from its copy of the team repo."],["load_team",97,"Read approved rules from either a team checkout or a synced copy."],["render",123,"The part of the instruction file that hands the rules to the agent."]],"tests":["tests/test_rules.py"],"importedBy":["changesize.py","featureflags.py","guardrails.py","hostfiles.py","taskstate.py"]},"secretscan.py":{"group":"helpers","description":"Find text that looks like a secret, or like a raw chat transcript.","context":"","example":"","imports":[],"symbols":[["Finding",23,""],["find",73,"Every line that looks like it holds a secret, at most one finding for a line."],["looks_like_transcript",89,"True when the text has the turn lines of a chat or of a saved session."],["describe",99,"The findings in words: 'a GitHub token on line 4, a private key on line 9'."]],"tests":[],"importedBy":["checksprofile.py","formats.py","guardrails.py","pretool.py","recordcheck.py","records.py","suggestions.py"]},"settingsmerge.py":{"group":"hooks","description":"Tugboat's hooks inside `.claude/settings.local.json`.","context":"","example":"","imports":["errors.py","gitrun.py","strict_json.py"],"symbols":[["HookSpec",33,""],["MergeResult",40,""],["hook_command",46,""],["is_tugboat_command",50,"True for a hook command that runs `tug hook ...`, whatever the path to tug."],["with_ask_rules",87,"The settings with Tugboat's \"ask\" rules set to `rules`. Returns them with the rules Tugboat owns now."],["read_owned_rules",115,"The \"ask\" rules Tugboat added to the settings file last time."],["merged_settings",135,"The settings with Tugboat's hooks set to exactly `specs`. The input is not changed."],["merge_hooks",165,"Set Tugboat's hooks, and its \"ask\" rules, in the local settings file. An empty list removes them."],["installed_hooks",219,"The Tugboat hook commands now in the local settings file."]],"tests":[],"importedBy":["doctor.py","hostfiles.py","remove.py"]},"signing.py":{"group":"records","description":"Signed commits and verified identity.","context":"","example":"","imports":["address.py","errors.py","gitrun.py","paths.py","strict_json.py","sync.py"],"symbols":[["PublicKey",85,""],["Signer",94,""],["Setup",100,"What Git, inside the clone of the team repo, would sign with."],["parse_public_key",127,"One public key as a `.pub` file holds it: the type, the key, and perhaps a comment. The comment is dropped."],["parse_signers",138,"The team's signing keys. Raises DataError with the line that is wrong."],["signer_line",173,"The line for one key. The key works for Git signatures only, and the comment of the key file is left out: it often names a person or a machine."],["with_signer",178,"The signers file with one more key. Raises TugError when the key is there already."],["login_of",189,"The GitHub account that the team repo gives for a key."],["machine_setup",204,"The signing key that Git would use inside the clone of the team repo. Reads no private key."],["use_key",227,"Tell Git, inside the clone of the team repo only, to sign with this SSH key. Reads the public key and never the private one."],["team_signers",245,"The signing keys on the team repo's approved branch, as sync fetched them. None when the team repo has no such file."],["signers_text",254,""],["test_signature",261,"Sign a commit that is on no branch, and check it against the team's keys, as publishing and fetching will."],["gh_program",289,"The GitHub command-line tool. TUG_GH names another one, or none when it is empty."],["required_signatures",304,"For each branch that must require signed commits: does GitHub require them? Asks GitHub. Raises GitError when it cannot."],["account_has_key",325,"Is this key a signing key of the GitHub account? The list is public."],["check_file",338,""],["save_check",342,""],["read_check",351,"What the last `tug signing check` on this machine saw. None when there was none, or the file cannot be read."]],"tests":["tests/test_signing.py"],"importedBy":["brief.py","cli.py","doctor.py","publish.py","recordverify.py","team_repo.py","teampr.py"]},"skills/tug-acceptance-report/SKILL.md":{"group":"skills","description":"Show what proves each acceptance criterion.","context":"The acceptance report","example":"tug-acceptance-report","related":["acceptance.py","reportpage.py"],"topic":"delivery"},"skills/tug-analyse-code/SKILL.md":{"group":"skills","description":"Hand a committed change to the read-only reviewer.","context":"Analyse the code","example":"tug-analyse-code","related":["analysis.py","agentdefs.py"],"topic":"delivery"},"skills/tug-bug-learning/SKILL.md":{"group":"skills","description":"Turn a completed production fix into one reusable lesson.","context":"Learn from a production bug fix","example":"tug-bug-learning","related":["capture.py","suggestions.py","teampr.py"],"topic":"knowledge"},"skills/tug-capture-notes/SKILL.md":{"group":"skills","description":"Keep a local note and propose it after review.","context":"Capture what was learned","example":"tug-capture-notes","related":["capture.py","knowledge.py"],"topic":"knowledge"},"skills/tug-checkpoint/SKILL.md":{"group":"skills","description":"Ask the developer what to do with the current evidence.","context":"The human checkpoint","example":"tug-checkpoint","related":["checkpoint.py","taskstate.py"],"topic":"delivery"},"skills/tug-criteria-source/SKILL.md":{"group":"skills","description":"Find the field, section or task list used for acceptance criteria.","context":"Where acceptance criteria are kept","example":"tug-criteria-source","related":["profile.py","acceptance.py"],"topic":"sync"},"skills/tug-decision-record/SKILL.md":{"group":"skills","description":"Record the reason for an architecture or technology choice.","context":"Record a decision","example":"tug-decision-record","related":["decisions.py","teampr.py"],"topic":"knowledge"},"skills/tug-pick-story/SKILL.md":{"group":"skills","description":"Read assigned stories through the signed-in agent connection.","context":"Pick a story","example":"tug-pick-story","related":["stories.py","taskstart.py"],"topic":"delivery"},"skills/tug-post-comment/SKILL.md":{"group":"skills","description":"Prepare one approved story comment.","context":"Post a comment to the tracker","example":"tug-post-comment","related":["pretool.py","hook.py"],"topic":"hooks"},"skills/tug-pr-status/SKILL.md":{"group":"skills","description":"Attach GitHub check results to the app task.","context":"The pull request and its checks","example":"tug-pr-status","related":["pullrequest.py"],"topic":"delivery"},"skills/tug-qa-pack/SKILL.md":{"group":"skills","description":"Send QA the evidence and risks for a particular commit.","context":"QA handoff pack","example":"tug-qa-pack","related":["qapack.py","acceptance.py"],"topic":"delivery"},"skills/tug-setup-check/SKILL.md":{"group":"skills","description":"Check that the hooks and connections work in this session.","context":"Check the setup from inside this session","example":"tug-setup-check","related":["doctor.py","observed.py"],"topic":"setup"},"skills/tug-story-ready/SKILL.md":{"group":"skills","description":"Find missing criteria, platform scope, design or API details before coding.","context":"Is the story ready?","example":"tug-story-ready","related":["stories.py","profile.py"],"topic":"delivery"},"skills/tug-suggest-rule/SKILL.md":{"group":"skills","description":"Propose one preventive rule the work showed was missing.","context":"Suggest a rule","example":"tug-suggest-rule","related":["suggestions.py","teampr.py"],"topic":"knowledge"},"starter/README.md":{"group":"starter","description":"Explains the team repo layout, review process and data formats.","context":"The starter layout copies this file into a new team repo.","related":["team_repo.py"]},"starter/agents/README.md":{"group":"starter","description":"Explains how to define a team-approved agent.","context":"The starter layout copies this file into a new team repo.","related":["agentdefs.py"]},"starter/agents/reviewer.md":{"group":"starter","description":"Defines the read-only reviewer used in the delivery workflow.","context":"The starter layout copies this file into a new team repo.","related":["agentdefs.py","analysis.py"]},"starter/decisions/README.md":{"group":"starter","description":"Explains the format for architecture and technology decisions.","context":"The starter layout copies this file into a new team repo.","related":["decisions.py"]},"starter/dot-github/workflows/dependency-verification.yml":{"group":"starter","description":"Defines the reusable advisory dependency check.","context":"The starter writes dot-github/ as .github/ in a new team repo.","related":["depcheck.py","ciworkflows.py"]},"starter/dot-github/workflows/guardrail-pack.yml":{"group":"starter","description":"Defines the reusable policy and app test workflow.","context":"The starter writes dot-github/ as .github/ in a new team repo.","related":["guardrails.py","ciworkflows.py"]},"starter/dot-github/workflows/secret-scan.yml":{"group":"starter","description":"Defines the reusable pull request secret scan.","context":"The starter writes dot-github/ as .github/ in a new team repo.","related":["ciworkflows.py"]},"starter/dot-github/workflows/team-repo-check.yml":{"group":"starter","description":"Checks the team repo’s files on each pull request.","context":"The starter writes dot-github/ as .github/ in a new team repo.","related":["team_repo.py"]},"starter/estate/README.md":{"group":"starter","description":"Explains how to map apps, modules, owners and environments.","context":"The starter layout copies this file into a new team repo.","related":["estate.py"]},"starter/estate/estate.json":{"group":"starter","description":"Provides the starter estate map for app and module owners.","context":"The starter layout copies this file into a new team repo.","related":["estate.py"]},"starter/knowledge/README.md":{"group":"starter","description":"Explains how to write and scope a knowledge note.","context":"The starter layout copies this file into a new team repo.","related":["knowledge.py","capture.py"]},"starter/permissions/README.md":{"group":"starter","description":"Describes the protected paths and approved AI tool register.","context":"The starter layout copies this file into a new team repo.","related":["permissions.py","aitools.py"]},"starter/permissions/ai-tools.json":{"group":"starter","description":"Seeds the register for approved hosts, models and MCP servers.","context":"The starter layout copies this file into a new team repo.","related":["aitools.py"]},"starter/permissions/hook-limits.md":{"group":"starter","description":"Describes what the local hook checks and where its coverage ends.","context":"The starter layout copies this file into a new team repo.","related":["hook.py","pretool.py"]},"starter/permissions/protected-paths.json":{"group":"starter","description":"Seeds approved patterns for paths an agent must protect.","context":"The starter layout copies this file into a new team repo.","related":["permissions.py"]},"starter/policies/README.md":{"group":"starter","description":"Explains how team rules declare status, scope and mode.","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/ai-use.md":{"group":"starter","description":"Provides the team AI use policy and its starting status.","context":"The starter layout copies this file into a new team repo.","related":["aiuse.py"]},"starter/policies/android/AND-001.md":{"group":"starter","description":"Starter rule for android scope. New screens use Jetpack Compose","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/android/AND-002.md":{"group":"starter","description":"Starter rule for android scope. New code is written in Kotlin","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/android/AND-003.md":{"group":"starter","description":"Starter rule for android scope. No not-null assertion in app code","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/android/AND-004.md":{"group":"starter","description":"Starter rule for android scope. Text a user sees comes from string resources","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/company/COM-001.md":{"group":"starter","description":"Starter rule for company scope. A pull request says what was tested","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/company/COM-002.md":{"group":"starter","description":"Starter rule for company scope. No secret in code, commits, or logs","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/company/COM-003.md":{"group":"starter","description":"Starter rule for company scope. A change does what its story asks and no more","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/company/COM-004.md":{"group":"starter","description":"Starter rule for company scope. A new dependency is a team decision","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/company/COM-005.md":{"group":"starter","description":"Starter rule for company scope. Sensitive changes use an owned remote flag","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/ios/IOS-001.md":{"group":"starter","description":"Starter rule for ios scope. New unit tests use Swift Testing","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/ios/IOS-002.md":{"group":"starter","description":"Starter rule for ios scope. New screens use SwiftUI","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/ios/IOS-003.md":{"group":"starter","description":"Starter rule for ios scope. No force unwrap in app code","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/policies/ios/IOS-004.md":{"group":"starter","description":"Starter rule for ios scope. Text a user sees is localised","context":"The starter layout copies this file into a new team repo.","related":["rules.py","formats.py"]},"starter/radar/README.md":{"group":"starter","description":"Explains the dependency radar and its four rings.","context":"The starter layout copies this file into a new team repo.","related":["radar.py"]},"starter/radar/radar.json":{"group":"starter","description":"Seeds the approved technology radar entries.","context":"The starter layout copies this file into a new team repo.","related":["radar.py","depcheck.py"]},"starter/signers":{"group":"starter","description":"Starts the team’s list of public signing keys and their GitHub accounts.","context":"The starter layout copies this file into a new team repo.","related":["signing.py","recordverify.py"]},"starter/skills/README.md":{"group":"starter","description":"Explains how the team adds or overrides an agent skill.","context":"The starter layout copies this file into a new team repo.","related":["hostfiles.py"]},"starter/tugboat.json":{"group":"starter","description":"Marks this as a team repo and sets the starting contract version.","context":"The starter layout copies this file into a new team repo.","related":["formats.py","team_repo.py","contractupgrade.py"]},"storecheck.py":{"group":"ci","description":"Reports store and privacy changes for a mobile app.","context":"App permission, entitlement and privacy changes are advisory signals for review.","example":"tug store check","imports":["depcheck.py","gitrun.py"],"symbols":[["Item",78,""],["check",328,"What the change from base to head does to what the stores see. Raises GitError when the revisions cannot be read."],["findings",352,"The code analysis findings, in the format of its report."],["describe",361,""],["render",369,"The part of the instruction file about the stores."]],"tests":["tests/test_storecheck.py"],"importedBy":["analysis.py","cli.py","hostfiles.py"]},"stories.py":{"group":"delivery","description":"Caches the developer’s assigned stories and lets them select one.","context":"The agent connection reads the tracker. This module checks and saves the story list.","example":"tug stories list","imports":["address.py","brief.py","errors.py","paths.py","records.py","strict_json.py","validate.py"],"symbols":[["Story",41,""],["Saved",53,""],["check",74,"What the agent handed over, checked and in one shape. Stories of repos outside the profile are left out and counted."],["file",120,""],["save",124,""],["load",133,"The saved list. None when there is none, or it cannot be read."],["age",144,""],["choose",160,"The saved stories that match every filter given. A filter matches part of the name, in any case."],["find",169,""],["render",173,""],["epics_and_milestones",193,"The epics and milestones in the list, for the developer's filter."]],"tests":["tests/test_stories.py"],"importedBy":["cli.py","taskstart.py"]},"strict_json.py":{"group":"helpers","description":"Strict JSON reading and writing.","context":"","example":"","imports":["errors.py"],"symbols":[["parse_json",22,"Parse JSON text. Raise DataError for anything ambiguous or unsafe."],["read_json_file",58,"Read and parse one JSON file. The size is checked before parsing."],["canonical_json",78,"One stable text form for a value: sorted keys, no spaces, ASCII only."],["inline_json",92,"One line that people read: keeps the given order and non-ASCII letters."],["pretty_json",100,"The form written to files that people read: sorted keys, two spaces."]],"tests":["tests/test_strict_json.py"],"importedBy":["acceptance.py","agentlines.py","aitools.py","analysis.py","capture.py","checksprofile.py","cli.py","contractupgrade.py","doctor.py","estate.py","formats.py","frontmatter.py","guardrails.py","hook.py","hostfiles.py","lockfiles.py","observed.py","permissions.py","profile.py","radar.py","recordstore.py","recordverify.py","releases.py","remove.py","repolist.py","settingsmerge.py","signing.py","stories.py","suggestions.py","sync.py","team_repo.py","teamcopy.py"]},"suggestions.py":{"group":"knowledge","description":"Validates a proposed engineering rule and prepares its PR.","context":"A team rule starts as a fact, evidence, preventive check and scope. The team reviews it before adoption.","example":"tug policy status","imports":["apprepo.py","errors.py","formats.py","frontmatter.py","secretscan.py","strict_json.py","teamcopy.py","teampr.py","validate.py"],"symbols":[["Suggestion",41,""],["Draft",53,""],["folder",59,""],["validate",71,""],["scan",91,""],["next_id",106,"The first free rule ID of a scope, after every rule in the repo's copy of the team repo."],["rule_file",114,""],["pull_request_body",126,""],["propose",154,"Open one pull request in the team repo that adds the suggested rule. The draft is removed afterwards."],["render_status",178,""]],"tests":["tests/test_suggestions.py"],"importedBy":["cli.py"]},"sync.py":{"group":"sync","description":"Fetches and refreshes the local team repo clone.","context":"This is the Git fetch layer. appsync adds the steps that update the app workspace.","example":"tug sync","imports":["address.py","errors.py","gitrun.py","paths.py","strict_json.py","validate.py"],"symbols":[["SyncReport",39,""],["read_state",79,"The saved result of earlier syncs. A missing or broken file reads as empty."],["sync_team_repo",179,"Clone the team repo if needed, then bring the clone up to date. Never raises for a failed sync."],["age",231,"How long ago, in words a person reads at a glance."],["render",244,"The sync report as the few lines a developer or an agent reads."]],"tests":["tests/test_sync.py"],"importedBy":["agentlines.py","appsync.py","ciworkflows.py","cli.py","doctor.py","expire.py","initrepo.py","publish.py","recordstore.py","recordverify.py","remove.py","signing.py","teamcopy.py","teampr.py"]},"taskstart.py":{"group":"delivery","description":"Starts, releases or resumes a task in an app checkout.","context":"It writes claims and task events. Releasing adds a handover note. Claims are advisory.","example":"tug task start · tug task release · tug task resume","imports":["address.py","agentlines.py","appsync.py","brief.py","detect.py","errors.py","gitrun.py","hostfiles.py","recordcheck.py","records.py","recordstore.py","recordverify.py","stories.py","taskstate.py","teamcopy.py","version.py"],"symbols":[["TaskStateSummary",38,""],["Started",43,""],["prepare_workspace",79,"Make the branch or the worktree. Returns where the work happens. Never resets, stashes, or deletes."],["set_up_worktree",104,"Give a new worktree Tugboat's files, so that its sessions get the rules and the checks. Returns the sync report."],["start",163,"Start the task of one kept story in this app repo. Raises TugError, with nothing written, when it cannot."],["render",249,""],["Released",267,""],["unshared_work",272,"What of the work in this checkout another machine cannot get from GitHub. Reads only what is on the machine."],["release",291,"Write a handover note that releases this developer's claim on the task. Raises TugError, with nothing written, when it cannot."],["Resumed",344,""],["resume",386,"Take a task up again on this machine, at the step its records reached. Never resets, stashes, or checks out over local changes."],["render_resume",462,""]],"tests":["tests/test_taskstart.py","tests/test_taskresume.py"],"importedBy":["acceptance.py","analysis.py","checkpoint.py","checkrun.py","cli.py","hook.py","pullrequest.py","qapack.py"]},"taskstate.py":{"group":"records","description":"Builds current task state from its records.","context":"It uses a checkpoint as a base and decides when checks and reports are stale.","example":"tug status","imports":["address.py","errors.py","gitrun.py","records.py","recordstore.py","recordverify.py","rules.py"],"symbols":[["Result",60,"What one check said, and what it was made for."],["Claim",78,""],["TaskState",84,""],["Loaded",102,""],["cutoff",115,"The moment six months before now. A record from before it has expired."],["within_window",125,"The records that have not expired, oldest first, and how many were left out. Used on every read."],["rules_changed_in",138,"A check against one clone of the team repo: did a rule change between two revisions?"],["same_content_in",177,"A check against one app repo: do two commits hold the same files?"],["compute",254,"The state of one story in one app repo, from records that are all inside the window."],["checkpoint_state",359,"The `state` of a checkpoint event for this task: everything a later read needs, should every earlier record expire."],["load",376,"Read the story's records from the store and work out the task's state. Expired records are dropped before anything else."]],"tests":["tests/test_taskstate.py"],"importedBy":["analysis.py","brief.py","checkpoint.py","checkrun.py","expire.py","hook.py","qapack.py","taskstart.py"]},"team_repo.py":{"group":"sync","description":"Validates a team repo and copies starter assets into a new one.","context":"The starter ships with the Python package. The team’s approved content lives in its own Git repo.","example":"tug team new · tug team check","imports":["ciworkflows.py","errors.py","formats.py","frontmatter.py","radar.py","signing.py","strict_json.py","version.py"],"symbols":[["Problem",26,""],["Report",32,""],["check_team_repo",116,"Check every file Tugboat reads in a team repo. Never raises for bad content."],["starter_layout",285,"The starter files as {path: text}, with the tool's release tag filled in."],["new_team_repo",292,"Write the starter layout into an empty folder. An existing .git folder is fine."]],"tests":["tests/test_team_repo.py"],"importedBy":["cli.py","profile.py","teampr.py"]},"teamcopy.py":{"group":"sync","description":"Copies the approved team repo revision into the app’s local workspace.","context":"Look here for the approved revision, the files allowed in the copy, and refresh behavior.","example":".tugboat/team/","imports":["address.py","apprepo.py","errors.py","formats.py","frontmatter.py","gitrun.py","paths.py","profile.py","strict_json.py","sync.py","validate.py","version.py"],"symbols":[["Change",54,"One thing that differs between two revisions of the team repo, as an agent needs to hear it."],["CopyReport",64,""],["copy_path",76,""],["contract",80,"The team repo contract version that this app repo's copy follows: the version its records are written in."],["read_state",95,"What the last refresh recorded for this app repo. None when missing or broken."],["approved_revision",109,"The newest approved revision that sync has fetched."],["changes_between",154,"What an agent should know changed from `previous` to `revision`. None when it cannot be worked out."],["refresh_copy",255,"Bring the copy in one app repo in line with the fetched team repo. Needs no network."],["render",326,""]],"tests":["tests/test_teamcopy.py"],"importedBy":["acceptance.py","agentdefs.py","aitools.py","aiuse.py","analysis.py","appsync.py","brief.py","capture.py","changesize.py","checkpoint.py","checkrun.py","cli.py","contractupgrade.py","decisions.py","doctor.py","estate.py","hook.py","hostfiles.py","initrepo.py","knowledge.py","permissions.py","profile.py","pullrequest.py","qapack.py","radar.py","remove.py","rules.py","suggestions.py","taskstart.py","teampr.py"]},"teampr.py":{"group":"sync","description":"Prepares a change for review in the team repo.","context":"Knowledge notes, rules and other team changes use this proposal path. A person merges the PR.","example":"tug team propose","imports":["address.py","errors.py","formats.py","gitrun.py","paths.py","profile.py","signing.py","sync.py","team_repo.py","teamcopy.py","validate.py","version.py"],"symbols":[["Proposal",38,""],["slugify",47,""],["propose",116,"Push a branch with these changes and open a pull request for it."],["render",235,""]],"tests":["tests/test_teampr.py"],"importedBy":["capture.py","cli.py","contractupgrade.py","decisions.py","initrepo.py","profile.py","remove.py","suggestions.py"]},"update.py":{"group":"setup","description":"`tug update`: install the newest release of Tugboat.","context":"","example":"","imports":["errors.py","gitrun.py","releases.py","version.py"],"symbols":[["find_uv",24,""],["package_folder",28,""],["installed_by_uv",36,"True when this running tool sits in uv's tool folder, so uv can replace it."],["run",58,""]],"tests":[],"importedBy":["cli.py","doctor.py","remove.py"]},"validate.py":{"group":"helpers","description":"Small checks for untrusted data.","context":"","example":"","imports":["errors.py"],"symbols":[["require_object",21,""],["require_exact_fields",29,"Refuse a missing field and refuse a field nobody defined."],["require_text",46,"Non-empty text within a length limit, with no control characters."],["require_bool",60,""],["require_int",66,""],["require_choice",75,""],["validate_slug",82,""],["validate_relative_path",89,"A path that stays inside the folder it is relative to."],["canonical_timestamp",101,"An ISO 8601 time with a timezone, returned in UTC with a trailing Z."],["utc_now",113,""],["require_list",121,""],["require_unique",129,""],["validate_date",138,"A calendar date written as YYYY-MM-DD."],["validate_repo_ref",150,"A GitHub repository written as owner/name."],["validate_glob",158,"A path pattern inside a repo."]],"tests":["tests/test_validate.py"],"importedBy":["acceptance.py","analysis.py","capture.py","checksprofile.py","featureflags.py","formats.py","hostfiles.py","initrepo.py","profile.py","pullrequest.py","qapack.py","radar.py","records.py","releases.py","repolist.py","stories.py","suggestions.py","sync.py","teamcopy.py","teampr.py"]},"version.py":{"group":"setup","description":"Tool versions.","context":"","example":"","imports":["errors.py"],"symbols":[["Version",19,""],["parse_version",32,""],["parse_tag",41,""],["installed_version",47,""]],"tests":["tests/test_version.py"],"importedBy":["appsync.py","cli.py","contractupgrade.py","doctor.py","expire.py","formats.py","hostfiles.py","initrepo.py","profile.py","publish.py","records.py","releases.py","taskstart.py","team_repo.py","teamcopy.py","teampr.py","update.py"]}}}
+</script>
+<script>
+"use strict";
+
+const index = JSON.parse(document.querySelector("#source-index").textContent);
+const files = index.files;
+const groups = Object.fromEntries(index.groups.map(group => [group.id, group]));
+const repo = "https://github.com/selcukyucel/tugboat";
+const pin = index.revision.slice(0, 7);
+
+const systemPaths = {
+  policy: {
+    title: "Approved policy flows into the app",
+    story: "The session-start hook runs app sync. It fetches approved team main, refreshes the read-only policy copy, and generates the files the agent loads.",
+    detail: "Example: A reviewer rule merges into team main. The next successful sync gives the iOS checkout that approved revision.",
+    boundary: "If fetching fails, Tugboat reports it. A usable copy can still come from the last fetched revision.",
+    files: ["hook.py", "appsync.py", "sync.py", "teamcopy.py", "hostfiles.py"]
+  },
+  records: {
+    title: "A signed branch carries task evidence",
+    story: "Tugboat writes JSON records in a local worktree, a second checkout of the team repo. The developer confirms a signed push to the records branch.",
+    detail: "Example: A handover note names the work left on SHOP-123. A second Mac fetches it and verifies the record’s signer and author.",
+    boundary: "The worktree stores task history. The task state and brief are computed from the records each time.",
+    files: ["recordstore.py", "publish.py", "recordverify.py", "taskstate.py", "brief.py"]
+  },
+  app: {
+    title: "Product code stays on the app branch",
+    story: "The agent works in a checkout of the app repo. Local checks and reports describe a specific candidate, the committed change under review.",
+    detail: "Example: The delivery-fee change goes into the app’s Git history. A passing UI test becomes a report linked to that commit.",
+    boundary: "The developer opens the app pull request. Tugboat can record the pull request’s head and check results.",
+    files: ["taskstart.py", "checksprofile.py", "checkrun.py", "pullrequest.py", "ciworkflows.py"]
+  },
+  tracker: {
+    title: "The agent reads the story",
+    story: "The agent uses its existing Jira or GitHub connection. Tugboat keeps the assigned story list locally and extracts the criteria from text the agent supplies.",
+    detail: "Example: The profile says the criteria are in a section called Acceptance criteria. Tugboat extracts the items in that section.",
+    boundary: "A tracker comment needs a separate developer confirmation. On Copilot the developer posts the prepared comment.",
+    files: ["stories.py", "profile.py", "acceptance.py", "pretool.py", "skills/tug-post-comment/SKILL.md"]
+  }
+};
+
+const journey = [
+  {
+    label: "Open a session", slug: "sync", who: "Agent host and Tugboat",
+    title: "Load the approved team context",
+    body: "At session start the hook refreshes the team context. The agent sees the sync report and any task brief for this app checkout.",
+    output: "The approved revision, generated agent files, and the current task brief.",
+    example: "The agent sees the checkout team’s rules and the path to notes about price display.",
+    command: "tug sync",
+    files: ["hook.py", "appsync.py", "teamcopy.py", "hostfiles.py", "brief.py"]
+  },
+  {
+    label: "Pick a story", slug: "pick", who: "Developer and agent",
+    title: "Pick an assigned story with testable criteria",
+    body: "The agent reads assigned work through its tracker connection. The developer selects the story and can ask for a readiness check.",
+    output: "A story key, tracker link and context in the local story list.",
+    example: "SHOP-123 has a design link, an iOS scope, and a criterion the team can test on the order summary.",
+    command: "tug stories show SHOP-123",
+    files: ["stories.py", "skills/tug-pick-story/SKILL.md", "skills/tug-story-ready/SKILL.md"]
+  },
+  {
+    label: "Start the task", slug: "start-task", who: "Developer and Tugboat",
+    title: "Claim the task in an app checkout",
+    body: "The developer chooses where to work. Tugboat records who started the task, which app commit it started at, and which team revision applied.",
+    output: "A local claim and a start event. The claim is advisory.",
+    example: "The developer starts SHOP-123 on a new branch called feat/delivery-fee.",
+    command: "tug task start SHOP-123 --branch feat/delivery-fee",
+    files: ["taskstart.py", "records.py", "recordstore.py"]
+  },
+  {
+    label: "Commit the change", slug: "commit", who: "Developer and coding agent",
+    title: "Make an app commit to inspect",
+    body: "The agent uses the relevant rules and notes to make the agreed change. Recognized writes and shell calls can go through the pre-action hook.",
+    output: "The app commit that the checks and reports will describe.",
+    example: "The checkout summary shows the fee above Place order. The commit includes a focused UI test.",
+    command: "tug notes Sources/Checkout/OrderSummary.swift",
+    files: ["knowledge.py", "estate.py", "pretool.py", "skills/tug-analyse-code/SKILL.md"]
+  },
+  {
+    label: "Run local checks", slug: "checks", who: "Tugboat and the app toolchain",
+    title: "Run the checks the app profile defines",
+    body: "Tugboat runs the configured build, test and lint steps. It separates passed, failed, blocked and untested outcomes.",
+    output: "Check results for the commit and logs on the developer’s Mac.",
+    example: "The test runs on the named simulator and confirms that the fee appears before the order submits.",
+    command: "tug checks run",
+    files: ["checksprofile.py", "checkrun.py", "recordstore.py"]
+  },
+  {
+    label: "Review code", slug: "review", who: "Read-only reviewer agent and Tugboat",
+    title: "Review the committed change in a separate context",
+    body: "Tugboat prepares the candidate diff for a reviewer agent. It records the review after checking the candidate and the reviewer’s file coverage.",
+    output: "A code analysis report. The estate map can add owners of affected areas.",
+    example: "The reviewer finds a rounding issue when the cart includes a discount.",
+    command: "tug analysis prepare",
+    files: ["analysis.py", "estate.py", "starter/agents/reviewer.md", "skills/tug-analyse-code/SKILL.md"]
+  },
+  {
+    label: "Judge criteria", slug: "acceptance", who: "Coding agent and Tugboat",
+    title: "Tie each story criterion to evidence",
+    body: "Tugboat extracts each criterion’s original tracker text. The agent records a judgment and points to evidence for the behavior.",
+    output: "A commit-bound acceptance report and readable pages.",
+    example: "A named UI test proves that the fee is visible before order submission. A successful build by itself proves the code builds.",
+    command: "tug acceptance criteria --file .tugboat/acceptance/story.md",
+    files: ["acceptance.py", "reportpage.py", "skills/tug-acceptance-report/SKILL.md"]
+  },
+  {
+    label: "Decide at checkpoint", slug: "checkpoint", who: "Developer",
+    title: "Choose the next action with the three reports visible",
+    body: "Tugboat recommends an action after checks, analysis and acceptance are current. It records the developer’s explicit choice.",
+    output: "A checkpoint record with the choice, or an open question if the developer has not answered.",
+    example: "The developer selects the rounding finding. After one repair, run checks, analysis and acceptance for the new commit.",
+    command: "tug checkpoint show",
+    files: ["checkpoint.py", "taskstate.py", "skills/tug-checkpoint/SKILL.md"],
+    next: ["Try the checkpoint", "#try/checkpoint"]
+  },
+  {
+    label: "Hand off to QA", slug: "qa", who: "Developer, coding agent and QA",
+    title: "Package what QA needs for this commit",
+    body: "When the developer says the change is ready, the agent prepares the pack with criteria, risks, suggested tests and available build details.",
+    output: "A QA report record and readable pages in .tugboat/reports/.",
+    example: "QA checks the fee on discounted orders. The pack names the build if one is available and lists any feature flags the change uses.",
+    command: "tug qa-pack prepare",
+    files: ["qapack.py", "reportpage.py", "skills/tug-qa-pack/SKILL.md"],
+    next: ["Try a handover to another Mac", "#try/resume"]
+  }
+];
+
+const artifacts = {
+  sync: ["Example generated files", [
+    ".tugboat/team/policies/ios/",
+    ".claude/rules/tugboat.md",
+    ".claude/skills/tug-checkpoint/SKILL.md",
+    ".claude/settings.local.json"
+  ].join("\n")],
+  "start-task": ["Example task record excerpt", JSON.stringify({
+    schema: "tug.task-event/1",
+    task: {tracker: "jira", key: "SHOP-123"},
+    repo: "acme/shop-ios",
+    platform: "ios",
+    branch: "feat/delivery-fee"
+  }, null, 2)],
+  acceptance: ["Example criterion judgment input", JSON.stringify({
+    criteria: [
+      {number: 1, status: "met", evidence: "CheckoutUITests.testFeeBeforeSubmission asserts the fee label before tapping Place order."}
+    ]
+  }, null, 2)],
+  qa: ["Example pack contents", [
+    "Criterion 1: Show the delivery fee before the customer places the order.",
+    "Evidence: CheckoutUITests.testFeeBeforeSubmission",
+    "Explore: Check the fee on a discounted cart.",
+    "Build: None named."
+  ].join("\n")]
+};
+
+const labs = {
+  checkpoint: {
+    title: "Checkpoint",
+    lead: "Select the evidence available for the delivery-fee commit.",
+    cases: [
+      {
+        label: "Review finding", states: [
+          ["Local checks", "passed", "The configured checks ran and passed."],
+          ["Code analysis", "failed", "Discounted carts can round the fee incorrectly."],
+          ["Acceptance", "met", "The fee appears before submission in the UI test."]
+        ],
+        result: "Fix one finding",
+        text: "Tugboat recommends a repair. The developer can select the rounding finding and request one correction.",
+        next: "After the repair commit, run checks, analysis and acceptance again."
+      },
+      {
+        label: "Device unavailable", states: [
+          ["Local test", "blocked", "The required device is unavailable."],
+          ["Code analysis", "passed", "The reviewer found no issue in scope."],
+          ["Acceptance", "unverified", "The agent has no evidence for when the fee appears."]
+        ],
+        result: "Inspect the missing evidence",
+        text: "Tugboat recommends inspection. The developer can inspect the missing evidence or pause.",
+        next: "Use a suitable device when it becomes available."
+      },
+      {
+        label: "Changed app files", states: [
+          ["Local checks", "stale", "The build and tests cover the earlier files."],
+          ["Code analysis", "stale", "The review covers the earlier files."],
+          ["Acceptance", "stale", "The evidence covers the earlier files."]
+        ],
+        result: "Refresh the reports first",
+        text: "The checkpoint needs current evidence before it offers a choice.",
+        next: "Start again with checks for the new commit."
+      },
+      {
+        label: "Reports clear", states: [
+          ["Local checks", "passed", "The configured checks ran and passed."],
+          ["Code analysis", "passed", "The reviewer found no issue in scope."],
+          ["Acceptance", "met", "The UI test verifies the fee before submission."]
+        ],
+        result: "Leave the change as it stands",
+        text: "The developer can confirm the recommendation. QA can still exercise the discounted order cases.",
+        next: "Ask for the QA pack when the work is ready."
+      }
+    ],
+    files: ["checkpoint.py", "taskstate.py", "acceptance.py"]
+  },
+  resume: {
+    title: "Resume on another Mac",
+    lead: "Choose what the first developer has shared. Published records and app code travel through separate Git branches.",
+    cases: [
+      {
+        label: "Nothing shared", states: [
+          ["App commit", "unavailable", "The first Mac has local work."],
+          ["Task records", "unavailable", "The handover is still local."]
+        ],
+        result: "The second Mac cannot resume",
+        text: "The task needs verified published records. Any unshared app code also stays on the first Mac.",
+        next: "Publish the eligible records and push the app branch separately."
+      },
+      {
+        label: "Records only", states: [
+          ["App commit", "unavailable", "The app commit has not reached GitHub."],
+          ["Task records", "available", "The second Mac can verify the handover."]
+        ],
+        result: "The handover is visible",
+        text: "The developer can read the recorded next action and see what work remains unshared.",
+        next: "Push the app branch before the next developer continues that code."
+      },
+      {
+        label: "Code and records", states: [
+          ["App commit", "available", "The second Mac can fetch the app branch."],
+          ["Task records", "available", "The second Mac can verify the handover."]
+        ],
+        result: "Resume from the recorded step",
+        text: "The next developer can resume the task. The brief shows which evidence still applies.",
+        next: "Use the same files to retain results when the applicable rules and criteria also stay the same."
+      }
+    ],
+    files: ["taskstart.py", "recordverify.py", "publish.py", "brief.py"]
+  },
+  learning: {
+    title: "Learn from a production fix",
+    lead: "Assume the team confirmed a released-app bug and a completed fix. Choose what the team can reuse.",
+    cases: [
+      {
+        label: "Knowledge note", states: [
+          ["Symptom", "observed", "Some carts showed the wrong fee after a discount."],
+          ["Lesson", "local", "This checkout module must round after it applies the discount."]
+        ],
+        result: "Draft a note for the checkout paths",
+        text: "Record the symptom, the cause and fix, the evidence, and the focused test that could detect it.",
+        next: "Review the complete draft before approving a team pull request."
+      },
+      {
+        label: "Rule suggestion", states: [
+          ["Symptom", "observed", "More than one component can display a fee after discounts."],
+          ["Lesson", "shared", "A check for discounted totals could apply across fee displays."]
+        ],
+        result: "Draft a preventive team rule",
+        text: "Record the fact, evidence, check and scope. If the team has not observed the check detect the bug, mark it unverified.",
+        next: "A person reviews and merges the approved proposal before the rule can apply."
+      },
+      {
+        label: "Lesson already recorded", states: [
+          ["Knowledge search", "available", "The team already documents this exact lesson."],
+          ["New draft", "none", "The skill skips a duplicate proposal."]
+        ],
+        result: "Keep the existing note",
+        text: "Use the matching note in future work. The completed fix keeps its recorded evidence.",
+        next: "Continue without another pull request."
+      }
+    ],
+    files: ["skills/tug-bug-learning/SKILL.md", "capture.py", "suggestions.py", "teampr.py"]
+  },
+  hook: {
+    title: "Check an agent action",
+    lead: "Compare how a configured hook responds to the same protected-path edit on each host.",
+    cases: [
+      {
+        label: "Claude Code", states: [
+          ["Action", "recognized", "The agent requests a write to a team-protected file."],
+          ["Tugboat response", "ask", "The hook asks the developer to decide."]
+        ],
+        result: "The developer decides",
+        text: "The local hook gives its reason before the action. The developer can allow or reject the request.",
+        next: "Use the team’s GitHub rules to enforce merge conditions."
+      },
+      {
+        label: "Copilot", states: [
+          ["Action", "recognized", "The agent requests a write to a team-protected file."],
+          ["Tugboat response", "blocked", "The hook denies the agent action."]
+        ],
+        result: "The developer can make the edit",
+        text: "The configured Copilot hook cannot ask for permission. A person can make an authorized edit themselves.",
+        next: "Use tug doctor to inspect what is configured. Check inside the agent session to observe hooks."
+      }
+    ],
+    files: ["hook.py", "pretool.py", "permissions.py", "starter/permissions/hook-limits.md"]
+  }
+};
+
+const commands = [
+  ["What does Tugboat see here?", "tug doctor", "Check local configuration and recorded observations. The setup skill can also check inside the agent session.", ["doctor.py", "observed.py"]],
+  ["What work is active?", "tug status", "Read the task brief from the records available on this machine.", ["brief.py", "taskstate.py"]],
+  ["Which team profile applies?", "tug profile show", "See the project choices and whether a local proposal still waits for review.", ["profile.py"]],
+  ["Which app checks will run?", "tug checks show", "Inspect the build, test and lint commands in tugboat-checks.json.", ["checksprofile.py"]],
+  ["Who owns this code?", "tug owner Sources/Checkout/OrderSummary.swift", "Find the module owner in the team’s estate map.", ["estate.py"]],
+  ["What did the team learn about this code?", "tug notes Sources/Checkout/OrderSummary.swift", "Find the knowledge notes whose paths cover this file.", ["knowledge.py"]],
+  ["Which task records are ready to share?", "tug records status", "See unpublished records and reasons that hold them back.", ["publish.py", "recordcheck.py", "recordverify.py"]],
+  ["Which checks did GitHub report?", "tug pr show", "Read the last recorded pull request and its check results.", ["pullrequest.py"]]
+];
+
+const $ = selector => document.querySelector(selector);
+const all = selector => Array.from(document.querySelectorAll(selector));
+let activeView = "";
+let selectedFile = "cli.py";
+let storyStep = 0;
+let mapPath = "policy";
+let activeLab = "checkpoint";
+const labCases = Object.fromEntries(Object.keys(labs).map(key => [key, 0]));
+
+function make(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function internal(label, hash, className) {
+  const link = make("a", label, className);
+  link.href = hash;
+  return link;
+}
+
+function sourceHash(path) {
+  return "#source/" + path.split("/").map(encodeURIComponent).join("/");
+}
+
+function externalSource(label, path, line, className) {
+  const link = make("a", label, className);
+  link.href = `${repo}/blob/${index.revision}/${path.split("/").map(encodeURIComponent).join("/")}${line ? "#L" + line : ""}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+function shortName(path) {
+  if (path.startsWith("skills/")) return path.split("/")[1];
+  return path.startsWith("starter/") ? path.slice("starter/".length) : path;
+}
+
+function fileLinks(paths, className = "pills") {
+  const links = make("div", undefined, className);
+  for (const path of paths) links.append(internal(shortName(path), sourceHash(path), "chip mono"));
+  return links;
+}
+
+function terminal(value) {
+  return make("pre", value, "terminal");
+}
+
+function mapDetail(path) {
+  mapPath = path;
+  const record = systemPaths[path];
+  for (const button of all("[data-path]")) button.setAttribute("aria-pressed", String(button.dataset.path === path));
+  $("#map-detail").replaceChildren(
+    make("h2", record.title), make("p", record.story), make("p", record.detail),
+    make("p", record.boundary), fileLinks(record.files)
+  );
+}
+
+function storyDetail(position) {
+  storyStep = position;
+  const info = journey[position];
+  for (const button of all("[data-step]")) button.setAttribute("aria-pressed", String(Number(button.dataset.step) === position));
+  const facts = make("dl", undefined, "flow-facts");
+  for (const [term, value] of [["Who acts", info.who], ["Output", info.output], ["Example", info.example]]) {
+    const row = make("div");
+    row.append(make("dt", term), make("dd", value));
+    facts.append(row);
+  }
+  const content = [
+    make("p", `Step ${position + 1} of ${journey.length}`, "kicker"), make("h2", info.title),
+    make("p", info.body, "lead"), facts, terminal(info.command), fileLinks(info.files)
+  ];
+  if (Object.hasOwn(artifacts, info.slug)) {
+    const [label, snippet] = artifacts[info.slug];
+    const details = make("details", undefined, "details flow-artifact");
+    details.append(make("summary", label), terminal(snippet));
+    content.push(details);
+  }
+  if (info.next) {
+    const actions = make("div", undefined, "pills");
+    actions.append(internal(info.next[0], info.next[1], "chip"));
+    content.push(actions);
+  }
+  $("#story-detail").replaceChildren(...content);
+  $("#prior-step").disabled = position === 0;
+  $("#next-step").disabled = position === journey.length - 1;
+}
+
+function resultStates(states) {
+  const list = make("ul", undefined, "lab-evidence");
+  for (const [label, status, info] of states) {
+    const row = make("li");
+    const badge = make("em", status, "status");
+    badge.dataset.status = status;
+    row.append(make("strong", label), badge, make("small", info));
+    list.append(row);
+  }
+  return list;
+}
+
+function labDetail(key, position) {
+  labCases[key] = position;
+  const sample = labs[key].cases[position];
+  const evidence = make("div", undefined, "inspector");
+  evidence.append(make("h3", "Example input"), resultStates(sample.states));
+  const result = make("div", undefined, "inspector lab-result");
+  result.append(
+    make("p", "Result", "kicker"), make("h3", sample.result),
+    make("p", sample.text), make("p", sample.next), fileLinks(labs[key].files)
+  );
+  $("#lab-detail").replaceChildren(evidence, result);
+  for (const button of all("[data-case]")) button.setAttribute("aria-pressed", String(Number(button.dataset.case) === position));
+}
+
+function showLab(key) {
+  activeLab = key;
+  const lab = labs[key];
+  for (const button of all("[data-lab]")) button.setAttribute("aria-pressed", String(button.dataset.lab === key));
+  const choices = make("div", undefined, "choices");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", lab.title + " inputs");
+  lab.cases.forEach((item, position) => {
+    const button = make("button", item.label, "choice");
+    button.type = "button";
+    button.dataset.case = position;
+    button.setAttribute("aria-controls", "lab-detail");
+    button.addEventListener("click", () => labDetail(key, position));
+    choices.append(button);
+  });
+  const detail = make("div", undefined, "lab-layout");
+  detail.id = "lab-detail";
+  detail.setAttribute("aria-live", "polite");
+  $("#lab").replaceChildren(make("h2", lab.title), make("p", lab.lead, "lead"), choices, detail);
+  labDetail(key, labCases[key]);
+}
+
+function fileTerms(path, file) {
+  return [
+    path, file.description, file.context, file.example, groups[file.group].name,
+    ...(file.symbols || []).map(symbol => symbol[0])
+  ].filter(Boolean);
+}
+
+function matches(query, fields) {
+  const text = fields.join(" ").toLowerCase();
+  return query.toLowerCase().trim().split(/\s+/).every(term => text.includes(term));
+}
+
+function visibleFiles() {
+  const group = $("#file-group").value;
+  const query = $("#file-search").value;
+  return Object.keys(files).filter(path => (!group || files[path].group === group) && matches(query, fileTerms(path, files[path])));
+}
+
+function drawFileList(paths) {
+  const list = $("#file-list");
+  const lastScroll = list.scrollTop;
+  list.replaceChildren();
+  for (const path of paths) {
+    const item = make("li");
+    const link = internal(undefined, sourceHash(path), "file-link");
+    if (path === selectedFile) link.setAttribute("aria-current", "true");
+    link.append(make("strong", shortName(path), "mono"), make("small", groups[files[path].group].name));
+    item.append(link);
+    list.append(item);
+  }
+  list.scrollTop = lastScroll;
+  const current = list.querySelector('[aria-current="true"]');
+  if (current) {
+    const bounds = list.getBoundingClientRect();
+    const row = current.getBoundingClientRect();
+    if (row.top < bounds.top || row.bottom > bounds.bottom) list.scrollTop += row.top - bounds.top;
+  }
+  $("#file-count").textContent = `${paths.length} of ${Object.keys(files).length} files`;
+  if (paths.length === 0) {
+    const item = make("li");
+    item.append(make("p", "No matching files. Try another term or group."));
+    list.append(item);
+  }
+}
+
+function previews(label, paths) {
+  const box = make("div", undefined, "rel");
+  box.append(make("h3", label));
+  if (!paths.length) {
+    box.append(make("p", "None in this package."));
+    return box;
+  }
+  box.append(fileLinks(paths.slice(0, 7)));
+  if (paths.length > 7) {
+    const more = make("details", undefined, "symbols");
+    more.append(make("summary", `Show ${paths.length - 7} more`), fileLinks(paths.slice(7)));
+    box.append(more);
+  }
+  return box;
+}
+
+function fileUse(path) {
+  const links = [];
+  for (const [key, systemPath] of Object.entries(systemPaths)) {
+    if (systemPath.files.includes(path)) links.push(["System map · " + key, "#system/" + key]);
+  }
+  for (const step of journey) {
+    if (step.files.includes(path)) links.push([step.label, "#story/" + step.slug]);
+  }
+  for (const [key, lab] of Object.entries(labs)) {
+    if (lab.files.includes(path)) links.push([lab.title, "#try/" + key]);
+  }
+  const list = make("div", undefined, "pills");
+  for (const [label, hash] of links) list.append(internal(label, hash, "chip"));
+  return list;
+}
+
+function drawFile(path) {
+  const file = files[path];
+  const title = make("h2", shortName(path), "mono");
+  title.tabIndex = -1;
+  const locations = make("div", undefined, "buttons");
+  locations.append(
+    internal("Open local file", "../src/tugboat/" + path.split("/").map(encodeURIComponent).join("/"), "button"),
+    externalSource("View pinned revision ↗", "src/tugboat/" + path, null, "button")
+  );
+  locations.firstChild.target = "_blank";
+  locations.firstChild.rel = "noopener noreferrer";
+
+  const content = [
+    make("p", groups[file.group].name, "kicker"),
+    title, make("p", "src/tugboat/" + path, "path mono"),
+    make("p", file.description)
+  ];
+  if (file.context) content.push(make("p", file.context));
+  if (file.example) content.push(terminal(file.example));
+  content.push(locations);
+
+  if (file.imports) {
+    const diagram = make("div", undefined, "relations");
+    const incoming = make("span", "→", "rel-arrow");
+    const outgoing = make("span", "→", "rel-arrow");
+    incoming.setAttribute("aria-hidden", "true");
+    outgoing.setAttribute("aria-hidden", "true");
+    const current = make("div", undefined, "rel rel-current");
+    current.append(make("strong", "Selected file"), make("code", shortName(path)));
+    diagram.append(previews("Imported by", file.importedBy), incoming, current, outgoing, previews("Imports", file.imports));
+    content.push(make("p", "Direct Python imports within Tugboat, including imports inside functions.", "explain"), diagram);
+  } else {
+    const related = previews("Related implementation", file.related);
+    related.classList.add("rel-single");
+    content.push(related);
+  }
+  const links = fileUse(path);
+  if (links.childElementCount) {
+    const place = make("div", undefined, "rel rel-single");
+    place.append(make("h3", "Where it appears in the guide"), links);
+    content.push(place);
+  }
+
+  if (file.symbols?.length) {
+    const details = make("details", undefined, "details symbols");
+    details.append(make("summary", `Functions and classes (${file.symbols.length})`));
+    const list = make("ul");
+    for (const [name, line, doc] of file.symbols) {
+      const row = make("li");
+      row.append(externalSource(`${name} · line ${line}`, "src/tugboat/" + path, line, "mono"));
+      if (doc) row.append(make("small", doc));
+      list.append(row);
+    }
+    details.append(list);
+    content.push(details);
+  }
+  if (file.tests?.length) {
+    const details = make("details", undefined, "details test-files");
+    details.append(make("summary", "Related test files"));
+    const list = make("ul");
+    for (const test of file.tests) {
+      const row = make("li");
+      row.append(externalSource(test, test, null, "mono"));
+      list.append(row);
+    }
+    details.append(list);
+    content.push(details);
+  }
+  $("#file-detail").replaceChildren(...content);
+}
+
+function filterFiles(chooseFirst = false) {
+  const paths = visibleFiles();
+  if (chooseFirst && paths.length && !paths.includes(selectedFile)) selectedFile = paths[0];
+  drawFileList(paths);
+  if (paths.length) drawFile(selectedFile);
+  else $("#file-detail").replaceChildren(make("h2", "No matching source files"), make("p", "Clear a filter or search for a shorter term."));
+}
+
+const viewNames = {
+  start: "Start here",
+  system: "System map",
+  story: "Follow a story",
+  source: "Explore source",
+  try: "Try examples",
+  commands: "Commands"
+};
+
+function routeParts(hash) {
+  let value;
+  try {
+    value = decodeURIComponent(hash.slice(1));
+  } catch {
+    value = "";
+  }
+  const [view, ...parts] = value.split("/");
+  return [Object.hasOwn(viewNames, view) ? view : "start", parts.join("/")];
+}
+
+function changeRoute(hash, push, moveFocus) {
+  const [view, selection] = routeParts(hash);
+  const changedView = activeView !== view;
+  const fromExplorer = !changedView && view === "source" && Object.hasOwn(files, selection);
+  activeView = view;
+
+  if (push && location.hash !== hash) history.pushState(null, "", hash);
+  for (const section of all("[data-view]")) section.hidden = section.dataset.view !== view;
+  for (const link of all(".nav-link")) {
+    if (link.getAttribute("href") === "#" + view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  document.title = "Tugboat · " + viewNames[view];
+
+  if (view === "system") mapDetail(Object.hasOwn(systemPaths, selection) ? selection : mapPath);
+  if (view === "story") {
+    const position = journey.findIndex(step => step.slug === selection);
+    storyDetail(position < 0 ? storyStep : position);
+  }
+  if (view === "try") showLab(Object.hasOwn(labs, selection) ? selection : activeLab);
+  if (view === "source") {
+    if (selection.startsWith("group/") && Object.hasOwn(groups, selection.slice(6))) {
+      $("#file-group").value = selection.slice(6);
+      $("#file-search").value = "";
+    } else if (Object.hasOwn(files, selection)) {
+      selectedFile = selection;
+      if (!visibleFiles().includes(selectedFile)) {
+        $("#file-search").value = "";
+        $("#file-group").value = "";
+      }
+    }
+    filterFiles(!Object.hasOwn(files, selection));
+  }
+
+  if (moveFocus) {
+    const section = $("[data-view='" + view + "']");
+    const heading = fromExplorer ? $("#file-detail h2") : section.querySelector("h1");
+    if (fromExplorer) {
+      heading.focus({preventScroll:true});
+      if (window.matchMedia("(max-width: 530px)").matches) {
+        const top = $("#file-detail").getBoundingClientRect().top + window.scrollY - 70;
+        window.scrollTo(0, Math.max(0, top));
+      }
+    } else {
+      window.scrollTo(0, 0);
+      heading.focus({preventScroll:true});
+    }
+  }
+}
+
+function moveStory(position, trigger) {
+  if (position < 0 || position >= journey.length) return;
+  const hash = "#story/" + journey[position].slug;
+  changeRoute(hash, true, false);
+  if (trigger?.disabled) all("[data-step]")[position].focus({preventScroll:true});
+}
+
+const shortcuts = [
+  ["System map", "Policy, records, workspace topology", "#system"],
+  ["Follow a story", "A delivery workflow from sync to QA", "#story"],
+  ["Explore source", "Python imports, skills and starter files", "#source"],
+  ...Object.entries(labs).map(([id, lab]) => [lab.title, lab.lead, "#try/" + id]),
+  ...commands.map(([title, command, detail, paths]) => [command, title + " " + detail, sourceHash(paths[0])])
+];
+
+function searchGuide(query) {
+  const needle = query.trim();
+  const found = [];
+  for (const [title, detail, href] of shortcuts) {
+    if (!needle || matches(needle, [title, detail])) {
+      found.push({title, detail, href, score: title.toLowerCase().includes(needle.toLowerCase()) ? 0 : 2});
+    }
+  }
+  if (needle) {
+    for (const [path, file] of Object.entries(files)) {
+      if (!matches(needle, fileTerms(path, file))) continue;
+      const keyword = needle.toLowerCase();
+      found.push({
+        title: shortName(path), detail: file.description, href: sourceHash(path),
+        score: path.toLowerCase().includes(keyword) ? 1 : 3
+      });
+    }
+  }
+  found.sort((left, right) => left.score - right.score);
+  $("#results-hint").textContent = !needle ? "Start with a section or try a command or file name."
+    : found.length ? `${found.length} matches${found.length > 16 ? ". Showing the first 16." : "."}`
+    : "No matches. Try a shorter term.";
+  const list = $("#search-results");
+  list.replaceChildren();
+  for (const {title, detail, href} of found.slice(0, 16)) {
+    const item = make("li");
+    const link = internal(undefined, href);
+    link.append(make("strong", title), make("small", detail));
+    item.append(link);
+    list.append(item);
+  }
+}
+
+const searchDialog = $("#search-dialog");
+const menuDialog = $("#menu-dialog");
+
+function openSearch() {
+  if (menuDialog.open) menuDialog.close();
+  if (!searchDialog.open) searchDialog.showModal();
+  $("#guide-search").focus();
+  $("#guide-search").select();
+  searchGuide($("#guide-search").value);
+}
+
+document.addEventListener("keydown", event => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    openSearch();
+  }
+});
+document.addEventListener("click", event => {
+  const link = event.target.closest("a[href^='#']");
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  const hash = link.getAttribute("href");
+  if (hash === "#content") return;
+  event.preventDefault();
+  if (searchDialog.open) searchDialog.close();
+  if (menuDialog.open) menuDialog.close();
+  changeRoute(hash, true, true);
+});
+
+window.addEventListener("hashchange", () => {
+  if (location.hash !== "#content") changeRoute(location.hash, false, true);
+});
+$("#open-search").addEventListener("click", openSearch);
+$("#guide-search").addEventListener("input", event => searchGuide(event.target.value));
+$("#guide-search").addEventListener("keydown", event => {
+  if (event.key === "ArrowDown" && $("#search-results a")) {
+    event.preventDefault();
+    $("#search-results a").focus();
+  }
+  if (event.key === "Enter" && $("#search-results a")) {
+    event.preventDefault();
+    $("#search-results a").click();
+  }
+});
+$("#open-menu").addEventListener("click", () => menuDialog.showModal());
+for (const link of all("#sections a")) $("#mobile-sections").append(link.cloneNode(true));
+
+for (const button of all("[data-path]")) {
+  button.addEventListener("click", () => changeRoute("#system/" + button.dataset.path, true, false));
+}
+journey.forEach((step, position) => {
+  const listItem = make("li");
+  const button = make("button", undefined, "step-button");
+  button.type = "button";
+  button.dataset.step = position;
+  button.setAttribute("aria-controls", "story-detail");
+  button.append(make("span", String(position + 1).padStart(2, "0")), step.label);
+  button.addEventListener("click", () => moveStory(position));
+  listItem.append(button);
+  $("#story-steps").append(listItem);
+});
+$("#prior-step").addEventListener("click", event => moveStory(storyStep - 1, event.currentTarget));
+$("#next-step").addEventListener("click", event => moveStory(storyStep + 1, event.currentTarget));
+
+for (const [key, lab] of Object.entries(labs)) {
+  const button = make("button", lab.title, "choice");
+  button.type = "button";
+  button.dataset.lab = key;
+  button.setAttribute("aria-controls", "lab");
+  button.addEventListener("click", () => changeRoute("#try/" + key, true, false));
+  $("#lab-list").append(button);
+}
+
+for (const group of index.groups) {
+  const option = make("option", group.name);
+  option.value = group.id;
+  $("#file-group").append(option);
+  const link = internal(undefined, "#source/group/" + group.id);
+  link.append(make("strong", group.name), make("small", group.description));
+  $("#group-links").append(link);
+}
+$("#file-search").addEventListener("input", () => filterFiles(true));
+$("#file-group").addEventListener("change", () => filterFiles(true));
+
+for (const [title, command, detail, paths] of commands) {
+  const card = make("article", undefined, "card command-card");
+  const content = make("div");
+  content.append(make("h3", title), make("p", detail), fileLinks(paths));
+  card.append(terminal(command), content);
+  $("#command-list").append(card);
+}
+for (const [title, path] of [
+  ["Tugboat README", "README.md"],
+  ["Team repo contract v1", "docs/team-repo-contract.md"],
+  ["Team repo contract v2 draft", "docs/team-repo-contract-v2-draft.md"]
+]) $("#repo-references").append(externalSource(title + " ↗", path, null, "button"));
+
+$("#source-lead").textContent = `${Object.keys(files).length} tracked files under src/tugboat. Filter by a file, command or symbol. Select a file to trace its relationships.`;
+$("#version").textContent = "Tugboat " + index.version;
+$("#revision").textContent = "Source revision " + pin;
+$("#footer-revision").append("Source snapshot ", externalSource(pin, "README.md"), " · Tugboat " + index.version);
+changeRoute(location.hash, false, false);
+</script>
+</body>
+</html>

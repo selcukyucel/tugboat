@@ -112,7 +112,7 @@ def _session_task(repo: Path, address, payload: dict):  # noqa: ANN001, ANN201
     binding = linked[-1]  # within_window sorts by timestamp and record ID
     if binding["branch"] != now.branch:
         return None
-    state = taskstate.compute(local, binding["task"], now.repo)
+    state = taskstate.compute(local, binding["task"], now.repo, evidence_cutoff=taskstate.cutoff())
     if state is None:
         return None
     bound_at = datetime.fromisoformat(binding["at"].replace("Z", "+00:00"))

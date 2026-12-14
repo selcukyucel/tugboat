@@ -345,23 +345,126 @@ def _owner(args: argparse.Namespace) -> int:
     return EXIT_ERROR if failed else EXIT_OK
 
 
+def _configure_note_watches(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--story", metavar="KEY", help="tracker story for watched criteria or checks")
+    parser.add_argument("--criteria", action="store_true", help="watch the acceptance criteria read from that story")
+    parser.add_argument("--check", dest="checks", action="append", metavar="NAME", help="watch a published passing check. Repeat for more checks")
+    parser.add_argument("--review-by", metavar="YYYY-MM-DD", help="withhold the note from this date until a reviewer checks it")
+
+
+def _note_watches(args: argparse.Namespace) -> dict:
+    return dict(story=args.story, criteria=args.criteria, checks=args.checks, review_by=args.review_by)
+
+
 def _configure_notes(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("paths", nargs="*", metavar="PATH", help="a file or a folder in this app repo. It need not exist yet. With no path, every note about this repo is listed.")
+    parser.allow_abbrev = False
+    parser.add_argument("paths", nargs="*", metavar="PATH", help="a file or a folder in this app repo. With no path, list notes for this repo.")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--show", metavar="NOTE", help="show a note after checking its current evidence")
+    action.add_argument("--inspect", action="store_true", help="list note review status, including notes withheld from normal use")
+    action.add_argument("--snapshot", metavar="NOTE", help="print a draft evidence entry for a reviewed note and the given tracked files")
+    action.add_argument("--report-conflict", metavar="NOTE", help="record a suspected contradiction against the given committed app file")
+    action.add_argument("--conflicts", action="store_true", help="list conflict reports saved in this checkout")
+    action.add_argument("--propose-conflict", metavar="ID", help="submit a local conflict report for review in the team repo")
+    parser.add_argument("--reason", metavar="TEXT", help="one-line description for --report-conflict")
+    _configure_note_watches(parser)
 
 
 def _notes(args: argparse.Namespace) -> int:
-    from tugboat import apprepo, detect, estate, knowledge, teamcopy
+    import shlex
+
+    from tugboat import apprepo, detect, estate, knowledge, note_conflicts, note_evidence, prompts, teamcopy, teampr
+    from tugboat.address import parse_team_repo_address
+    from tugboat.strict_json import pretty_json
 
     repo = apprepo.find_app_repo(".")
-    if teamcopy.read_state(repo) is None:
+    state = teamcopy.read_state(repo)
+    if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
-    loaded = knowledge.load(repo)
     remote = detect.remote_address(repo)
-    notes = knowledge.notes_of(loaded.notes, remote.slug if remote else None)
-    name = remote.slug if remote else "this repo"
+    github = remote.slug if remote else None
+    watches = _note_watches(args)
+    if any(watches.values()) and args.snapshot is None:
+        raise TugError("use note watch options with --snapshot")
+    if args.reason is not None and args.report_conflict is None:
+        raise TugError("use --reason with --report-conflict")
+    if args.conflicts:
+        if args.paths:
+            raise TugError("use `tug notes --conflicts` without paths")
+        reports = note_conflicts.reports(repo, github)
+        for key, report in reports.items():
+            file, = report["evidence"]["files"]
+            status = report.get("status", "local")
+            print(f"- {key}: {status}. {report['note']} at {report['evidence']['commit'][:12]} ({file})")
+            print(f"  Reported observation (data): {report['reason']}")
+        if not reports:
+            print("No note conflict reports for this app.")
+        return EXIT_OK
+    name = github or "this repo"
+    evidence, evidence_problem = knowledge.evidence_for(repo, github)
+    loaded = knowledge.load(repo, hide_problem_paths=evidence is not None and not args.inspect)
+    if knowledge.evidence_for(repo, github) != (evidence, evidence_problem):
+        raise TugError("the team's note evidence changed during lookup. Run the command again")
+    notes = knowledge.notes_of(loaded.notes, github)
+    if args.propose_conflict is not None:
+        if args.paths or evidence is None or evidence_problem:
+            raise TugError("use only the report ID in an app with a valid approved note evidence policy")
+        row = note_conflicts.local_report(repo, github, args.propose_conflict)
+        note = next((note for note in notes if knowledge.name_of(note) == row["note"]), None)
+        if note is None or note.sha256 != row["evidence"]["note_sha256"]:
+            raise TugError("the reported note version is no longer current")
+        if not prompts.interactive():
+            raise TugError("a developer must review and confirm this proposal in Terminal")
+        address = parse_team_repo_address(state["team_repo"])
+        file, = row["evidence"]["files"]
+        print(f"Team {address.slug}. Note {row['note']}. Owner {note.owner}.")
+        print(f"App commit {row['evidence']['commit']}. File {file}.")
+        print(f"Reported observation (data): {row['reason']}")
+        if not prompts.confirm("Send this conflict report for team review?"):
+            return EXIT_OK
+        proposal = note_conflicts.propose(address, args.propose_conflict, row, state["revision"])
+        print(teampr.render(proposal))
+        return EXIT_OK
+    if args.report_conflict is not None:
+        selected = note_evidence.note_name(args.report_conflict)
+        note = next((note for note in notes if knowledge.name_of(note) == selected), None)
+        if note is None or not github:
+            raise TugError("no readable knowledge note with that name for this app")
+        if evidence is None or evidence_problem:
+            raise TugError("this app needs a valid approved note evidence policy")
+        if len(args.paths) != 1 or args.reason is None:
+            raise TugError("give one committed app file and a one-line --reason")
+        path = note_evidence.source_path(estate.repo_path(repo, args.paths[0]))
+        key = note_conflicts.report(repo, github, selected, note.sha256, path, args.reason)
+        print(f"Saved local note conflict {key}. Tugboat will withhold this version where the reported evidence applies.")
+        print("Tell the developer about the conflict and recheck any conclusions that used this note.")
+        return EXIT_OK
+    if args.show is not None or args.snapshot is not None:
+        selected = note_evidence.note_name(args.show if args.show is not None else args.snapshot)
+        note = next((note for note in notes if knowledge.name_of(note) == selected), None)
+        if note is None:
+            raise TugError("no readable knowledge note with that name for this app")
+        if args.snapshot is not None:
+            if not github:
+                raise TugError("the app needs a registered GitHub remote")
+            paths = [note_evidence.source_path(estate.repo_path(repo, path)) for path in args.paths]
+            print(pretty_json({selected: note_evidence.reviewed_snapshot(
+                repo, github, paths, note.sha256, prior=(evidence or {}).get(selected), **watches)}), end="")
+        else:
+            if args.paths:
+                raise TugError("use only the note name with `tug notes --show`")
+            if evidence_problem:
+                raise TugError(evidence_problem)
+            if evidence is None:
+                raise TugError("this app has no approved note evidence policy")
+            reason = knowledge.assess(repo, [note], evidence)[note]
+            if reason:
+                raise TugError(f"the note was withheld: {reason}")
+            print(knowledge.text_of(repo, note))
+        return EXIT_OK
     for problem in loaded.problems:
         print(f"Note: {problem}.")
-    if not args.paths:
+    if evidence is None and not args.paths and not args.inspect:
         if not notes:
             print(f"The team repo has no knowledge note about {name}.")
         for note in notes:
@@ -378,6 +481,32 @@ def _notes(args: argparse.Namespace) -> int:
             continue
         asked.append((path, (repo / path).is_dir()))
     found = knowledge.matching(notes, asked)
+    if args.inspect or evidence is not None:
+        selected_notes = [match.note for match in found] if args.paths else notes
+        if evidence_problem:
+            print(f"Note: {evidence_problem}.")
+        assessment = knowledge.assess(repo, selected_notes, evidence or {})
+        withheld = 0
+        for note in selected_notes:
+            reason = evidence_problem or assessment[note]
+            if args.inspect:
+                from tugboat import note_watches
+
+                status = reason or "verified evidence matches"
+                name = knowledge.name_of(note)
+                watched = note_watches.describe((evidence or {}).get(name, {}))
+                print(f"- {name}: {status} (owner {note.owner}, last verified {note.last_verified})")
+                if watched:
+                    print(f"  Watched inputs: {', '.join(watched)}.")
+            elif reason:
+                withheld += 1
+            else:
+                print(f"- {note.title} (`tug notes --show {shlex.quote(knowledge.name_of(note))}`)")
+        if withheld:
+            print(f"Knowledge notes withheld: {withheld}. A reviewer can run `tug notes --inspect` to see why.")
+        if not selected_notes and not failed:
+            print("No knowledge notes match.")
+        return EXIT_ERROR if failed else EXIT_OK
     for match in found:
         print(knowledge.note_line(match))
     if asked and not found:
@@ -390,6 +519,9 @@ def _configure_capture(parser: argparse.ArgumentParser) -> None:
     actions.add_parser("status", help="list the draft notes and where each stands", description="List the draft notes in this app repo, and the proposals dropped before.")
     accept = actions.add_parser("accept", help="mark drafts as accepted by the developer", description="Mark drafts as accepted, as they are now. A draft edited later must be accepted again.")
     accept.add_argument("names", nargs="+", metavar="NAME", help="a draft, named by its path under knowledge/, such as auth/token-refresh.md")
+    accept.add_argument("--evidence", action="append", default=[], metavar="PATH",
+                        help="attach a reviewed app file to a single draft. Repeat for more files")
+    _configure_note_watches(accept)
     drop = actions.add_parser("drop", help="remove drafts the developer does not want", description="Remove drafts and remember their content, so the same proposal is not offered again.")
     drop.add_argument("names", nargs="+", metavar="NAME", help="a draft, named by its path under knowledge/")
     propose = actions.add_parser("propose", help="open one pull request with accepted drafts", description="Open one pull request in the team repo. Pass --note to include one accepted draft. By default, include all accepted drafts. A person reviews and merges it in GitHub.")
@@ -412,8 +544,13 @@ def _capture(args: argparse.Namespace) -> int:
         print(capture.render_status(repo, capture.scan(repo, github)))
         return EXIT_OK
     if args.action == "accept":
-        for draft in capture.accept(repo, github, args.names):
+        from tugboat import estate, note_evidence
+
+        sources = [note_evidence.source_path(estate.repo_path(repo, path)) for path in args.evidence]
+        for draft in capture.accept(repo, github, args.names, sources=sources, watches=_note_watches(args)):
             print(f"Accepted {draft.name}. It goes into the next pull request, as it is now.")
+        if sources:
+            print("Saved the reviewed evidence for this draft.")
         return EXIT_OK
     if args.action == "drop":
         for draft in capture.drop(repo, github, args.names):
@@ -1017,17 +1154,31 @@ def _configure_records(parser: argparse.ArgumentParser) -> None:
     discard = actions.add_parser("discard", help="delete one record that was held back, so that a clean one can take its place", description="Delete one unpublished task record that the checks held back. Asks first, in a terminal: an agent cannot run it. A record is never edited, so the way out of a record with a secret is a new record, and this deletes the old one.")
     discard.add_argument("path", metavar="PATH", help="the record's path, as `tug records status` lists it")
     discard.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    history = actions.add_parser("history", help="review verified published records for one task, including removed records")
+    history.add_argument("key", metavar="KEY", help="the task key")
+    history.add_argument("--team-repo", metavar="ADDRESS", help=team)
+    history.add_argument("--app-repo", metavar="OWNER/REPO", help="only show records for this app")
+    history.add_argument("--before", metavar="YYYY-MM-DD", help="only show records dated before this UTC day")
+    history.add_argument("--limit", type=int, default=30, metavar="N", help="show up to this many records (default 30, maximum 100)")
+    history.add_argument("--show", metavar="ID", help="show the contents of one verified record")
 
 
 def _records(args: argparse.Namespace) -> int:
     from tugboat import publish, recordcheck, sync
 
     address = _team_repo_of(args.team_repo)
+    if args.action == "history":
+        from tugboat import recordhistory
+
+        task = recordhistory.task_of(address, args.key)
+        history = recordhistory.read(address, task, app=args.app_repo, before=args.before, limit=args.limit, show=args.show)
+        print(recordhistory.render(history, task, show=args.show is not None))
+        return EXIT_ERROR if args.show is not None and not history.records else EXIT_OK
     if args.action == "status":
         from tugboat import expire, recordstore, recordverify
 
         listing = recordstore.read_all(address)
-        old = expire.note(expire.find(address, listing=listing))
+        old = expire.notice(address, listing)
         lines = [publish.render_plan(address, publish.plan(address)), *recordverify.render(recordverify.load(address, listing=listing)), *([old] if old else [])]
         print("\n".join(lines))
         return EXIT_OK
@@ -1961,7 +2112,7 @@ def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
 def _acceptance(args: argparse.Namespace) -> int:
     from pathlib import Path
 
-    from tugboat import acceptance, apprepo, checkrun, profile, teamcopy
+    from tugboat import acceptance, apprepo, checkrun, knowledge, profile, taskstate, teamcopy
     from tugboat.address import parse_team_repo_address
     from tugboat.errors import DataError
     from tugboat.strict_json import parse_json
@@ -1981,6 +2132,8 @@ def _acceptance(args: argparse.Namespace) -> int:
         if args.action == "compare" and args.unavailable:
             acceptance.unavailable(repo, task_state.task)
             print("Unverified criteria. The last complete comparison is unchanged.")
+            if notice := knowledge.criteria_watch_notice(repo, _now.repo, task_state.task, None):
+                print(notice)
             _print_reassessment(repo, address, task_state.task["key"])
             return EXIT_OK
         where = f"{source['kind']} \"{source['name']}\"" if source else None
@@ -2001,7 +2154,11 @@ def _acceptance(args: argparse.Namespace) -> int:
             if source is None:
                 raise TugError("choose the acceptance criteria source with tug-criteria-source first")
             criteria, _ = acceptance.tracker_criteria(task_state.task, source, text)
-            print(acceptance.compare(repo, task_state, criteria))
+            print(acceptance.compare(repo, task_state, criteria, source=source))
+            if notice := knowledge.criteria_watch_notice(
+                repo, _now.repo, task_state.task, taskstate.criteria_digest(criteria) if criteria else None,
+            ):
+                print(notice)
             _print_reassessment(repo, address, task_state.task["key"])
             return EXIT_OK
         from tugboat import checkpoint
@@ -2013,7 +2170,11 @@ def _acceptance(args: argparse.Namespace) -> int:
             raise TugError(f"{step} {'have' if step == 'the checks' else 'has'} no result for this commit yet. Run {'`tug checks run`' if step == 'the checks' else 'the skill `tug-analyse-code`'} first; the acceptance report follows.")
         criteria = acceptance.take_criteria(repo, task_state.task, source, text)
         if source:
-            print(acceptance.compare(repo, task_state, criteria))
+            print(acceptance.compare(repo, task_state, criteria, source=source))
+            if notice := knowledge.criteria_watch_notice(
+                repo, _now.repo, task_state.task, taskstate.criteria_digest(criteria) if criteria else None,
+            ):
+                print(notice)
             _print_reassessment(repo, address, task_state.task["key"])
         if not criteria:
             said, page = acceptance.record(repo, address, acceptance.judge(repo, None, acceptance.read_pending(repo)), key=args.key)
@@ -2075,6 +2236,13 @@ def _checkpoint(args: argparse.Namespace) -> int:
         for line in checkpoint.render(view):
             print(line)
         checkpoint.save_question(address, task_state, now, view, repo)
+        from tugboat import visual
+
+        if visual.folder(repo, task_state).is_dir():
+            try:
+                visual.refresh(repo, visual.current(repo, address, task_state, now))
+            except (OSError, TugError) as error:
+                print(f"Visual record could not refresh: {error}", file=sys.stderr)
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
@@ -2183,6 +2351,94 @@ def _status(_args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_visual(parser: argparse.ArgumentParser) -> None:
+    from tugboat.visual import STAGES
+
+    actions = parser.add_subparsers(dest="action", required=True)
+    for action, help_text in (
+        ("start", "start a private record for the held task"),
+        ("update", "add an entry to the task's record"),
+        ("open", "refresh and open the local page"),
+        ("export", "save selected stages to a separate HTML file for review"),
+        ("publish", "preview selected stages and propose an HTML snapshot to the team"),
+    ):
+        command = actions.add_parser(action, help=help_text)
+        command.add_argument("--key", help="select a held task by key")
+        if action in {"start", "update"}:
+            command.add_argument("--note", required=True)
+        if action == "update":
+            command.add_argument("--stage", choices=STAGES, required=True)
+        if action in {"export", "publish"}:
+            command.add_argument("--stage", choices=STAGES, action="append", required=True)
+        if action == "export":
+            command.add_argument("--output", type=Path, required=True)
+
+
+def _visual(args: argparse.Namespace) -> int:
+    import webbrowser
+
+    from tugboat import apprepo, checkrun, teamcopy, visual
+    from tugboat.address import parse_team_repo_address
+
+    repo = apprepo.find_app_repo(".")
+    setup = teamcopy.read_state(repo)
+    if setup is None:
+        raise TugError("run `tug init` in the app repository first.")
+    address = parse_team_repo_address(setup["team_repo"])
+    found = checkrun.held_task(repo, address, args.key)
+    if found is None:
+        raise TugError("this machine holds no matching task. Use `tug task start` or resume the task.")
+    state, now = found
+    directory = visual.folder(repo, state)
+    if args.action == "export":
+        content = visual.render(directory, state, stages=set(args.stage))
+        try:
+            with args.output.open("x", encoding="utf-8") as file:
+                file.write(content)
+        except FileExistsError as exc:
+            raise TugError("the export file already exists. Choose a new output path.") from exc
+        print(args.output.resolve())
+        return EXIT_OK
+    if args.action == "publish":
+        from uuid import uuid4
+
+        from tugboat import teampr
+
+        if not sys.stdin.isatty():
+            raise TugError("run visual publication in your terminal to review and confirm the snapshot.")
+        snapshot = directory / f"preview-{uuid4().hex}.html"
+        content = visual.render(directory, state, stages=set(args.stage))
+        snapshot.write_text(content, encoding="utf-8")
+        print(f"Review this snapshot before sharing it with {address.slug}: {snapshot}")
+        if input("Open a team pull request with this snapshot? [y/N] ").strip().lower() not in {"y", "yes"}:
+            raise TugError("stopped. Nothing was proposed.")
+        target = f"visual-records/{directory.name[:16]}/{uuid4().hex}.html"
+        print(teampr.render(teampr.propose(
+            address, title="Share a visual development record",
+            body="Selected entries from a local task record for team review.",
+            changes={target: content.encode("utf-8")}, create_at=setup["revision"],
+        )))
+        return EXIT_OK
+    current = visual.current(repo, address, state, now)
+    if args.action == "start":
+        apprepo.ensure_excluded(repo, "/.tugboat/")
+        visual.start(directory, args.note)
+    elif args.action == "update":
+        visual.update(directory, args.stage, args.note)
+    else:
+        visual.require_started(directory)
+    page = visual.refresh(repo, current)
+    if page is None:
+        raise TugError("the visual record folder is missing.")
+    print(page)
+    if args.action == "open":
+        try:
+            webbrowser.open(page.resolve().as_uri())
+        except webbrowser.Error:
+            print("Open the HTML file at the path shown above.", file=sys.stderr)
+    return EXIT_OK
+
+
 def _configure_remove(parser: argparse.ArgumentParser) -> None:
     from tugboat import remove
 
@@ -2225,6 +2481,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("options", "Preview alternatives for a story without starting work or recording a choice", _options, _configure_options),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start, resume, release or trace a story with `tug task`", _task, _configure_task),
+    Command("visual", "Maintain a local HTML development record for a task", _visual, _configure_visual),
     Command("checkpoint", "The human checkpoint after the reports: `tug checkpoint show`, `choose`", _checkpoint, _configure_checkpoint),
     Command("acceptance", "Compare acceptance criteria and record evidence with `tug acceptance compare`, `criteria` and `record`", _acceptance, _configure_acceptance),
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
@@ -2236,7 +2493,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("deps", "List locked dependencies or verify the dependencies a change adds", _deps, _configure_deps),
     Command("records", "List, publish, or discard this machine's unpublished task records: `tug records status`, `publish`, `discard`", _records, _configure_records),
     Command("update", "Update tug to the newest release", _update, _configure_update),
-    Command("expire", "Remove task records older than six months from the team repo's `records` branch, after a teammate confirms", _expire, _configure_expire),
+    Command("expire", "Remove records past the team's retention cutoff, after a teammate confirms", _expire, _configure_expire),
     Command("remove", "Take Tugboat out of this repo, or out of every repo on this machine", _remove, _configure_remove),
     Command("team", "Start, check, or propose a change to a team repo: `tug team new`, `check`, `propose`", _team, _configure_team),
     Command("codex", "Manage Codex sync, command protection and checkpoints", _codex, _configure_codex),

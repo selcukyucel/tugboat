@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 from tugboat import brief, checkrun, decisionpolicy, paths, publish, records, recordverify, signing
@@ -74,6 +75,24 @@ class DecisionCase(Commands, StartCase):
 
 
 class PersonalDecisions(DecisionCase):
+    def test_historical_approval_does_not_supply_a_current_decision(self):
+        from tugboat import decisionstate, questionstate, taskstate
+        from test_questions import TASK
+
+        self.update_policy()
+        self.open_for_review()
+        vote = self.decide()
+        self.share()
+        self.assertIn("(approved)", self.show())
+
+        checked = recordverify.load(self.address, TASK, read_only=True)
+        later = datetime.now(timezone.utc) + timedelta(days=220)
+        kept, count = taskstate.within_window(checked.listing.records, later)
+        self.assertGreaterEqual(count, 2)
+        self.assertIn(vote, {item.record["id"] for item in checked.listing.records})
+        questions = questionstate.compute(kept, REPO, task=TASK)
+        self.assertEqual(decisionstate.apply(self.address, questions, kept, checked, REPO, None), [])
+
     def test_only_the_watched_approval_needs_review(self):
         from test_assumptions import SERVICE, refresh
         from test_questions import TAX

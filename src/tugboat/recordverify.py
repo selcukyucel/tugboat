@@ -235,6 +235,17 @@ def _why(state: str, signer: str, author: str) -> str | None:
     return None
 
 
+def published_problem(record: dict[str, Any], verdict: tuple[str, str]) -> str | None:
+    """Check authorship and eligible content for a record read from a signed commit."""
+    reason = _why(*verdict, record["author"])
+    if reason is not None:
+        return reason
+    found = recordcheck.findings(record)
+    if found:
+        return f"{found[0]}. It is not shown to the agent. The secret stays in the branch's history, so it must be replaced where it is used, and its author publishes a record without it"
+    return None
+
+
 def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick: bool = False, listing: Listing | None = None,
          read_only: bool = False) -> Checked:
     """Every record that may be used, or every one of one story, and the published ones that may not. Needs no network.
@@ -260,8 +271,8 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
             tracked = set(git("ls-files", "-z", cwd=store).split("\0"))
         except (GitError, OSError):
             tracked = {item.path for item in listing.records}
-        used = tuple(item for item in listing.records if item.path not in tracked)
-        return Checked(listing._replace(records=used), tuple(Unverified(item.path, reason) for item in listing.records if item.path in tracked))
+        local = tuple(item for item in listing.records if item.path not in tracked)
+        return Checked(listing._replace(records=local), tuple(Unverified(item.path, reason) for item in listing.records if item.path in tracked))
     used: list[Stored] = []
     unverified: list[Unverified] = []
     # A deleted response is absent from the listing. Its loss can hide a conflict.
@@ -280,12 +291,7 @@ def load(address: TeamRepoAddress, task: dict[str, Any] | None = None, *, quick:
         if commit and commit not in verdicts:
             unverified.append(Unverified(item.path, NOT_CHECKED))
             continue
-        state, signer = verdicts.get(commit, ("N", ""))
-        reason = _why(state, signer, item.record["author"])
-        if reason is None:
-            found = recordcheck.findings(item.record)
-            if found:
-                reason = f"{found[0]}. It is not shown to the agent. The secret stays in the branch's history, so it must be replaced where it is used, and its author publishes a record without it"
+        reason = published_problem(item.record, verdicts.get(commit, ("N", "")))
         if reason is None:
             used.append(item)
         else:

@@ -20,7 +20,7 @@ You cannot run a command, so you cannot get the diff yourself. If you were given
 
 ## What to read
 
-1. `.claude/rules/tugboat.md`. Its section "Rules that apply in this repo" lists the adopted rules, with the file of each and the team repo revision they come from. Its section "Decision records" lists the choices in force. Its section "Knowledge notes" lists the notes and the code paths each covers.
+1. `.claude/rules/tugboat.md`. Its section "Rules that apply in this repo" lists the adopted rules, with the file of each and the team repo revision they come from. Its section "Decision records" lists the choices in force. Follow its "Knowledge notes" section to look up guidance for the task.
 2. Each rule file whose subject the change touches.
 3. Each decision record whose paths cover a changed file.
 4. Each knowledge note whose paths cover a changed file.

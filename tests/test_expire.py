@@ -3,8 +3,9 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from tugboat import appsync, expire, paths, publish, recordstore, recordverify, sync
+from tugboat import appsync, expire, paths, publish, recordstore, recordverify, retention, sync, taskstate
 from tugboat.errors import TugError
+from tugboat.strict_json import pretty_json
 
 from test_init import TEAM
 from test_publish import PublishCase
@@ -61,6 +62,32 @@ class FindTests(ExpireCase):
         kept, count = taskstate.within_window(listing.records, now)
         self.assertEqual(count, len(expired))
         self.assertFalse(expired & {item.path for item in kept})
+
+    def test_team_can_keep_published_files_longer_than_the_active_window(self):
+        self.push(retention.FILE, pretty_json({"schema": retention.SCHEMA, "months": 12}))
+        self.assertTrue(sync.sync_team_repo(self.address).ok)
+        found = expire.plan(self.address)
+        self.assertEqual({item.path for item in found.expired}, {item.path for item in self.old[:2]})
+        self.assertIn("older than 12 months", expire.render_plan(self.address, found))
+        kept, expired = taskstate.within_window(recordstore.read_all(self.address).records)
+        self.assertEqual({item.path for item in kept}, set(self.recent_paths))
+        self.assertEqual(expired, 3)
+        self.push(retention.FILE, pretty_json({"schema": retention.SCHEMA, "months": None}))
+        self.assertTrue(sync.sync_team_repo(self.address).ok)
+        self.assertEqual(expire.plan(self.address).expired, ())
+        self.assertEqual(expire.find(self.address), ())
+
+    def test_invalid_or_changed_retention_cannot_remove_selected_records(self):
+        found = expire.plan(self.address)
+        self.push(retention.FILE, pretty_json({"schema": retention.SCHEMA, "months": 3}))
+        self.assertTrue(sync.sync_team_repo(self.address).ok)
+        rejected = expire.plan(self.address)
+        self.assertIn("retention policy is invalid", rejected.stop)
+        self.assertIn("cleanup is unavailable", expire.notice(self.address, recordstore.read_all(self.address)))
+        self.push(retention.FILE, pretty_json({"schema": retention.SCHEMA, "months": 12}))
+        with self.assertRaisesRegex(TugError, "reviewed retention policy"):
+            expire.expire(self.address, found)
+        self.assertEqual(self.on_branch(), sorted(self.old_paths + self.recent_paths))
 
     def test_a_tool_below_the_minimum_or_with_unpushed_records_removes_nothing(self):
         with mock.patch.object(publish, "_approved_minimum", return_value="9.9.9"):

@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tugboat Team Setup Guide</title>
+<style>
+:root{color-scheme:light;--paper:#f7f5ee;--white:#fffdf8;--ink:#14263a;--muted:#4e5f6d;--line:#d8dedc;--navy:#10263a;--navy2:#17364b;--light:#c4d8dd;--lime:#e1f6a7;--green:#31624e;--mint:#e9f1e9;--orange:#a44227;--soft:#faeee4;--max:1160px;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--guide-header-height,76px) + 12px)}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,sans-serif}
+button,input{font:inherit;color:inherit}
+a{color:inherit;text-underline-offset:.2em}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #37836c;outline-offset:4px}
+.skip{position:absolute;z-index:10;top:10px;left:12px;padding:8px;background:var(--white);transform:translateY(-150%)}
+.skip:focus{transform:none}
+.wrap{width:min(var(--max),100% - 48px);margin-inline:auto}
+.top{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;border-bottom:1px solid #385166}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;min-height:65px;gap:18px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:780;text-decoration:none;white-space:nowrap}
+.mark{display:grid;place-items:center;width:30px;height:30px;border:1px solid #73958a;border-radius:7px;color:var(--lime);font:700 17px var(--mono)}
+nav{display:flex;gap:6px clamp(10px,2.4vw,26px);flex-wrap:wrap;font-size:.88rem;color:#e0eced}
+nav a{text-decoration:none;white-space:nowrap}
+nav a:hover,nav a:focus-visible{text-decoration:underline}
+.hero{color:#fff;background:var(--navy);padding:clamp(42px,7vw,94px) 0 clamp(48px,7vw,85px);border-bottom:5px solid var(--lime)}
+.hero .wrap{display:grid;grid-template-columns:1.22fr .90fr;align-items:center;gap:clamp(26px,6vw,92px)}
+.eyebrow{margin:0 0 12px;font:700 .75rem/1.45 var(--mono);text-transform:uppercase;letter-spacing:.115em;color:var(--green)}
+.hero .eyebrow{color:var(--lime)}
+h1,h2,h3,h4{line-height:1.12;letter-spacing:-.035em;margin:0 0 .45em;text-wrap:balance}
+h1{font-size:clamp(2.7rem,5.9vw,5rem);max-width:10.5ch;font-weight:820}
+h2{font-size:clamp(2rem,4.15vw,3.35rem);font-weight:810}
+h3{font-size:1.25rem}
+h4{font-size:1.04rem}
+p{margin:0 0 12px}
+p:last-child{margin-bottom:0}
+.hero .lead{color:#d8e7e9;max-width:51ch;margin-bottom:25px}
+.actions{display:flex;gap:12px;flex-wrap:wrap}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--white);font-weight:700;text-decoration:none;font-size:.88rem}
+.button:hover{filter:brightness(.96)}
+.primary{background:var(--lime);border-color:var(--lime);color:var(--navy)}
+.ghost{background:transparent;border-color:#698596;color:#fff}
+.map{border:1px solid #486478;border-radius:13px;background:var(--navy2);padding:20px;margin:0}
+.map figcaption{color:#e6f0ee;font-weight:740;margin-bottom:14px}
+.map-node{border:1px solid #64838b;border-radius:7px;padding:10px 13px;background:var(--navy);display:flex;gap:8px 16px;align-items:baseline;flex-wrap:wrap}
+.map-node b{color:var(--lime);font-size:.88rem}
+.map-node span{color:#e1ebeb;font-size:.83rem}
+.map-arrow{padding-left:14px;color:#c6dddd;font: .75rem/2.4 var(--mono)}
+main section{padding:54px 0;border-bottom:1px solid var(--line)}
+.intro{max-width:72ch;color:var(--muted);margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.role-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card,.panel,.progress{background:var(--white);border:1px solid var(--line);border-radius:10px;padding:21px;min-width:0}
+.card h3{margin-bottom:10px}
+.card p,.list li,.guide li{color:var(--muted)}
+.card .eyebrow{margin-bottom:8px}
+.role-card{display:flex;flex-direction:column}
+.role-card .eyebrow{color:var(--green)}
+.role-card details{margin:auto 0 0}
+.role-card details summary{font-size:.88rem}
+.pain-list{list-style:none;padding:0;margin:3px 0 16px;display:grid;gap:8px}
+.pain-list li{display:grid;gap:2px;padding:9px 0;border-top:1px solid var(--line);font-size:.91rem}
+.pain-list strong{color:var(--ink)}
+.pain-list span{color:var(--muted)}
+.pain-list.inside{padding:0 12px 7px;margin:0}
+.role-card details[open]{margin-top:0}
+.list,.guide{padding-left:1.25em;margin:0}
+.list li,.guide li{padding-left:.14em;margin:.42em 0}
+.guide>li{padding-left:.45em;margin-bottom:16px}
+.guide>li:last-child{margin-bottom:0}
+.guide li strong,.list li strong{color:var(--ink)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chips button{border:1px solid var(--line);border-radius:6px;background:var(--white);padding:8px 13px;font-weight:730;font-size:.88rem;min-height:42px}
+.chips button[aria-pressed=true]{color:#fff;background:var(--navy);border-color:var(--navy)}
+.chips button:hover{box-shadow:inset 0 0 0 1px var(--green)}
+.setup-grid{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(235px,1fr);align-items:start;gap:18px}
+.progress{margin-bottom:12px;background:var(--mint);border-color:#cbd9cc}
+.progress h3{margin-bottom:.3em}
+.progress progress{width:100%;height:12px;accent-color:var(--green);display:block;margin:12px 0}
+.check-list{display:grid;gap:8px;margin:14px 0}
+.check-list label{display:flex;gap:9px;align-items:baseline;font-size:.93rem;cursor:pointer}
+.check-list input{margin:0;accent-color:var(--green)}
+.small,.hint{color:var(--muted);font-size:.875rem}
+.terminal{position:relative;display:flex;gap:12px;align-items:flex-start;justify-content:space-between;background:#142d41;color:#eff9f1;margin:9px 0 10px;padding:12px 13px;border-radius:7px;max-width:100%}
+pre{margin:0;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font:.86rem/1.55 var(--mono)}
+code{font-family:var(--mono);font-size:.88em;overflow-wrap:anywhere}
+pre code{font-size:1em}
+.copy{flex:none;border:1px solid #779191;background:transparent;border-radius:4px;color:#fff;padding:3px 7px;font: .76rem/1.5 var(--mono)}
+.copy:hover{background:#355269}
+details{border:1px solid var(--line);border-radius:7px;background:var(--white);margin:8px 0}
+details summary{cursor:pointer;padding:12px 15px;font-weight:700}
+details .inside{padding:0 15px 14px; color:var(--muted)}
+.inside .terminal{margin-bottom:0}
+.callout{border-left:3px solid #bd6947;background:var(--soft);padding:13px 15px;margin:15px 0 0;border-radius:0 6px 6px 0;color:#5b3428}
+.governance-list{margin:0 0 20px;border:1px solid var(--line);border-radius:10px;background:var(--white)}
+.governance-list>div{display:grid;grid-template-columns:minmax(145px,1fr) minmax(0,3.6fr);gap:8px 20px;padding:14px 18px}
+.governance-list>div+div{border-top:1px solid var(--line)}
+.governance-list dt{font-weight:750}
+.governance-list dd{margin:0;color:var(--muted)}
+.governance-example{border-top:4px solid var(--green)}
+.governance-example .chips{margin:12px 0}
+.governance-example [data-view]{background:var(--mint);padding:12px 14px;border-radius:6px}
+.record-table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;background:var(--white);border:1px solid var(--line);border-radius:10px;margin-bottom:16px}
+.record-table th,.record-table td{text-align:left;vertical-align:top;padding:12px 15px;overflow-wrap:anywhere}
+.record-table th:first-child{width:28%}
+.record-table thead th{background:var(--mint);font-size:.9rem}
+.record-table thead th:first-child{border-top-left-radius:9px}
+.record-table thead th:last-child{border-top-right-radius:9px}
+.record-table tbody th,.record-table tbody td{border-top:1px solid var(--line)}
+.record-table td{color:var(--muted)}
+.knowledge-table th:first-child{width:55%}
+.knowledge-table .supported{color:var(--green);font-weight:750}
+.knowledge-table .unavailable{color:#853e28;font-weight:750}
+.knowledge-phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px}
+.knowledge-phases h4{margin:0}
+.flow{display:grid;grid-template-columns:minmax(155px,1fr) minmax(0,3fr);gap:15px}
+.flow .chips{display:grid;gap:6px;align-content:start;margin:0}
+.flow .chips button{text-align:left}
+.flow .panel{border-top:4px solid var(--green);min-height:172px}
+.outcomes{margin-top:23px}
+.outcomes>h3{margin-bottom:11px}
+.faq{max-width:880px}
+.faq input{width:min(100%,480px);min-height:44px;border:1px solid #9caeab;border-radius:6px;padding:8px 11px;background:var(--white);display:block;margin:5px 0 12px}
+.faq label{font-size:.88rem;font-weight:740}
+footer{padding:24px 0 36px;color:var(--muted);font-size:.9rem}
+footer .wrap{display:flex;gap:8px 26px;flex-wrap:wrap}
+footer .credit{flex-basis:100%}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:800px){.hero .wrap{grid-template-columns:1fr}.hero h1{max-width:16ch}.grid{grid-template-columns:1fr}.setup-grid{grid-template-columns:1fr}.progress{max-width:none}.map{max-width:600px}}
+@media(max-width:510px){.wrap{width:calc(100% - 30px)}.top{position:relative}.top .wrap{align-items:flex-start;justify-content:center;flex-direction:column;gap:6px;padding:9px 0 11px}.mark{width:24px;height:24px}.flow{grid-template-columns:1fr}.flow .chips{display:flex}.card,.panel,.progress{padding:15px}main section{padding:38px 0}}
+.js .top{position:sticky}
+@media(max-width:650px){.role-grid{grid-template-columns:1fr}}
+@media(max-width:510px){.governance-list>div{grid-template-columns:1fr}.record-table th,.record-table td{padding:9px;font-size:.87rem}.record-table th:first-child{width:34%}.knowledge-table th:first-child{width:52%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{.top,.actions,.chips,.copy,.progress,.interactive{display:none!important}.hero{padding:20px 0;background:#fff;color:var(--ink)}.hero .lead,.hero .eyebrow{color:var(--ink)}.map{display:none}main section{padding:20px 0}.setup-grid,.flow{display:block}.card,.panel,details{break-inside:avoid}}
+</style>
+<noscript><style>.interactive{display:none}</style></noscript>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="mark" aria-hidden="true">T</span> Tugboat</a>
+    <nav aria-label="Guide sections">
+      <a href="#governance">Governance</a>
+      <a href="#task-records">Records</a>
+      <a href="#visual-records">Visual records</a>
+      <a href="#knowledge-integrity">Knowledge integrity</a>
+      <a href="#why-tugboat">Why Tugboat</a>
+      <a href="#requirements">Requirements</a>
+      <a href="#setup">Setup</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <div class="hero" id="top">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Team guide · Tugboat 0.76.0</p>
+        <h1>Set up Tugboat for your team.</h1>
+        <p class="lead">Share approved guidance with your coding tools, track checks for each change and give people the evidence they need to make decisions.</p>
+        <div class="actions">
+          <a class="button primary" href="#setup">Choose your setup path <span aria-hidden="true">&nbsp;↓</span></a>
+          <a class="button ghost" href="#workflow">Explore the workflow</a>
+        </div>
+      </div>
+      <figure class="map">
+        <figcaption>Where the work lives</figcaption>
+        <div class="map-node"><b>Team repo</b><span>Approved guidance and shared records</span></div>
+        <div class="map-arrow"><span aria-hidden="true">↓&nbsp;</span> Tugboat sync copies guidance</div>
+        <div class="map-node"><b>App repo</b><span>Code, branches and pull requests</span></div>
+        <div class="map-arrow"><span aria-hidden="true">↕&nbsp;</span> People use stories and evidence</div>
+        <div class="map-node"><b>Tracker</b><span>Stories, criteria and discussions</span></div>
+      </figure>
+    </div>
+  </div>
+
+  <section id="governance" aria-labelledby="governance-title">
+    <div class="wrap">
+      <h2 id="governance-title">What Tugboat governs</h2>
+      <p class="intro">Governance means making the team’s rules, decision rights and evidence requirements part of daily work. Your team sets those rules and makes the decisions. Tugboat brings the rules into coding sessions, checks the steps it can verify and records what people agree to.</p>
+      <dl class="governance-list">
+        <div><dt>Which rules apply</dt><dd>The team reviews guidance in its repository. Sync brings the approved rules and notes into the app checkout. Notes help the agent understand how the team works. Protected file rules can also affect what the agent can edit.</dd></div>
+        <div><dt>What the agent can do</dt><dd>Trusted hooks check covered actions before they run. For example, a hook can catch a suspected secret in an edit or block a force push to a shared branch. The coding tool and its permissions determine which actions reach the hook.</dd></div>
+        <div><dt>What counts as evidence</dt><dd>Tugboat links checks, code review and acceptance results to the commit they cover. Its checkpoint waits for those reports. A fresh tracker read can flag changed criteria and mark affected reports stale.</dd></div>
+        <div><dt>Who can decide</dt><dd>The team’s approved decision policy can name the roles and accounts eligible to approve a proposal. The reviewer confirms the exact terms. Tugboat keeps objections, open questions and verification conditions visible in the decision record.</dd></div>
+        <div><dt>What becomes shared</dt><dd>People confirm publication of signed task records. The team reviews proposed changes to rules, notes and bootstrap history through pull requests. GitHub permissions and branch rules control who can merge.</dd></div>
+      </dl>
+      <article class="panel governance-example" aria-labelledby="governance-example-title">
+        <p class="eyebrow">Worked example</p>
+        <h3 id="governance-example-title">Product approves a change if a named test passes</h3>
+        <p class="small">This example assumes the team has a decision policy, an authorised evidence reviewer and any other required approvals.</p>
+        <div class="chips interactive" role="group" aria-label="Conditional approval evidence" data-switch="governance-example">
+          <button type="button" data-show="gov-pending" aria-controls="gov-pending">Test result missing</button>
+          <button type="button" data-show="gov-verified" aria-controls="gov-verified">Result verified</button>
+          <button type="button" data-show="gov-changed" aria-controls="gov-changed">Commit changes</button>
+        </div>
+        <p id="gov-pending" data-view="governance-example"><strong>Approval pending.</strong> Tugboat keeps the condition open until the evidence reviewer verifies a published passing result for the proposed commit.</p>
+        <p id="gov-verified" data-view="governance-example"><strong>Condition satisfied.</strong> The authorised reviewer verified the named check for this commit. Tugboat records that confirmation as evidence for the decision.</p>
+        <p id="gov-changed" data-view="governance-example"><strong>New evidence required.</strong> The earlier result remains in the history. The new commit needs its own passing result and evidence review.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="task-records" aria-labelledby="records-title">
+    <div class="wrap">
+      <h2 id="records-title">What Tugboat records and shares</h2>
+      <p class="intro">Task records start on the developer’s machine. When the developer confirms <code>tug records publish</code>, Tugboat validates eligible records and pushes them in a signed commit to the team repository’s <code>records</code> branch.</p>
+      <table class="record-table" aria-labelledby="records-title">
+        <thead>
+          <tr><th scope="col">What Tugboat records</th><th scope="col">What the team can see after publication</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Task ownership</th><td>Who claimed the story, when they took it and which app and branch the work relates to.</td></tr>
+          <tr><th scope="row">Progress and checkpoints</th><td>The recorded step, commit, session, results, pending choice and next action.</td></tr>
+          <tr><th scope="row">Evidence</th><td>Build and test results, code review findings, acceptance evidence, QA packs and recorded pull request checks.</td></tr>
+          <tr><th scope="row">Session summaries</th><td>A short account of the work, files touched, decisions and open questions, when a summary is saved.</td></tr>
+          <tr><th scope="row">Decisions and handovers</th><td>Recorded answers, approval conditions, objections and what the next developer should do.</td></tr>
+        </tbody>
+      </table>
+      <p class="intro">Task records contain structured summaries and evidence references. Raw chat transcripts and source file contents stay out of these records. App code lives in the app repository. Approved guidance and bootstrap history live on the team repository’s <code>main</code> branch.</p>
+      <details>
+        <summary>Check what is ready to share and what a teammate can see</summary>
+        <div class="inside">
+          <p>In the app checkout, run this command to check which records are ready to publish or held back.</p>
+          <div class="terminal"><pre><code>tug records status</code></pre></div>
+          <p>After publication, have a teammate run these commands in their app checkout to see the verified task state and next action.</p>
+          <div class="terminal"><pre><code>tug sync
+tug status</code></pre></div>
+        </div>
+      </details>
+      <details>
+        <summary>Review past task records in a development build</summary>
+        <div class="inside">
+          <p>Active briefs use a six-month window. A recent checkpoint can preserve progress, but a saved test result outside the window appears stale.</p>
+          <p>Run this command in Terminal with your story key to find verified published records, including records removed from the branch tip.</p>
+          <div class="terminal"><pre><code>tug records history SHOP-123</code></pre></div>
+          <p>The team can keep published files longer or disable cleanup. Git history can preserve removed files for review.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section id="visual-records" aria-labelledby="visual-records-title">
+    <div class="wrap">
+      <h2 id="visual-records-title">Visual development records</h2>
+      <p class="intro">Keep one HTML page for a task so developers, Product, QA and managers can review what changed and why.</p>
+      <p class="small">Available in the development checkout. Release, browser review and live team publication are pending.</p>
+      <p>Start the record after you start or resume a task. Add entries as you plan, implement, verify and review the change.</p>
+      <pre><code>tug visual start --note "Show why a note can no longer be used"
+tug visual update --stage planned --note "Show a stale label after a source file changes"
+tug visual open</code></pre>
+      <p>The page keeps the update history and shows Tugboat’s recorded check results. Opening it or running a task checkpoint refreshes those results.</p>
+      <p>Export selected stages for review. Use <code>tug visual publish --stage implemented</code> in your terminal to review a snapshot and propose a team pull request.</p>
+      <details>
+        <summary>What counts as an approval?</summary>
+        <p>Use the existing task workflow to record approval and verification. A visual entry explains the work to reviewers.</p>
+      </details>
+    </div>
+  </section>
+
+  <section id="knowledge-integrity" aria-labelledby="knowledge-integrity-title">
+    <div class="wrap">
+      <h2 id="knowledge-integrity-title">Knowledge integrity</h2>
+      <p class="intro">Knowledge integrity means checking that the guidance an agent uses still applies to the work. An agent can follow every governance rule correctly and still produce the wrong implementation because Tugboat supplied outdated knowledge.</p>
+      <h3 id="knowledge-protections">Nine knowledge protections and checks</h3>
+      <p class="small">Current development behaviour. Released Tugboat 0.76.0 predates these changes. Enable the team’s note evidence policy for the app to use the note checks.</p>
+      <table class="record-table knowledge-table" aria-labelledby="knowledge-protections">
+        <thead>
+          <tr><th scope="col">Protection</th><th scope="col">Current behaviour</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Detect conflicts between notes and code automatically</th><td><span class="unavailable">No</span>. Tugboat can detect changed evidence. People still review what the change means.</td></tr>
+          <tr><th scope="row">Instruct agents to report conflicts</th><td><span class="supported">Yes</span>. The agent can file a local report for a contradiction in committed code and tell the developer.</td></tr>
+          <tr><th scope="row">Confirm that an agent saved a conflict report</th><td><span class="supported">Yes, when filed</span>. A saved report has an ID. Tugboat cannot detect conflicts the agent never reported.</td></tr>
+          <tr><th scope="row">Record reported conflicts for the team</th><td><span class="supported">Yes, after team review</span>. The developer submits a pull request. The team confirms or dismisses the report.</td></tr>
+          <tr><th scope="row">Withhold disputed notes in later lookups</th><td><span class="supported">Yes, in affected checkouts</span>. Tugboat withholds the disputed version where its evidence applies. Approved reports reach teammates after sync.</td></tr>
+          <tr><th scope="row">Notify the note owner automatically</th><td><span class="unavailable">No</span>. The developer can identify the owner during review and use the team’s GitHub process.</td></tr>
+          <tr><th scope="row">Check whether reviewed evidence still applies to a note</th><td><span class="supported">Yes, for recorded inputs</span>. Tugboat checks source, dependencies and approved guidance. Reviewers can add criteria, test evidence and a review date.</td></tr>
+          <tr><th scope="row">Flag previous test results when committed app files change</th><td><span class="supported">Yes</span>. Tugboat marks them stale. Saving a checkpoint also leaves the original result date intact.</td></tr>
+          <tr><th scope="row">Reassess selected bootstrap findings</th><td><span class="supported">Yes, when requested</span>. Bootstrap can review affected scope. The team reviews the updated note and its evidence.</td></tr>
+        </tbody>
+      </table>
+      <details>
+        <summary>Compare the login retry test in 0.76.0 and development</summary>
+        <div class="inside">
+          <p>In a test iOS project, login retries changed from three to zero. In 0.76.0, <code>tug notes Shop/App.swift</code> still offered the old note after sync.</p>
+          <p>With the evidence policy enabled in development, note lookup withheld the old claim after the edit. It offered the note again on the branch where three retries still applied.</p>
+          <p>The check controls what Tugboat supplies. An agent may still remember a claim from earlier in the session or find the original file through general file access.</p>
+        </div>
+      </details>
+      <div class="outcomes" aria-labelledby="knowledge-plan-title">
+        <h3 id="knowledge-plan-title">Development record</h3>
+        <p class="small">All four phases have implementations and automated tests in the development checkout. Release and the live Sportio trial are pending.</p>
+        <div class="knowledge-phases">
+          <article class="card"><h4>Phase 1 · Check evidence before delivering notes</h4><p>Capture and bootstrap can submit a reviewed note and its evidence together. Tests covered committed changes and local edits.</p></article>
+          <article class="card"><h4>Phase 2 · Report conflicts and review corrections</h4><p>Tests covered local withholding, team confirmation and dismissal after sync in another checkout.</p></article>
+          <article class="card"><h4>Phase 3 · Reassess the affected guidance</h4><p>Tests covered changed dependencies, team decisions, tracker criteria and published checks. Reassessment left unrelated notes available.</p></article>
+          <article class="card"><h4>Phase 4 · Review task history retention</h4><p>Tests covered archived record lookup and stale checkpoint results. The team can extend branch retention or disable cleanup.</p></article>
+        </div>
+        <details>
+          <summary>Example of reassessment in development</summary>
+          <div class="inside">
+            <p>A reviewer links a login note to its source files and story criteria. Tugboat also checks the applicable lockfiles and approved team decisions.</p>
+            <p>If the latest tracker read changes the login criteria, Tugboat withholds the affected note. Notes with unchanged evidence stay available.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section id="why-tugboat" aria-labelledby="why-title">
+    <div class="wrap">
+      <h2 id="why-title">What Tugboat helps teams avoid</h2>
+      <p class="intro">AI makes it easy to produce code, decisions and reports faster than a team can verify them. Tugboat gives each role a way to catch gaps, record decisions and carry evidence forward.</p>
+      <div class="role-grid">
+        <article class="card role-card" aria-labelledby="pain-developer">
+          <p class="eyebrow">Developer</p>
+          <h3 id="pain-developer">Keep AI work on track</h3>
+          <ul class="pain-list">
+            <li><strong>Repeated briefing</strong><span>Session sync gives a new agent session the team’s approved rules, notes and current task context.</span></li>
+            <li><strong>Wrong story or branch</strong><span>The recovery preview compares the intended story with recorded branches and commits before you move any work.</span></li>
+            <li><strong>Unsafe edits</strong><span>Trusted hooks can stop covered actions that touch protected paths, expose suspected secrets or attempt unsafe Git operations.</span></li>
+            <li><strong>Lost session context</strong><span>A saved checkpoint or handover shows the next action after an interrupted session or a switch of developer.</span></li>
+          </ul>
+          <details>
+            <summary>Show 8 more developer pain points</summary>
+            <ul class="pain-list inside">
+              <li><strong>Legacy and new code</strong><span>Bootstrap groups different approaches so maintainers can review where each applies before sharing guidance.</span></li>
+              <li><strong>Repeated codebase scans</strong><span>Tugboat can skip matching accepted scans and reassess affected modules when relevant inputs change.</span></li>
+              <li><strong>Tests run differently on each machine</strong><span>A committed checks profile gives the team the same build, test and lint commands.</span></li>
+              <li><strong>Reports reused after a fix</strong><span>Tugboat ties checks, code analysis and acceptance results to the commit that produced them.</span></li>
+              <li><strong>Unclear next steps</strong><span>The checkpoint presents the current evidence and waits for the developer’s explicit choice.</span></li>
+              <li><strong>Fixes that widen the task</strong><span>The repair workflow limits each repair to a selected issue and repeats the checks for the new commit.</span></li>
+              <li><strong>Lessons trapped in chat</strong><span>Developers can turn useful discoveries and verified bug fixes into scoped notes for team review.</span></li>
+              <li><strong>Hooks that silently fail to run</strong><span>The setup check reports which session sync, tool checks and checkpoints it observed.</span></li>
+            </ul>
+          </details>
+        </article>
+        <article class="card role-card" aria-labelledby="pain-product">
+          <p class="eyebrow">Product</p>
+          <h3 id="pain-product">Keep the agreed behaviour visible</h3>
+          <ul class="pain-list">
+            <li><strong>Guessed requirements</strong><span>Record open questions against the story so Product can confirm the intended behaviour before implementation.</span></li>
+            <li><strong>Criteria change during delivery</strong><span>A fresh tracker read can flag changed acceptance criteria and mark the earlier acceptance report stale.</span></li>
+            <li><strong>Choices buried in chat</strong><span>Record the alternatives, chosen terms and reasons so others can review the same decision.</span></li>
+            <li><strong>Approval with an unresolved condition</strong><span>An authorised reviewer must verify matching evidence before a conditional approval can take effect.</span></li>
+          </ul>
+          <details>
+            <summary>Show 7 more product pain points</summary>
+            <ul class="pain-list inside">
+              <li><strong>Vague stories reach development</strong><span>Story readiness checks surface gaps in criteria, design details, dependencies and affected platforms.</span></li>
+              <li><strong>A large story hides several changes</strong><span>Refinement can suggest smaller tasks for a person to review before any tracker update.</span></li>
+              <li><strong>Related defects get missed</strong><span>The agent can surface related issues through the tracker for Product to assess.</span></li>
+              <li><strong>The change reaches another app</strong><span>The readiness report identifies affected repositories from story evidence and flags unclear matches.</span></li>
+              <li><strong>An assumption loses its basis</strong><span>Tracked assumptions can reopen for review when a watched requirement, dependency or result changes.</span></li>
+              <li><strong>Different people agree to different terms</strong><span>Reviewers can inspect the same proposal and record their own response against its exact terms.</span></li>
+              <li><strong>Product needs access without an app checkout</strong><span>The team’s browser guide links Product to permitted stories, decisions and reports.</span></li>
+            </ul>
+          </details>
+        </article>
+        <article class="card role-card" aria-labelledby="pain-qa">
+          <p class="eyebrow">QA</p>
+          <h3 id="pain-qa">Test the right change</h3>
+          <ul class="pain-list">
+            <li><strong>A plausible report hides missing tests</strong><span>The QA pack keeps failed, blocked and untested results visible alongside passed checks.</span></li>
+            <li><strong>Evidence belongs to an older commit</strong><span>The pack identifies the commit it covers, and current evidence is required for a new handoff.</span></li>
+            <li><strong>A criterion gets lost in the handoff</strong><span>The pack lists the acceptance report’s criteria and evidence for QA to review.</span></li>
+            <li><strong>The wrong build or flag state reaches QA</strong><span>The pack lists the build when supplied and records the state of named feature flags.</span></li>
+          </ul>
+          <details>
+            <summary>Show 6 more qa pain points</summary>
+            <ul class="pain-list inside">
+              <li><strong>Nobody knows what to test first</strong><span>The pack highlights risk areas and suggests exploratory checks for the change.</span></li>
+              <li><strong>CI looks green in a summary</strong><span>Tugboat records the pull request’s head commit and distinguishes successful, failed, blocked and untested checks.</span></li>
+              <li><strong>A requirement changes after QA starts</strong><span>A refreshed criteria comparison can mark the acceptance report and QA pack stale.</span></li>
+              <li><strong>An exception hides a failure</strong><span>A reviewed temporary exception keeps the failure visible and applies only to the recorded commit.</span></li>
+              <li><strong>A regression returns after a quick fix</strong><span>After a person verifies the fix, bug learning can capture a prevention check for team review.</span></li>
+              <li><strong>A tester lacks an app checkout</strong><span>The team’s browser guide points QA to the build, criteria and reports they have access to.</span></li>
+            </ul>
+          </details>
+        </article>
+        <article class="card role-card" aria-labelledby="pain-manager">
+          <p class="eyebrow">Manager</p>
+          <h3 id="pain-manager">See ownership, blockers and decisions</h3>
+          <ul class="pain-list">
+            <li><strong>Parallel agents duplicate work</strong><span>Published claims can reveal overlap by showing who took the story and which branches they used.</span></li>
+            <li><strong>Status sounds more certain than it is</strong><span>Shared records show open decisions, check results and handovers alongside reported progress.</span></li>
+            <li><strong>AI or the wrong person gives approval</strong><span>A team decision policy can require personal confirmation from authorised reviewers for exact terms.</span></li>
+            <li><strong>Two reviewers disagree</strong><span>Tugboat keeps both responses and records the explicit resolution with the terms that still need agreement.</span></li>
+          </ul>
+          <details>
+            <summary>Show 8 more manager pain points</summary>
+            <ul class="pain-list inside">
+              <li><strong>A dependency changes after a plan is agreed</strong><span>Reassessment can flag the decisions or assumptions that watch the changed dependency.</span></li>
+              <li><strong>Responsibility gets lost at handoff</strong><span>A published handover records the reason, outstanding work and next action for the person taking over.</span></li>
+              <li><strong>A decision waits on the wrong person</strong><span>The team can record delegation or escalation so the next reviewer can see who should respond.</span></li>
+              <li><strong>An exception turns into a permanent habit</strong><span>Temporary risk exceptions record the reviewer, reason, expiry and failure they cover.</span></li>
+              <li><strong>Release reports miss unassigned work</strong><span>The release report includes assigned and unassigned stories for the chosen version or milestone.</span></li>
+              <li><strong>A decision is delayed or dropped</strong><span>Record deferral or withdrawal so teammates can see the outcome and any required follow-up.</span></li>
+              <li><strong>Review dates slip unnoticed</strong><span>Local reminders surface due reviews when a teammate checks the current work.</span></li>
+              <li><strong>AI drafts become team rules too quickly</strong><span>Team guidance changes go through a pull request so a person can review them before sync distributes them.</span></li>
+            </ul>
+          </details>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="requirements">
+    <div class="wrap">
+      <p class="eyebrow">Before you start</p>
+      <h2>What you need</h2>
+      <p class="intro">Ask the team organiser for the app, team repository and tracker links that apply to your work.</p>
+      <div class="grid">
+        <article class="card">
+          <p class="eyebrow">Team organiser</p>
+          <h3>Shared setup</h3>
+          <ul class="list">
+            <li>One GitHub team repository per project and a GitHub remote for each iOS or Android app.</li>
+            <li>Jira or GitHub Projects, a sample story and a standard place for acceptance criteria.</li>
+            <li>People with access to review and merge team pull requests.</li>
+            <li>Approved project profile, guidance and access for each participant.</li>
+            <li>A reviewed build and test profile in each app repository.</li>
+          </ul>
+          <p class="callout">For signed task records, configure GitHub to require signed commits on team <code>main</code> and <code>records</code>.</p>
+        </article>
+        <article class="card">
+          <p class="eyebrow">Developer</p>
+          <h3>Local tools and access</h3>
+          <ul class="list">
+            <li>macOS, Git, uv and Python 3.11 or later. uv can install Python.</li>
+            <li>App checkout and GitHub access to both repositories without an interactive password prompt.</li>
+            <li>Claude Code 2.1.295 or later, Copilot CLI, Copilot in VS Code or local Codex.</li>
+            <li>Tracker and GitHub connections in the coding tool. Use Xcode for iOS checks or the Android build tools for Android checks.</li>
+          </ul>
+          <p class="small">Optional <code>gh</code> sign-in can open team pull requests for you.</p>
+        </article>
+        <article class="card">
+          <p class="eyebrow">Product · QA · Manager · Designer</p>
+          <h3>Browser access</h3>
+          <ul class="list">
+            <li>GitHub access to the team guide.</li>
+            <li>Access to the stories, builds or reports that your role uses.</li>
+            <li>Separate review permissions if you approve changes.</li>
+          </ul>
+          <p class="small">You can read the guide in a browser without installing Tugboat or cloning the app.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="setup">
+    <div class="wrap">
+      <p class="eyebrow">First use</p>
+      <h2>Choose your setup path</h2>
+      <p class="intro">Select the work you need to do. Use the checklist to keep your place.</p>
+      <div class="chips interactive" role="group" aria-label="Setup path" data-switch="setup-path">
+        <button type="button" data-show="lead-path" aria-controls="lead-path">Set up the team</button>
+        <button type="button" data-show="dev-path" aria-controls="dev-path">Connect as a developer</button>
+        <button type="button" data-show="read-path" aria-controls="read-path">Read in a browser</button>
+      </div>
+      <noscript><p class="small">Interactive controls need JavaScript. All guide sections are available below.</p></noscript>
+      <div data-view="setup-path" id="lead-path">
+        <div class="setup-grid">
+          <article class="panel">
+            <h3>Set up the team</h3>
+            <ol class="guide">
+              <li><strong>Install Tugboat.</strong> If you use Homebrew and need uv, run <code>brew install uv</code> first. Run these commands once on the organiser’s machine.
+                <div class="terminal"><pre><code>uv tool install git+https://github.com/selcukyucel/tugboat@v0.76.0
+tug --version</code></pre></div>
+              </li>
+              <li><strong>Prepare the team repository.</strong> Create an empty repository in GitHub. Clone it. Open Terminal inside that clone.
+                <div class="terminal"><pre><code>tug team new .
+tug team check</code></pre></div>
+                <p>Review, commit and push the starter files. Require pull requests for future changes to <code>main</code>.</p>
+              </li>
+              <li><strong>Register the first app.</strong> Open Terminal in the app checkout. Run <code>tug init</code> and select <strong>Develop a change</strong>. Enter the team repository address. Choose the tracker, approval model, coding tools and any optional CI checks. Merge the profile proposal before inviting the next developer.</li>
+              <li><strong>Set the criteria source.</strong> Ask the agent to run <code>tug-criteria-source</code> in a configured session. Give it a sample story. Select the field, heading or checklist that holds the criteria. Review and merge the team proposal.</li>
+              <li><strong>Prepare app checks.</strong> Run <code>tug checks show</code> in the app checkout. If the app has no check profile, run <code>tug checks new</code>. Review and commit <code>tugboat-checks.json</code> through your app’s usual review process.</li>
+              <li><strong>Publish the entry point.</strong> Fill in the team guide’s links and review dates. Share the team repository and explain where members can find <strong>Start here</strong>.</li>
+            </ol>
+            <details><summary>Use an existing team repository</summary><div class="inside">Keep the approved profile. If the team lacks the browser guide, preview it with <code>tug team guide</code> from the app checkout. Use <code>tug team guide --propose</code> to request review. Add real team links before merge.</div></details>
+            <details><summary>Enable signed records</summary><div class="inside">Require signed commits on team <code>main</code> and <code>records</code>. Protect <code>records</code> from force pushes and deletion. Allow signed direct pushes to <code>records</code> so Tugboat can publish approved task records. Review each contributor’s public signing key before merging it into <code>signers</code>.</div></details>
+          </article>
+          <aside class="progress interactive" data-checklist="team" aria-label="Team setup progress">
+            <h3>Team checklist</h3>
+            <p class="small" data-count aria-live="polite"></p>
+            <progress aria-label="Team checklist completion" value="0" max="6"></progress>
+            <div class="check-list">
+              <label><input type="checkbox" id="team-repos"> Team repository prepared</label>
+              <label><input type="checkbox" id="team-review"> Review rules and access set</label>
+              <label><input type="checkbox" id="team-profile"> First app profile merged</label>
+              <label><input type="checkbox" id="team-criteria"> Criteria source approved</label>
+              <label><input type="checkbox" id="team-checks"> App checks reviewed</label>
+              <label><input type="checkbox" id="team-guide"> Team guide links shared</label>
+            </div>
+            <p class="small">This checklist is a reminder. It does not verify your setup.</p>
+          </aside>
+        </div>
+      </div>
+      <div data-view="setup-path" id="dev-path">
+        <div class="setup-grid">
+          <article class="panel">
+            <h3>Connect as a developer</h3>
+            <ol class="guide">
+              <li><strong>Install Tugboat.</strong> If you use Homebrew and need uv, run <code>brew install uv</code> first.
+                <div class="terminal"><pre><code>uv tool install git+https://github.com/selcukyucel/tugboat@v0.76.0
+tug --version</code></pre></div>
+                <p>Already installed? Run <code>tug update</code>.</p>
+              </li>
+              <li><strong>Check team access.</strong> Replace <code>OWNER/TEAM</code> with the repository address from the organiser. Use the HTTPS address if your team uses saved HTTPS credentials.
+                <div class="terminal"><pre><code>git ls-remote git@github.com:OWNER/TEAM.git HEAD</code></pre></div>
+              </li>
+              <li><strong>Connect the app checkout.</strong> Open Terminal in the app repository. Run <code>tug init</code> and select <strong>Develop a change</strong>. Confirm the repository details and enter the team address. Select <strong>Continue</strong> when asked to connect your tool.</li>
+              <li><strong>Review tool permissions.</strong> Select your coding tool below. Review its trust prompt before approval.
+                <div class="chips interactive" role="group" aria-label="Coding tool" data-switch="tool">
+                  <button type="button" data-show="tool-codex" aria-controls="tool-codex">Codex</button>
+                  <button type="button" data-show="tool-claude" aria-controls="tool-claude">Claude Code</button>
+                  <button type="button" data-show="tool-cli" aria-controls="tool-cli">Copilot CLI</button>
+                  <button type="button" data-show="tool-vscode" aria-controls="tool-vscode">VS Code</button>
+                </div>
+                <p data-view="tool" id="tool-codex">Type <code>/hooks</code> in Codex. Review and trust the Tugboat project hooks. Team contract 2 is required for Codex task records and checkpoints.</p>
+                <p data-view="tool" id="tool-claude">Review the project trust prompt in Claude Code. Type <code>/hooks</code> to inspect the project hooks.</p>
+                <p data-view="tool" id="tool-cli">Review the folder trust prompt in Copilot CLI. An untrusted folder skips repository hooks.</p>
+                <p data-view="tool" id="tool-vscode">Review Workspace Trust in VS Code. Open a new Copilot Agent chat in the trusted app workspace.</p>
+              </li>
+              <li><strong>Check a fresh session.</strong> Ask the agent what the Tugboat sync report says. Ask it to run <code>tug-setup-check</code>. Run <code>tug doctor</code> in your terminal and check which results passed or remain untested.</li>
+            </ol>
+            <details><summary>Resume after Later or a failed launch</summary><div class="inside">Run <code>tug init --resume</code> inside the same app checkout. To connect a different coding tool, run <code>tug setup</code>.</div></details>
+            <details><summary>Register a software signing key for task records</summary><div class="inside">
+              <p>Use Git 2.34 or later and an SSH key you control. Add the public key to GitHub as a signing key. Use your actual public key path in the command.</p>
+              <div class="terminal"><pre><code>tug signing use ~/.ssh/id_ed25519.pub
+tug signing propose</code></pre></div>
+              <p>Ask an authorised teammate to review and merge the proposal. Run <code>tug signing check</code> after the merge. If gh cannot identify your account, supply <code>--login YOUR_GITHUB_LOGIN</code> to <code>tug signing propose</code>.</p>
+            </div></details>
+          </article>
+          <aside class="progress interactive" data-checklist="developer" aria-label="Developer setup progress">
+            <h3>Developer checklist</h3>
+            <p class="small" data-count aria-live="polite"></p>
+            <progress aria-label="Developer checklist completion" value="0" max="5"></progress>
+            <div class="check-list">
+              <label><input type="checkbox" id="dev-install"> Tugboat installed</label>
+              <label><input type="checkbox" id="dev-access"> Both repositories accessible</label>
+              <label><input type="checkbox" id="dev-init"> App setup complete</label>
+              <label><input type="checkbox" id="dev-trust"> Tool permissions reviewed</label>
+              <label><input type="checkbox" id="dev-observe"> Session sync and checks verified</label>
+            </div>
+            <p class="small">Signing is a separate check for publishing task records.</p>
+          </aside>
+        </div>
+      </div>
+      <div data-view="setup-path" id="read-path">
+        <div class="setup-grid">
+          <article class="panel">
+            <h3>Read in a browser</h3>
+            <ol class="guide">
+              <li><strong>Open your team repository.</strong> Use the link your team organiser shared.</li>
+              <li><strong>Select Start here.</strong> Choose Product, QA, Manager, Designer, Developer or Explore.</li>
+              <li><strong>Open a team link.</strong> Use a sample story, test build, report or current blocker. Ask the organiser for access if a service denies it.</li>
+              <li><strong>Bookmark your activity.</strong> Return to the guide when you need a different view. If the team repository is restricted, ask for an approved summary through the tracker.</li>
+            </ol>
+            <p class="callout">Your selected activity helps you find material. The team assigns review rights separately.</p>
+          </article>
+          <aside class="progress interactive" data-checklist="reader" aria-label="Browser setup progress">
+            <h3>Browser checklist</h3>
+            <p class="small" data-count aria-live="polite"></p>
+            <progress aria-label="Browser checklist completion" value="0" max="3"></progress>
+            <div class="check-list">
+              <label><input type="checkbox" id="reader-team"> Team guide opened</label>
+              <label><input type="checkbox" id="reader-activity"> Activity selected</label>
+              <label><input type="checkbox" id="reader-link"> Relevant team link opened</label>
+            </div>
+          </aside>
+        </div>
+      </div>
+      <p class="small interactive" id="storage-note" style="margin-top:13px"></p>
+    </div>
+  </section>
+
+  <section id="workflow">
+    <div class="wrap">
+      <p class="eyebrow">Day to day</p>
+      <h2>Follow a change</h2>
+      <p class="intro">A trusted session hook syncs team guidance and shows the task brief. Development starts when you ask for it. You can also talk through a design or ask a question.</p>
+      <div class="flow">
+        <div class="chips interactive" role="group" aria-label="Workflow step" data-switch="workflow">
+          <button type="button" data-show="flow-story" aria-controls="flow-story">01 · Pick a story</button>
+          <button type="button" data-show="flow-start" aria-controls="flow-start">02 · Start work</button>
+          <button type="button" data-show="flow-checks" aria-controls="flow-checks">03 · Check the change</button>
+          <button type="button" data-show="flow-review" aria-controls="flow-review">04 · Decide what’s next</button>
+          <button type="button" data-show="flow-qa" aria-controls="flow-qa">05 · Hand off and share</button>
+        </div>
+        <div>
+          <article class="panel" data-view="workflow" id="flow-story">
+            <p class="eyebrow">Developer and product</p>
+            <h3>Pick a story and check its criteria</h3>
+            <p>Ask the agent to use <code>tug-pick-story</code> and <code>tug-story-ready</code>. Check the goal, criteria, affected repositories and open questions.</p>
+            <p class="small">Agree on any unclear criteria with the team before they affect implementation.</p>
+          </article>
+          <article class="panel" data-view="workflow" id="flow-start">
+            <p class="eyebrow">Developer</p>
+            <h3>Start the task and agree on a plan</h3>
+            <p>Start the selected story with <code>tug task start</code>. Tugboat records who holds the task and associates work with a branch.</p>
+            <p class="small">Plan the change with the agent. Commit the result on the task branch before running checks.</p>
+          </article>
+          <article class="panel" data-view="workflow" id="flow-checks">
+            <p class="eyebrow">Developer and coding agent</p>
+            <h3>Collect evidence for the commit</h3>
+            <p>Run <code>tug checks run</code> with the app’s build and test profile. The agent reviews the code changes and records how the commit meets the acceptance criteria.</p>
+            <p class="small">The checkpoint needs a current checks result, code review and acceptance report.</p>
+          </article>
+          <article class="panel" data-view="workflow" id="flow-review">
+            <p class="eyebrow">Person with decision authority</p>
+            <h3>Review evidence at the checkpoint</h3>
+            <p>Review the results and select the next action. If you choose a repair, check the new commit and review its reports again.</p>
+            <p class="small">A conditional approval takes effect only after an authorised person verifies the required evidence. Record disagreements or open questions for the team to resolve.</p>
+          </article>
+          <article class="panel" data-view="workflow" id="flow-qa">
+            <p class="eyebrow">Developer · Reviewer · QA</p>
+            <h3>Hand off the work and share the records</h3>
+            <p>Ask for the QA pack when the change is ready. It gives QA the criteria, evidence and suggested checks for that commit.</p>
+            <p>Open the app pull request in GitHub. The agent can record its check status. Confirm <code>tug records publish</code> when the signed task records are ready to share.</p>
+          </article>
+        </div>
+      </div>
+      <div class="outcomes">
+        <h3>When work changes</h3>
+        <details><summary>A check fails or cannot run</summary><div class="inside">Keep failed, blocked and untested results visible. Review the evidence, choose the next action and repeat the checks after a repair.</div></details>
+        <details><summary>The criteria or dependencies change</summary><div class="inside">Read the latest criteria and recheck the assumptions that depend on changed inputs. Update affected reports before the checkpoint or QA handoff.</div></details>
+        <details><summary>Someone else takes over</summary><div class="inside">Record what is complete, what remains and who should act next. Share the task records so the next person can recover the branch, evidence and open decisions.</div></details>
+        <details><summary>The team wants to share codebase findings</summary><div class="inside">
+          <p>Bootstrap is a separate, optional review of committed app code. Run <code>tug bootstrap plan</code> from the app checkout. Use <code>--path</code> to limit the first scan to one module.</p>
+          <p>Start the proposed scan. Review findings and verify evidence before proposing any notes. Once the team merges the proposal, <code>tug sync</code> distributes the notes. Run <code>tug bootstrap history</code> to see accepted scans and check for reuse.</p>
+        </div></details>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <p class="eyebrow">Help</p>
+      <h2>Frequently asked questions</h2>
+      <div class="faq">
+        <div class="interactive">
+          <label for="faq-search">Find an answer</label>
+          <input type="search" id="faq-search" placeholder="Try sync, signing or Codex" aria-controls="faq-items">
+          <p class="small" id="faq-count" aria-live="polite"></p>
+        </div>
+        <div id="faq-items">
+          <details><summary>Does Tugboat sync when I start a new coding session?</summary><div class="inside">Yes, if the supported session hook is installed and trusted. Check the startup report for the team revision and sync result. If the report is missing, review tool permissions and run <code>tug setup --check</code>. Run <code>tug sync</code> to diagnose a sync failure.</div></details>
+          <details><summary>Will tug init connect my coding tool?</summary><div class="inside">Interactive setup offers to connect it after repository setup. Choose <strong>Continue</strong> to review the connection. If you choose <strong>Later</strong>, run <code>tug init --resume</code> in the app checkout.</div></details>
+          <details><summary>What if my terminal cannot find tug?</summary><div class="inside">Run <code>uv tool update-shell</code>. Open a new terminal and run <code>tug --version</code>.</div></details>
+          <details><summary>Can Product, QA or a manager use Tugboat without Terminal?</summary><div class="inside">Yes. Open <strong>Start here</strong> in the team repository. Use the links for your activity. GitHub, the tracker and build services each control access to their content.</div></details>
+          <details><summary>Do I need a physical security key?</summary><div class="inside">A software SSH signing key is sufficient for Tugboat’s task record signing. Register its public key with your GitHub account and in the team repository’s <code>signers</code> file.</div></details>
+          <details><summary>Why did GitHub block a merge after someone approved it?</summary><div class="inside">Check the branch rule and the reviewer’s repository role. If the rule requires approval from a reviewer with write access, confirm that the reviewer accepted the invitation and has that access.</div></details>
+          <details><summary>Where does Tugboat put code, guidance and records?</summary><div class="inside">App code stays in the app repository. The team repository’s <code>main</code> holds approved guidance and merged bootstrap history. The <code>records</code> branch holds published signed task records. The app checkout keeps a local copy of team guidance for the coding tool.</div></details>
+          <details><summary>Can an agent still receive stale knowledge after sync?</summary><div class="inside">Yes. Sync updates the team copy. The development evidence policy also checks recorded inputs before supplying a note. See <a href="#knowledge-integrity">Knowledge integrity</a> for the current protections and gaps.</div></details>
+          <details><summary>Does Tugboat push my app code or merge my pull requests?</summary><div class="inside">Your team uses its usual Git and GitHub workflow for app changes and merges. Tugboat can propose team repository updates and record app pull request evidence.</div></details>
+          <details><summary>Should every teammate run bootstrap?</summary><div class="inside">One maintainer can scan an app scope and propose reviewed findings. After merge, teammates receive the notes through <code>tug sync</code>. The planner skips a matching accepted scan. Use <code>--repeat</code> only when you intend to run a separate scan.</div></details>
+          <details><summary>What should we try first in Sportio?</summary><div class="inside">Use one small iOS module and one test story. Check a real session sync with a developer. Ask a teammate to open the guide. Record access issues and whether both people can find the same approved note after sync.</div></details>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <p class="credit">Tugboat team guide · Commands checked against version 0.76.0</p>
+    <a href="https://github.com/selcukyucel/tugboat/tree/v0.76.0#join-a-team">Tugboat README</a>
+    <a href="https://github.com/selcukyucel/tugboat/blob/v0.76.0/docs/bootstrap.md">Bootstrap guide</a>
+    <a href="https://github.com/selcukyucel/tugboat/releases/tag/v0.76.0">Release notes</a>
+  </div>
+</footer>
+<span id="copy-status" class="sr-only" role="status"></span>
+<script>
+(() => {
+  if (typeof ResizeObserver === "function") {
+    const header = document.querySelector(".top");
+    const updateHeaderHeight = () => {
+      document.documentElement.style.setProperty("--guide-header-height", header.getBoundingClientRect().height + "px");
+    };
+    document.documentElement.classList.add("js");
+    updateHeaderHeight();
+    new ResizeObserver(updateHeaderHeight).observe(header);
+  }
+  const keyPrefix = "tugboat-team-guide:v1:";
+  let storage;
+  try {
+    storage = window.localStorage;
+    storage.setItem(keyPrefix + "available", "yes");
+    storage.removeItem(keyPrefix + "available");
+  } catch { storage = null; }
+
+  for (const group of document.querySelectorAll("[data-switch]")) {
+    const buttons = [...group.querySelectorAll("[data-show]")];
+    const views = [...document.querySelectorAll(`[data-view="${group.dataset.switch}"]`)];
+    const select = (id) => {
+      buttons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.show === id)));
+      views.forEach(view => { view.hidden = view.id !== id; });
+    };
+    buttons.forEach(button => button.addEventListener("click", () => select(button.dataset.show)));
+    select(buttons[0].dataset.show);
+  }
+
+  const storageNote = document.getElementById("storage-note");
+  const stateText = () => {
+    storageNote.textContent = storage
+      ? "Checklist progress stays in this browser for this copy of the guide."
+      : "Checklist progress stays on this page until you close or reload it.";
+  };
+  stateText();
+  for (const checklist of document.querySelectorAll("[data-checklist]")) {
+    const boxes = [...checklist.querySelectorAll("input[type=checkbox]")];
+    const meter = checklist.querySelector("progress");
+    const label = checklist.querySelector("[data-count]");
+    const update = () => {
+      const total = boxes.filter(box => box.checked).length;
+      meter.value = total;
+      meter.max = boxes.length;
+      label.textContent = `${total} of ${boxes.length} complete`;
+    };
+    for (const box of boxes) {
+      try { box.checked = storage?.getItem(keyPrefix + box.id) === "1"; }
+      catch { storage = null; stateText(); }
+      box.addEventListener("change", () => {
+        try { storage?.setItem(keyPrefix + box.id, box.checked ? "1" : "0"); }
+        catch { storage = null; stateText(); }
+        update();
+      });
+    }
+    update();
+  }
+
+  const status = document.getElementById("copy-status");
+  for (const block of document.querySelectorAll(".terminal")) {
+    const button = document.createElement("button");
+    const command = block.querySelector("pre");
+    button.type = "button";
+    button.className = "copy";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", "Copy commands");
+    let reset;
+    button.addEventListener("click", async () => {
+      clearTimeout(reset);
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(command.textContent);
+        copied = true;
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(command);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try { copied = document.execCommand("copy"); } catch { /* Keep the selection. */ }
+        if (copied) selection.removeAllRanges();
+      }
+      button.textContent = copied ? "Copied" : "Selected";
+      status.textContent = copied ? "Commands copied." : "Commands selected. Use your copy shortcut.";
+      reset = setTimeout(() => { button.textContent = "Copy"; }, 2500);
+    });
+    block.append(button);
+  }
+
+  const search = document.getElementById("faq-search");
+  const faqItems = [...document.querySelectorAll("#faq-items details")];
+  const filterFAQ = () => {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const item of faqItems) {
+      const show = words.every(word => item.textContent.toLowerCase().includes(word));
+      item.hidden = !show;
+      if (show) shown += 1;
+    }
+    document.getElementById("faq-count").textContent = shown
+      ? `${shown} ${shown === 1 ? "answer" : "answers"}`
+      : "No answers match. Try another search.";
+  };
+  search.addEventListener("input", filterFAQ);
+  filterFAQ();
+})();
+</script>
+</body>
+</html>

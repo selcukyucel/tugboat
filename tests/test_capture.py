@@ -4,7 +4,8 @@ import textwrap
 import unittest
 from unittest import mock
 
-from tugboat import capture, formats, frontmatter
+from tugboat import capture, formats, frontmatter, note_evidence
+from tugboat.strict_json import pretty_json
 
 from test_knowledge import GITHUB_TOKEN, note
 from test_rules import RuleCase
@@ -47,6 +48,45 @@ class CaptureCase(RuleCase):
 
     def proposed_files(self, branch=None):
         return self.git(self.remote, "diff", "--name-only", "main", branch or self.notes_branch()).splitlines()
+
+
+class CaptureEvidenceTests(CaptureCase):
+    def test_capture_pins_note_and_evidence_through_review_and_merge(self):
+        app_file = "Shop/App.swift"
+        name = "login.md"
+        manifest = dict(schema=note_evidence.SCHEMA, repos=["acme/shop-ios"], notes={})
+        self.adopt((note_evidence.FILE, pretty_json(manifest)))
+        self.instructions(self.ios)
+        self.write(name, draft("Login behaviour", [app_file], body="Check the login configuration."))
+        code, out, err = self.capture("accept", name, "--evidence", app_file)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Saved the reviewed evidence", out)
+
+        (self.ios / app_file).write_text("// changed after review\n")
+        code, _, err = self.capture("propose", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("local evidence changed", err)
+        self.git(self.ios, "restore", "--", app_file)
+
+        self.push("README.md", "Updated concurrently\n")
+        code, _, err = self.capture("propose", "--yes")
+        self.assertEqual(code, 1)
+        self.assertIn("reviewed team revision", err)
+        self.instructions(self.ios)
+        self.assertEqual(self.capture("propose", "--yes")[0], 0)
+        self.assertEqual(self.proposed_files(), [note_evidence.FILE, f"knowledge/{name}"])
+        self.merge(self.notes_branch())
+        self.instructions(self.ios)
+        self.assertIn("Check the login configuration.", self.tug(self.ios, "notes", "--show", name)[1])
+
+        self.write(name, draft("Login behaviour", [app_file], body="Review both login settings."))
+        self.assertEqual(self.capture("accept", name, "--evidence", app_file)[0], 0)
+        self.assertEqual(self.capture("propose", "--yes")[0], 0)
+        branch = next(branch for branch in self.proposals() if branch.startswith("tug/notes") and self.git(
+            self.remote, "show", f"{branch}:knowledge/{name}").endswith("Review both login settings."))
+        self.merge(branch)
+        self.instructions(self.ios)
+        self.assertIn("Review both login settings.", self.tug(self.ios, "notes", "--show", name)[1])
 
 
 class DraftTests(CaptureCase):

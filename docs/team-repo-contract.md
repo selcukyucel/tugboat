@@ -247,6 +247,73 @@ The body is at most 8,000 characters and has three `##` sections: `Data that mus
 
 A note is refused when it holds what looks like a secret, or reads like a raw chat transcript.
 
+### Optional `knowledge/evidence.json`
+
+The file uses schema `tug.note-evidence/1` with either team repo contract.
+Its `repos` array names the registered app repositories that require note evidence.
+Its `notes` object maps a path relative to `knowledge/` to an evidence entry.
+Each entry contains the full `note_sha256`, the reviewed app `commit` and a `files` object.
+The `files` object maps up to 20 exact app paths to their Git blob IDs.
+
+1. Sync the app checkout and review the full note against the evidence files.
+2. Run `tug notes --snapshot NOTE FILE...` in that checkout. Replace `NOTE` with the path below `knowledge/`.
+3. Add the resulting entry to the `notes` object and propose the file through the usual team pull request.
+4. Run `tug notes --inspect` after merge and sync to see the state of the notes.
+
+For a new draft, run `tug capture accept NOTE --evidence FILE` to record evidence during review.
+Repeat `--evidence FILE` for each other file the note relies on.
+The proposal includes the note and its evidence in one pull request.
+If the note or an evidence file changes before submission, review and accept the draft again.
+
+For approved apps, bootstrap review includes the cited source file and scan commit in the evidence entry.
+A reviewed replacement becomes the active text. Git keeps the previous version for historical review.
+
+Teams can start with evidence for a single app. When a team adds that app to `repos`, Tugboat withholds its notes without matching evidence.
+In those apps, `tug notes PATH` offers notes with current evidence. `tug notes --show NOTE` checks again before printing the text.
+The check compares each Git blob ID with the current commit and the local file without running Git filters.
+It withholds notes with missing files, changed content, changed note text or files over 2 MiB.
+If an app uses Git filters that change the local bytes, the note can require review even if the committed blob is unchanged.
+Older Tugboat releases keep their existing note behaviour. Upgrade participating clients before piloting the policy.
+
+#### Watch inputs that can change
+
+New evidence entries track committed dependency manifests, lockfiles and applicable team guidance.
+Tugboat checks dependencies in the evidence file’s directory and its parent directories.
+For Swift packages, it also checks lockfiles inside the applicable Xcode project or workspace.
+Add other inputs, such as a configuration file or a dependency in a separate module, as explicit evidence files.
+Changes to tracked dependency files count before commit. A newly added dependency file counts after commit.
+Tugboat compares approved rules and accepted decisions after each sync. Decisions for unrelated paths leave the note eligible.
+
+Use `--story KEY --criteria` with `tug notes --snapshot` or `tug capture accept` to watch acceptance criteria.
+Tugboat uses the last complete criteria read from the approved tracker source in this checkout.
+It withholds the note if that read is missing, incomplete or different. A fresh acceptance comparison also reports how many notes need review.
+Use `--story KEY --check NAME` to watch a published passing check for the current app commit.
+Repeat `--check NAME` to watch more checks. Use `--review-by YYYY-MM-DD` for guidance that needs review by a set date.
+Run `tug notes --inspect` to see why a note needs review.
+
+A new snapshot keeps previously recorded story watches and the review date unless a reviewer supplies replacements.
+Tugboat checks local observations and synced records during lookup. It does not poll trackers, install dependencies or rerun tests.
+Older evidence entries without these inputs still use their original file checks. Refresh those entries during review to add the new checks.
+
+### Optional `knowledge/conflicts/ID.json`
+
+1. Run `tug notes --report-conflict NOTE FILE --reason 'DESCRIPTION'` in the app checkout.
+2. Replace `NOTE` with the note name and `FILE` with one committed app file that shows the contradiction.
+3. Describe the discrepancy in place of `DESCRIPTION`.
+4. Copy the ID from the local report. To share it, run `tug notes --propose-conflict ID` in Terminal and review the preview.
+
+The local report withholds that note version where the reported file has the same content or the checkout descends from the reported commit.
+Later edits on the affected branch still require review.
+Sharing creates a pull request. Merge it only when the team confirms the conflict for that note and evidence.
+An approved report withholds the exact version for teammates after sync. Run `tug notes --conflicts` to see reports and review status.
+If the team dismisses a report, change its status to `dismissed` in a team pull request. Note evidence still needs to match before delivery.
+If the team corrects a note, review the replacement and its evidence together. A report about the old version cannot apply to the replacement.
+Use the team’s normal GitHub reviewer process to notify the note owner.
+
+The file uses schema `tug.note-conflict/1`. It records the app, note path, observation, time and status.
+Its `evidence` object uses the same shape as a note evidence entry with one file.
+The ID binds the app, note path, note version and file content. Reports contain no copied source files.
+
 ### `decisions/DEC-NNNN-*.md`
 
 | Field | Value |
@@ -339,8 +406,26 @@ A record that is not at its own path is left out.
 - Publishing only adds files, in signed commits. Only `tug expire` removes files (below).
 - A record is at most 512 KiB.
 - The `id` is the time in UTC and 12 random hex characters: `20261115T101530Z-3f9a1c2b7d4e`. IDs sort by age and never collide.
-- Every read leaves out a record older than six calendar months, by its own `at`. `tug expire` removes them from the branch after a teammate confirms.
+- Active task reads leave out records older than six calendar months, by their own `at`. A checkpoint does not reset the date of a saved result.
 - No record holds a raw chat transcript or source code beyond file paths. No field exists for either, and text that reads like a transcript is refused.
+
+### Published history retention
+
+Set `permissions/record-retention.json` through a team pull request on `main`.
+
+```json
+{"schema":"tug.record-retention/1","months":12}
+```
+
+Use a whole number from 6 to 120. Use `null` to disable cleanup. Without this file, Tugboat uses six calendar months.
+The policy controls `tug expire` on the published branch. It keeps the active task window at six months.
+Upgrade the teams that run cleanup before adopting a longer policy. Older clients use the original cutoff.
+Set the profile’s minimum Tugboat version after the new version is available to the team.
+
+Run `tug records history KEY` in Terminal for a read-only review of published history.
+It can show retained files and records removed by cleanup, if the fetched Git history still contains them.
+Use `--show ID` to view one record. The lookup checks the original signed commit with the currently approved signing keys and screens the content.
+Unpublished records stay out of published history. Older records stay out of active task context.
 
 ### Who may be believed
 

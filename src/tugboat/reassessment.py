@@ -86,10 +86,12 @@ def blockers(snapshot: dict[str, str]) -> list[str]:
 
 class Inputs:
     def __init__(self, address: TeamRepoAddress, checkout: Path | None, task: dict[str, str], repo: str,
-                 commit: str | None, kept: list[Stored], checked: recordverify.Checked, partial: bool, revision: str | None = None):
+                 commit: str | None, kept: list[Stored], checked: recordverify.Checked, partial: bool,
+                 revision: str | None = None, *, check_team_revision: bool = True):
         self.address, self.checkout, self.task = address, checkout, task
         self.repo = repo.casefold()
         self.commit, self.partial, self.revision = commit, partial, revision
+        self.check_team_revision = check_team_revision
         self.published = checked.published
         self.records = [s.record for s in kept if s.record["repo"].casefold() == repo.casefold()
                         and s.record["task"]["tracker"] == task["tracker"]
@@ -174,7 +176,8 @@ class Inputs:
         if len(results) != 1:
             return UNKNOWN
         r, c = results[0]
-        if r["team_repo_revision"] != self.revision or (c["status"] == records.PASSED and record_path(r) not in self.published):
+        if ((self.check_team_revision and r["team_repo_revision"] != self.revision)
+                or (c["status"] == records.PASSED and record_path(r) not in self.published)):
             return UNKNOWN
         return c["status"] + ":" + digest([r["id"], r["commit"], c])
 

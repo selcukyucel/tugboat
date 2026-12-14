@@ -157,6 +157,13 @@ class DecideTests(unittest.TestCase):
                 self.assertEqual(self.decide("Bash", {"command": command}, claude=claude).action, "deny")
             self.assertEqual(self.decide("Bash", {"command": "tug question review SHOP-123 ID"}, claude=claude).action, "allow")
 
+    def test_note_conflict_can_be_reported_locally_and_requires_terminal_for_sharing(self):
+        for claude in (True, False):
+            for command in ("tug notes --propose-conflict ID", "cd app && /opt/tug notes --propose-conflict=ID"):
+                self.assertEqual(self.decide("Bash", {"command": command}, claude=claude).action, "deny")
+            command = "tug notes --report-conflict login.md Shop/App.swift --reason 'The client has zero retries.'"
+            self.assertEqual(self.decide("Bash", {"command": command}, claude=claude).action, "allow")
+
     def test_a_write_that_holds_a_secret_is_denied_and_the_secret_is_not_repeated(self):
         for tool, tool_input in (
             ("Write", {"file_path": f"{self.REPO}/Sources/Config.swift", "content": f'let token = "{GITHUB_TOKEN}"\n'}),
