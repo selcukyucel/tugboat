@@ -54,6 +54,8 @@ class CodexHooks(Commands, StartCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("Tugboat sync report for Codex", run.stdout)
         self.assertIn("Codex is not approved", run.stdout)
+        self.assertIn("Run tug setup codex", run.stdout)
+        self.assertIn("show the warning and setup command", (self.ios / ".claude/rules/tugboat.md").read_text())
         self.assertIn('{"id":"codex","name":"Codex"}', run.stdout)
         self.assertIn("permissions/ai-tools.json", run.stdout)
         self.assertIn(identifier, run.stdout)
@@ -71,6 +73,10 @@ class CodexHooks(Commands, StartCase):
         self.assertFalse(self.file.exists())
         self.native()
         self.assertIn("Codex is not approved", self.cli("status"))
+        excluded = json.loads(self.invoke("SessionStart", source="startup").stdout)
+        self.assertIn("Codex is not approved", excluded["systemMessage"])
+        self.assertIn("Run tug setup codex", excluded["systemMessage"])
+        self.assertNotIn("additionalContext", excluded)
         before = self.file.read_bytes()
         register = aitools.load(self.ios).entries
         register["agent_tools"].append({"id": "codex", "name": "OpenAI Codex"})
@@ -79,6 +85,7 @@ class CodexHooks(Commands, StartCase):
         self.assertIn("Codex is not approved", setup_check())
         start = self.invoke("SessionStart", source="startup")
         self.assertEqual(start.returncode, 0, start.stderr)
+        self.assertNotIn("systemMessage", json.loads(start.stdout))
         context = json.loads(start.stdout)["hookSpecificOutput"]["additionalContext"]
         for text in (context, setup_check(), self.cli("status"), (self.ios / ".claude/rules/tugboat.md").read_text()):
             self.assertIn("lists Codex as an approved agent tool", text)

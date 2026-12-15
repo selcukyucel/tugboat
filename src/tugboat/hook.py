@@ -37,7 +37,7 @@ def _payload(raw: str) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def context_output(text: str) -> str:
+def context_output(text: str, *, system_message: str = "") -> str:
     """Text for the agent, in the one shape both Claude Code and Copilot accept.
 
     Claude Code reads `hookSpecificOutput.additionalContext`. Copilot reads the
@@ -46,10 +46,10 @@ def context_output(text: str) -> str:
     """
     if len(text) > MAX_CONTEXT:
         text = text[: MAX_CONTEXT - 40].rstrip() + "\n[The report was cut short here.]"
-    return json.dumps(
-        {"additionalContext": text, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}},
-        ensure_ascii=False,
-    )
+    output = {"additionalContext": text, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+    if system_message:
+        output["systemMessage"] = system_message
+    return json.dumps(output, ensure_ascii=False)
 
 
 def session_identity(payload: dict) -> tuple[str, str] | None:
@@ -233,16 +233,19 @@ def session_start(raw: str) -> str:
 
     started = datetime.now(timezone.utc)
     sync_ok = False
+    surface = observed.surface_of(payload)
+    notice = system_message = ""
     try:
         from tugboat import appsync  # heavy, and only needed at session start
 
         address = parse_team_repo_address(state["team_repo"])
         result = appsync.run(repo, address, quick=True)
-        report = appsync.render(result, codex=bool(payload.get("_tug_codex")))
+        report = appsync.render(result, codex=False)
+        notice, system_message = appsync.session_approval(result, surface)
         sync_ok = result.rules_synced
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         report = f"Tugboat could not sync at session start: {type(error).__name__}: {error}\nWork continues. Run `tug sync` to see more."
-    observed.record_hook(repo, observed.surface_of(payload), "session_start", payload.get("session_id"), started, sync_ok=sync_ok)
+    observed.record_hook(repo, surface, "session_start", payload.get("session_id"), started, sync_ok=sync_ok)
     try:
         from tugboat import brief
 
@@ -257,12 +260,14 @@ def session_start(raw: str) -> str:
             version = None
         if version != 2:
             identity = "Codex task checkpoints require contract 2. Omit --session and --surface here."
-    return context_output(session_text(report, task_brief, identity))
+    return context_output(session_text(report, task_brief, identity, notice=notice), system_message=system_message)
 
 
-def session_text(report: str, task_brief: str, identity: str = "") -> str:
+def session_text(report: str, task_brief: str, identity: str = "", *, notice: str = "") -> str:
     """The sync report and, after it, the task brief. When both do not fit, the sync report is cut: the brief is what a new session cannot get elsewhere."""
     head = "Tugboat sync report, from the start of this session:\n"
+    if notice:
+        head += notice + "\n"
     tail = f"\nTeam rules and knowledge are in `{apprepo.LOCAL_FOLDER}/{teamcopy.COPY_FOLDER}/`. `.claude/rules/tugboat.md` says how to use them."
     if identity:
         tail += f"\n{identity}"
@@ -426,7 +431,9 @@ def main(event: str, *, codex: bool = False) -> int:
     if event == "session-start":
         output = session_start(raw)
         if codex and output:
-            output = json.dumps({"hookSpecificOutput": json.loads(output)["hookSpecificOutput"]})
+            data = json.loads(output)
+            data.pop("additionalContext", None)
+            output = json.dumps(data)
         if output:
             print(output)
         return 0

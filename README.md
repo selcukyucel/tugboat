@@ -191,6 +191,23 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 
 After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
 
+### Tool approval for existing users
+
+After you update Tugboat, start a new session in your app checkout. You do not need to repeat onboarding.
+The trusted startup hook checks the active tool against the team list after a successful sync.
+If the list excludes that tool, the warning gives you its setup command.
+Claude Code and Codex with full hooks receive a direct warning.
+For Copilot and sync-only Codex, Tugboat asks the agent to show the warning in its first reply.
+
+1. Run the setup command from the warning in Terminal.
+2. Type `request` to preview the change.
+3. Confirm the proposal only if you want a team review.
+4. After merge, start a new session. A successful sync clears the warning for that tool.
+
+The warning does not change permissions or local hook trust.
+If sync fails, run `tug sync` to check the problem. A cached copy cannot confirm current approval.
+If the startup hook did not run, use `tug setup --check` to inspect the last synced list and hook status.
+
 ### Guided hook setup
 
 Run `tug setup` in any app folder where you have already run `tug init`.
