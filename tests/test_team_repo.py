@@ -233,12 +233,23 @@ class CheckTests(TeamRepoCase):
 
 
 class CommandTests(TeamRepoCase):
-    def test_team_creation_includes_codex_only_by_explicit_choice(self):
+    def test_invalid_team_tool_choices_do_not_write_an_unrestricted_register(self):
+        target = self.repo.parent / "invalid"
+        for choice in ("", "none", "copilot", "copilot-cli,copilot-cli"):
+            with self.subTest(choice=choice):
+                self.assertEqual(run("team", "new", str(target), "--agent-tools", choice)[0], 1)
+                self.assertFalse(target.exists())
+
+    def test_team_creation_selects_only_the_approved_tools(self):
         original = json.loads((self.repo / "permissions/ai-tools.json").read_text())
-        for name, flags, answer, include in (
-            ("accept", [], "y", True), ("default", [], "", False),
-            ("script", ["--codex"], None, True), ("skip", ["--no-codex"], None, False),
-            ("unattended", [], None, False),
+        default = original["agent_tools"]
+        complete = [*default, {"id": "codex", "name": "Codex"}]
+        for name, flags, answer, expected in (
+            ("accept", [], "all", complete), ("default", [], "", default),
+            ("custom", [], "2,4", [complete[1], complete[3]]),
+            ("script", ["--codex"], None, complete), ("skip", ["--no-codex"], None, default),
+            ("vscode", ["--agent-tools", "copilot-vscode"], None, [default[2]]),
+            ("unattended", [], None, default),
         ):
             target = self.repo.parent / name
             with self.subTest(name=name), mock.patch("tugboat.prompts.interactive", return_value=name != "unattended"), \
@@ -246,9 +257,7 @@ class CommandTests(TeamRepoCase):
                 code, _, err = run("team", "new", str(target), *flags)
                 self.assertEqual((code, err), (0, ""))
                 contents = json.loads((target / "permissions/ai-tools.json").read_text())
-                if include:
-                    self.assertEqual(contents["agent_tools"].pop(), {"id": "codex", "name": "Codex"})
-                self.assertEqual(contents, original)
+                self.assertEqual(contents, {**original, "agent_tools": expected})
                 self.assertEqual(run("team", "check", str(target))[0], 0)
 
     def test_check_command_passes_on_the_starter_layout(self):

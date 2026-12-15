@@ -29,8 +29,8 @@ If sync failed, correct the sync problem before relying on the local copy.
 
 ### Request approval during onboarding
 
-For a new team, `tug team new` asks whether to include Codex in the starter register.
-Type `y` only if the team approves Codex. Review the register before the first push.
+For a new team, `tug team new` asks which tools the team approves.
+Include the number for Codex only if the team approves it. Review the register before the first push.
 
 For an existing team, select **Codex** during `tug init` or run `tug setup codex` in Terminal.
 If the team excludes Codex, setup offers three choices.

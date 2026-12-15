@@ -24,7 +24,9 @@ For tracker diagnostics, use only the tracker diagnostics section.
    | Codex with the optional full hooks | `codex` |
 
    For Codex, check `tug codex status` first. Sync-only mode has no command check or compaction hook.
-   Report the Codex bootstrap approval status separately from hook checks. Include the maintainer instructions if Codex is excluded.
+   Run `tug setup <tool> --check` with the name from the table. Report team approval separately from hook checks.
+   If the team excludes this tool, show the setup command and explain how to type `request` in Terminal.
+   Only the developer can confirm the request. Never submit it from this check.
    If the full hooks need review, ask the developer to check `/hooks` in Codex CLI.
    Never trust a hook on the developer's behalf.
 

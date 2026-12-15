@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -55,8 +56,7 @@ def report(repo: Path, surface: str, address: TeamRepoAddress) -> str:
     from tugboat import doctor
 
     name = observed.NAMES[surface]
-    if surface == observed.CODEX:
-        print(aitools.codex_bootstrap(aitools.load(repo)))
+    print(aitools.approval(aitools.load(repo), surface))
     try:
         state = _configured(repo, surface)
         contract = teamcopy.contract(repo, address) if surface == observed.CODEX and state == "Hooks configured" else None
@@ -160,22 +160,24 @@ def choose_tool() -> str | None:
     return choice
 
 
-def _request_codex(address: TeamRepoAddress, revision: str) -> None:
+def _request_approval(address: TeamRepoAddress, revision: str, surface: str) -> None:
     from tugboat import teampr
 
+    name = observed.NAMES[surface]
+    entry = json.dumps(aitools.agent_entry(surface), separators=(",", ":"))
     print(f"Team repository: {address.host}/{address.slug} at {revision[:12]}.")
-    print('Add {"id":"codex","name":"Codex"} to agent_tools in permissions/ai-tools.json.')
+    print(f"Add {entry} to agent_tools in {aitools.FILE}.")
     print("Approval applies to the whole team, including work beyond bootstrap. The AI policy and model list still apply.")
     if not prompts.confirm("Push this change to a new team branch and open a pull request?"):
-        print("Cancelled. Nothing was proposed. Run tug setup codex to try again.")
+        print(f"Cancelled. Nothing was proposed. Run tug setup {surface} to try again.")
         return
     proposal = teampr.propose(
-        address, title="Request team approval for Codex", name="approve-codex",
-        body="Add Codex to the team's approved agent tools. The AI policy and model restrictions still apply.",
-        changes={}, add_codex=True, create_at=revision,
+        address, title=f"Request team approval for {name}", name=f"approve-{surface}",
+        body=f"Add {name} to the team's approved agent tools. The AI policy and model restrictions still apply.",
+        changes={}, add_agent=surface, create_at=revision,
     )
     print(teampr.render(proposal))
-    print("After merge, run tug sync in this app checkout. Run tug setup codex to continue.")
+    print(f"After merge, run tug sync in this app checkout. Run tug setup {surface} to continue.")
 
 
 def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
@@ -199,6 +201,8 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
 
     host = HOSTS[surface]
     name = observed.NAMES[surface]
+    register = aitools.load(repo)
+    print(aitools.approval(register, surface))
     executable = shutil.which(host.program)
     if not executable:
         onboarding_progress.save(repo, address, "configure", surface)
@@ -208,21 +212,19 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     target = codexhooks.FILE if surface == observed.CODEX else settingsmerge.SETTINGS_FILE
     print(f"{name} will use {program} through {target}.")
     print("Tugboat syncs the team copy, checks tool calls and saves local checkpoints for linked tasks.")
-    register = aitools.load(repo) if surface == observed.CODEX else None
-    if register is not None:
-        print(aitools.codex_bootstrap(register))
+    if surface == observed.CODEX:
         if teamcopy.contract(repo, address) < 2:
             print("This project uses contract 1. Codex checkpoints require contract 2.")
     else:
         print("Claude Code and Copilot share these local settings. Setup refreshes their generated files.")
     print("Tugboat will not grant trust. Folder trust can also enable commands from other project files.")
     print(host.review)
-    if register is not None and register.excludes_codex:
-        print("Type request to ask the team to approve Codex. This leaves local hooks unchanged.")
-        print(f"Type yes to configure local hooks and open Codex ({executable}) without changing team permissions.")
+    if register.excludes(surface):
+        print(f"Type request to ask the team to approve {name}. This leaves local hooks unchanged.")
+        print(f"Type yes to configure local hooks and open {name} ({executable}) without changing team permissions.")
         answer = prompts.text("How do you want to continue? (request, yes, no)", default="no").lower()
         if answer == "request":
-            _request_codex(address, state["revision"])
+            _request_approval(address, state["revision"], surface)
             return EXIT_OK
         configure = answer in ("yes", "y")
     else:

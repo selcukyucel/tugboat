@@ -74,11 +74,27 @@ The agent is given this list at the start of each session and is told not to add
 
 Adding a tool, a model, or a server is a pull request in this repo that a person approves.
 
-### Approve Codex for project bootstrap
+### Request approval for a coding tool
 
 Hook trust and successful sync do not grant team approval.
-If the team excludes Codex, run `tug setup codex` in the app checkout. Type `request` to propose approval for review.
-For a manual change, follow the steps below.
+Run `tug setup --check` in the app checkout to see the last synced approval status.
+Each tool has its own ID. Approval for Copilot CLI does not cover Copilot in VS Code.
+
+| Tool | Setup command |
+|---|---|
+| Claude Code | `tug setup claude-code` |
+| GitHub Copilot CLI | `tug setup copilot-cli` |
+| GitHub Copilot in VS Code | `tug setup copilot-vscode` |
+| Codex | `tug setup codex` |
+
+1. Run the setup command for your tool.
+2. If the team excludes it, type `request`.
+3. Review the change before confirming the pull request.
+4. After merge, run `tug sync`.
+5. Run the setup command again.
+
+### Approve Codex for project bootstrap manually
+
 To approve Codex as a team tool, append `{"id":"codex","name":"Codex"}` to `agent_tools` in `permissions/ai-tools.json`.
 Preserve other entries. Check the model list and AI use policy separately.
 Run `tug team check .` at the team repository root. Submit a pull request for review.

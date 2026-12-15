@@ -124,8 +124,11 @@ def _configure_team(parser: argparse.ArgumentParser) -> None:
         "Nothing is committed, pushed, or created in GitHub.",
     )
     new.add_argument("folder", help="the empty folder, usually a fresh clone of the new team repo")
-    new.add_argument("--codex", action=argparse.BooleanOptionalAction,
-                     help="include Codex in the team's approved agent tools (default: ask in Terminal, otherwise no)")
+    tools = new.add_mutually_exclusive_group()
+    tools.add_argument("--codex", action=argparse.BooleanOptionalAction,
+                       help="include or omit Codex alongside Claude Code and both Copilot tools")
+    tools.add_argument("--agent-tools", metavar="LIST",
+                       help="approve only these tools, separated by commas: claude-code, copilot-cli, copilot-vscode, codex")
     check = actions.add_parser(
         "check",
         help="Check the files of a team repo",
@@ -165,13 +168,19 @@ def _team(args: argparse.Namespace) -> int:
     from tugboat import team_repo
 
     if args.team_command == "new":
-        from tugboat import prompts
+        from tugboat import observed, prompts
 
-        codex = args.codex
-        if codex is None and prompts.interactive():
-            print("The starter approves Claude Code and GitHub Copilot. The AI policy and model list apply separately.")
-            codex = prompts.confirm("Include Codex as an approved agent tool for the whole team?")
-        written = team_repo.new_team_repo(args.folder, codex=bool(codex))
+        options = [(tool, observed.NAMES[tool]) for tool in observed.SURFACES]
+        defaults = [observed.CLAUDE, observed.COPILOT_CLI, observed.COPILOT_VSCODE]
+        selected = _list_option(args.agent_tools, options, "--agent-tools", none_allowed=False)
+        if args.codex:
+            selected = [*defaults, observed.CODEX]
+        elif args.codex is None and selected is None and prompts.interactive():
+            print("Approval applies to the whole team. The AI policy and model list apply separately.")
+            selected = prompts.many(
+                "Which coding tools does the team approve?", options, default=defaults, minimum=1,
+            )
+        written = team_repo.new_team_repo(args.folder, agent_tools=selected)
         for path in written:
             print(f"wrote {path}")
         print(f"Wrote {len(written)} files to {args.folder}. Review them, then commit and push them yourself.")

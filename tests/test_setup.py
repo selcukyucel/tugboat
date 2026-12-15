@@ -31,6 +31,48 @@ class SetupCase(StartCase):
 
 
 class GuidedSetupTests(SetupCase):
+    def test_each_excluded_tool_warns_and_proposes_only_its_own_entry(self):
+        path = "permissions/ai-tools.json"
+        register = json.loads(self.git(self.remote, "show", f"main:{path}"))
+        tools = register["agent_tools"]
+        register["agent_tools"] = [{"id": "codex", "name": "Codex"}]
+        self.push(path, json.dumps(register))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        settings = self.ios / settingsmerge.SETTINGS_FILE
+        before = settings.read_bytes()
+        all_checks = self.tug(self.ios, "setup", "--check", answers=[])[1]
+        for number, entry in enumerate(tools, start=2):
+            tool, name = entry["id"], entry["name"]
+            with self.subTest(tool=tool):
+                warning = f"{name} is not approved"
+                self.assertIn(warning, all_checks)
+                branches = set(self.branches())
+                code, out, err = self.tug(self.ios, "setup", tool, "--check", answers=[])
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn(warning, out)
+                self.assertIn(f"Run tug setup {tool}", out)
+                self.assertNotIn("Codex bootstrap", out)
+                out = self.tug(self.ios, "setup", tool, answers=["request", ""])[1]
+                self.assertIn("Nothing was proposed", out)
+                self.assertEqual(set(self.branches()), branches)
+                out = self.ok(self.ios, answers=["developer", "y", "", "1", str(number), "request", "y"])
+                self.assertIn(warning, out)
+                self.assertIn(f"Type request to ask the team to approve {name}", out)
+                self.assertIn(f"Run tug setup {tool} to continue", out)
+                branch, = set(self.branches()) - branches
+                self.assertEqual(self.git(self.remote, "diff", "--name-only", "main", branch), path)
+                self.assertEqual(json.loads(self.git(self.remote, "show", f"{branch}:{path}")),
+                                 {**register, "agent_tools": [*register["agent_tools"], entry]})
+                self.assertEqual(json.loads(self.git(self.remote, "show", f"main:{path}")), register)
+                self.assertEqual(settings.read_bytes(), before)
+                self.assertFalse(self.log.exists())
+                self.merge(branch)
+                register["agent_tools"].append(entry)
+                self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+                out = self.tug(self.ios, "setup", tool, answers=["n"])[1]
+                self.assertIn(f"{name} approval: approved by the team", out)
+                self.assertNotIn("Type request", out)
+
     def test_codex_request_during_init_needs_review_and_preserves_sync_only(self):
         codexhooks.configure(self.ios, str(self.bin / "tug"))
         original = self.config_file.read_bytes()

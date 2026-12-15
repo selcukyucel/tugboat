@@ -2,7 +2,7 @@ import copy
 import json
 import unittest
 
-from tugboat import aitools, formats, team_repo
+from tugboat import aitools, formats, observed, team_repo
 from tugboat.errors import DataError
 
 from test_rules import RuleCase
@@ -26,6 +26,25 @@ def changed(**servers):
 
 
 class FormatTests(unittest.TestCase):
+    def test_approval_checks_ids_and_never_proposes_changes_for_unrestricted_or_invalid_lists(self):
+        for tool, name in observed.NAMES.items():
+            with self.subTest(tool=tool):
+                other = changed(agent_tools=[{"id": "other", "name": name}], models=[{"id": tool, "name": name}])
+                self.assertTrue(aitools.Register(other).excludes(tool))
+                self.assertIn(f"{name} is not approved", aitools.approval(aitools.Register(other), tool))
+                for register, result in (
+                    (aitools.Register(None), "no agent tool restrictions"),
+                    (aitools.Register(changed(agent_tools=[])), "no agent tool restrictions"),
+                    (aitools.Register(None, "invalid"), "cannot check approval"),
+                    (aitools.Register(changed(agent_tools=[{"id": tool, "name": "Custom"}])), "approved"),
+                ):
+                    self.assertFalse(register.excludes(tool))
+                    self.assertIn(result, aitools.approval(register, tool))
+                    self.assertNotIn("request team approval", aitools.approval(register, tool))
+                    if register.entries:
+                        with self.assertRaises(DataError):
+                            aitools.with_agent(json.dumps(register.entries), tool)
+
     def test_a_server_may_say_how_it_is_recognised(self):
         self.assertEqual(formats.validate_ai_tools(copy.deepcopy(REGISTER)), REGISTER)
 

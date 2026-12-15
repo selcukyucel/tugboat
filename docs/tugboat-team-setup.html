@@ -476,7 +476,7 @@ tug --version</code></pre></div>
               <li><strong>Prepare the team repository.</strong> Create an empty repository in GitHub. Clone it. Open Terminal inside that clone.
                 <div class="terminal"><pre><code>tug team new .
 tug team check</code></pre></div>
-                <p>When prompted, include Codex only if the team approves it. Review, commit and push the starter files. Require pull requests for future changes to <code>main</code>.</p>
+                <p>Enter the numbers of the approved coding tools, separated by commas. Select each Copilot tool separately. Review, commit and push the starter files. Require pull requests for future changes to <code>main</code>.</p>
               </li>
               <li><strong>Register the first app.</strong> Open Terminal in the app checkout. Run <code>tug init</code> and select <strong>Develop a change</strong>. Enter the team repository address. Choose the tracker, approval model, coding tools and any optional CI checks. Merge the profile proposal before inviting the next developer.</li>
               <li><strong>Set the criteria source.</strong> Ask the agent to run <code>tug-criteria-source</code> in a configured session. Give it a sample story. Select the field, heading or checklist that holds the criteria. Review and merge the team proposal.</li>
@@ -516,17 +516,18 @@ tug --version</code></pre></div>
                 <div class="terminal"><pre><code>git ls-remote git@github.com:OWNER/TEAM.git HEAD</code></pre></div>
               </li>
               <li><strong>Connect the app checkout.</strong> Open Terminal in the app repository. Run <code>tug init</code> and select <strong>Develop a change</strong>. Confirm the repository details and enter the team address. Select <strong>Continue</strong> when asked to connect your tool.</li>
-              <li><strong>Review tool permissions.</strong> Select your coding tool below. Review its trust prompt before approval.
+              <li><strong>Review tool permissions.</strong> Select your coding tool below. Check team approval before you open the tool.
+                <p>If the team excludes your tool, type <code>request</code> during setup. Review the proposed change before you confirm it. After merge, run <code>tug sync</code>. Run <code>tug setup</code> again.</p>
                 <div class="chips interactive" role="group" aria-label="Coding tool" data-switch="tool">
                   <button type="button" data-show="tool-codex" aria-controls="tool-codex">Codex</button>
                   <button type="button" data-show="tool-claude" aria-controls="tool-claude">Claude Code</button>
                   <button type="button" data-show="tool-cli" aria-controls="tool-cli">Copilot CLI</button>
                   <button type="button" data-show="tool-vscode" aria-controls="tool-vscode">VS Code</button>
                 </div>
-                <p data-view="tool" id="tool-codex">Run <code>tug setup codex</code> in Terminal. If the team excludes Codex, type <code>request</code> to propose approval for review. After merge, run <code>tug sync</code>. Review project hooks with <code>/hooks</code> in Codex. Team contract 2 is required for Codex task records and checkpoints.</p>
-                <p data-view="tool" id="tool-claude">Review the project trust prompt in Claude Code. Type <code>/hooks</code> to inspect the project hooks.</p>
-                <p data-view="tool" id="tool-cli">Review the folder trust prompt in Copilot CLI. An untrusted folder skips repository hooks.</p>
-                <p data-view="tool" id="tool-vscode">Review Workspace Trust in VS Code. Open a new Copilot Agent chat in the trusted app workspace.</p>
+                <p data-view="tool" id="tool-codex">Run <code>tug setup codex</code> in Terminal. Review project hooks with <code>/hooks</code> in Codex. Team contract 2 is required for Codex task records and checkpoints.</p>
+                <p data-view="tool" id="tool-claude">Run <code>tug setup claude-code</code> in Terminal. Review the project trust prompt in Claude Code. Type <code>/hooks</code> to inspect the project hooks.</p>
+                <p data-view="tool" id="tool-cli">Run <code>tug setup copilot-cli</code> in Terminal. Review the folder trust prompt in Copilot CLI. An untrusted folder skips repository hooks.</p>
+                <p data-view="tool" id="tool-vscode">Run <code>tug setup copilot-vscode</code> in Terminal. Review Workspace Trust in VS Code. Open a new Copilot Agent chat in the trusted app workspace.</p>
               </li>
               <li><strong>Check a fresh session.</strong> Ask the agent what the Tugboat sync report says. Ask it to run <code>tug-setup-check</code>. Run <code>tug doctor</code> in your terminal and check which results passed or remain untested.</li>
             </ol>
