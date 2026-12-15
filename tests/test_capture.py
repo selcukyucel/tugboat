@@ -303,6 +303,24 @@ class DecideTests(CaptureCase):
 
 
 class AgentTests(CaptureCase):
+    def test_bootstrap_guide_stays_local_through_sync_and_note_proposal(self):
+        skill = self.ios / ".claude/skills/tug-bootstrap"
+        fields, _ = frontmatter.parse((skill / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(formats.validate_skill_header(fields)["name"], skill.name)
+        guide = self.ios / ".tugboat/capture/bootstrap" / self.git(self.ios, "rev-parse", "HEAD") / "project.md"
+        guide.parent.mkdir(parents=True)
+        text = (skill / "assets/report.md").read_text(encoding="utf-8")
+        guide.write_text(text, encoding="utf-8")
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")
+        name = "auth/refresh.md"
+        self.write(name, draft("Token refresh", ["Sources/Auth/**"]))
+        self.assertEqual(list(self.lines()), [name])
+        self.assertEqual(self.capture("accept", name)[0], 0)
+        self.assertEqual(self.capture("propose", "--yes")[0], 0)
+        self.assertEqual(self.proposed_files(), [f"knowledge/{name}"])
+        self.assertEqual(guide.read_text(encoding="utf-8"), text)
+
     def test_the_agent_gets_the_skill_and_is_told_not_to_stop_the_work_for_a_note(self):
         text = (self.ios / ".claude/rules/tugboat.md").read_text(encoding="utf-8")
         self.assertIn("Do not stop the work to write a note. When the developer asks to capture what was learned, use the skill `tug-capture-notes`", text)

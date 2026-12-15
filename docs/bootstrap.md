@@ -1,12 +1,20 @@
 # Bootstrap an app
 
+For a developer guide, ask the coding agent to **bootstrap the project**.
+The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current agent to analyse code.
+It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
+You can ask the agent to resume a partial guide at the same revision.
+Use `tug-capture-notes` separately to propose selected findings for team review.
+
+## Terminal scanner
+
 Tugboat creates a private draft for one app. Version 0.75.0 adds team review for selected findings.
 Start with [Bootstrap an app](../README.md#bootstrap-an-app). Use a disposable project to try it first.
 
 ## Scope and permissions
 
 Use a registered app with a current copy of the approved team profile. Tugboat checks the app remote and team host.
-Run these commands in Terminal. The agent command hook blocks bootstrap. The person starting a scan confirms their authority.
+Run these commands in Terminal. The agent command hook blocks `tug bootstrap` commands. The person starting a scan confirms their authority.
 Tugboat has no separate maintainer permission in the team contract. A role preference grants no permissions.
 
 The plan reads committed tree metadata, the local team snapshot and prior local attempts.
