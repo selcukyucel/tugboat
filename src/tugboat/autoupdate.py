@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from tugboat import paths, sync, update
+from tugboat import paths, prompts, sync, update
 from tugboat.errors import DataError, TugError
 from tugboat.strict_json import read_json_file, pretty_json
 
@@ -21,13 +21,44 @@ def setting_file() -> Path:
     return paths.tug_home() / "auto-update.json"
 
 
-def enabled() -> bool:
+def preference() -> bool | None:
+    """The saved choice for this installation. None means no valid choice was saved."""
     try:
         data = read_json_file(setting_file())
-        return (isinstance(data, dict) and set(data) == {"schema", "enabled"}
-                and data["schema"] == "tug.auto-update/1" and data["enabled"] is True)
+        if (isinstance(data, dict) and set(data) == {"schema", "enabled"}
+                and data["schema"] == "tug.auto-update/1" and type(data["enabled"]) is bool):
+            return data["enabled"]
     except (DataError, OSError):
-        return False
+        pass
+    return None
+
+
+def enabled() -> bool:
+    return preference() is True
+
+
+def offer_onboarding() -> None:
+    """Ask once per machine during interactive developer onboarding."""
+    if not prompts.interactive():
+        return
+    saved = preference()
+    if saved is not None:
+        state, command = ("enabled", "--no-auto") if saved else ("disabled", "--auto")
+        print(f"Automatic updates are {state} on this machine. Run tug update {command} to change this setting.")
+        return
+    uv = update.find_uv()
+    if not uv or not update.installed_by_uv(uv):
+        print("Automatic updates require Tugboat installed with uv tool install. You can continue onboarding with manual updates.")
+        return
+    print("Automatic Tugboat updates are disabled.")
+    print("If enabled, Tugboat can install new releases after a successful sync command exits.")
+    print("This setting applies to your Tugboat installation across all projects on this machine.")
+    choice = prompts.confirm("Enable automatic Tugboat updates on this machine?")
+    try:
+        configure(choice)
+    except (TugError, OSError) as error:
+        print(f"Automatic update setup could not finish. {error}")
+        print("You can continue onboarding. Run tug update --auto to try again later.")
 
 
 def configure(choice: bool | None) -> int:

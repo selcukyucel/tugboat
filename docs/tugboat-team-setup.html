@@ -510,12 +510,15 @@ tug team check</code></pre></div>
               <li><strong>Install Tugboat.</strong> If you use Homebrew and need uv, run <code>brew install uv</code> first.
                 <div class="terminal"><pre><code>uv tool install git+https://github.com/selcukyucel/tugboat@v0.76.0
 tug --version</code></pre></div>
-                <p>Already installed? Run <code>tug update</code>.</p>
+                <p>Run <code>tug update</code> to get the latest release before onboarding.</p>
               </li>
               <li><strong>Check team access.</strong> Replace <code>OWNER/TEAM</code> with the repository address from the organiser. Use the HTTPS address if your team uses saved HTTPS credentials.
                 <div class="terminal"><pre><code>git ls-remote git@github.com:OWNER/TEAM.git HEAD</code></pre></div>
               </li>
-              <li><strong>Connect the app checkout.</strong> Open Terminal in the app repository. Run <code>tug init</code> and select <strong>Develop a change</strong>. Confirm the repository details and enter the team address. Select <strong>Continue</strong> when asked to connect your tool.</li>
+              <li><strong>Connect the app checkout.</strong> Open Terminal in the app repository. Run <code>tug init</code> and select <strong>Develop a change</strong>. Confirm the repository details and enter the team address.
+                <p>When prompted, type <code>y</code> to enable automatic Tugboat updates. Press Enter to keep manual updates. This choice applies across projects on your machine.</p>
+                <p>Select <strong>Continue</strong> when asked to connect your tool.</p>
+              </li>
               <li><strong>Review tool permissions.</strong> Select your coding tool below. Check team approval before you open the tool.
                 <p>If the team excludes your tool, type <code>request</code> during setup. Review the proposed change before you confirm it. After merge, run <code>tug sync</code>. Run <code>tug setup</code> again.</p>
                 <div class="chips interactive" role="group" aria-label="Coding tool" data-switch="tool">

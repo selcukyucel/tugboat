@@ -133,6 +133,9 @@ def _open(repo: Path, surface: str, executable: str) -> int:
 
 def offer(repo: Path, address: TeamRepoAddress) -> int:
     """The optional last step of interactive init. Repository setup has already finished."""
+    from tugboat import autoupdate
+
+    autoupdate.offer_onboarding()
     try:
         if _configured(repo, observed.CODEX) == "Sync only":
             print("Codex is configured for sync only. Full hooks add command checks and checkpoints.")
