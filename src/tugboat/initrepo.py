@@ -170,7 +170,7 @@ def _first_profile(address: TeamRepoAddress, options: Options) -> dict[str, Any]
         surfaces = (
             options.surfaces
             if options.surfaces is not None
-            else prompts.many("Which agent tools does the team use?", profile.SURFACES, default=[value for value, _ in profile.SURFACES], minimum=1)
+            else prompts.many("Which tools should the profile list? Choose Codex separately during hook setup.", profile.SURFACES, default=[value for value, _ in profile.SURFACES], minimum=1)
         )
         print()
         approval = options.approval or prompts.one("Who approves a change to the team repo?", profile.APPROVAL_MODES)
@@ -195,7 +195,7 @@ def _changed_profile(current: dict[str, Any], options: Options) -> dict[str, Any
             ci = prompts.many("Which optional CI checks does the project use?", profile.CI_FEATURES, default=current["ci_features"])
             print()
         if surfaces is None:
-            surfaces = prompts.many("Which agent tools does the team use?", profile.SURFACES, default=current["surfaces"], minimum=1)
+            surfaces = prompts.many("Which tools should the profile list? Choose Codex separately during hook setup.", profile.SURFACES, default=current["surfaces"], minimum=1)
             print()
         if approval is None:
             approval = prompts.one("Who approves a change to the team repo?", profile.APPROVAL_MODES, default=current["approval_mode"])

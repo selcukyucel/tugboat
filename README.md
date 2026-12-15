@@ -218,7 +218,8 @@ An untested checkpoint does not block setup. Codex checkpoints require team repo
 ### Codex hooks
 
 **Team approval for bootstrap** is separate from hook trust and sync. Run `tug setup codex --check` to inspect the local register.
-If Codex is excluded, follow [Enable bootstrap in Codex](docs/bootstrap.md#enable-bootstrap-in-codex).
+If the team excludes Codex, run `tug setup codex` in Terminal. Type `request` to review a team approval request.
+The same choice appears when you select Codex during `tug init`. See [Enable bootstrap in Codex](docs/bootstrap.md#enable-bootstrap-in-codex).
 
 A hook runs a command at a specific point in a Codex session. Tugboat installs hooks for one app checkout.
 Version 0.71.0 adds native Codex hooks. An existing sync-only hook continues to work after an update.
@@ -517,8 +518,11 @@ To start one:
 
 1. Create an empty repo in GitHub and clone it.
 2. Run `tug team new <the clone>`. It writes the starter layout. It commits nothing, pushes nothing, and creates nothing in GitHub.
-3. Review the files, commit, and push.
-4. In GitHub, protect `main` so that it changes only through a pull request.
+3. Type `y` to include Codex in the team's approved tools. Press Enter to keep Claude Code and Copilot only.
+4. Review the files, commit, and push.
+5. In GitHub, protect `main` so that it changes only through a pull request.
+
+For scripts, use `tug team new <folder> --codex` or `--no-codex`. Without a terminal, the default excludes Codex.
 
 The starter layout explains itself: its `README.md` gives the layout, and each folder's README gives that folder's file format.
 Structured files are JSON. Rules, notes, decision records, and agent definitions are Markdown files with a small header.

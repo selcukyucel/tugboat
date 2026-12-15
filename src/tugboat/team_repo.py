@@ -369,7 +369,7 @@ def guide_changes(tree: Path) -> dict[str, bytes]:
     return changes
 
 
-def new_team_repo(target: str | os.PathLike[str]) -> list[str]:
+def new_team_repo(target: str | os.PathLike[str], *, codex: bool = False) -> list[str]:
     """Write the starter layout into an empty folder. An existing .git folder is fine."""
     folder = Path(target)
     if folder.exists() and not folder.is_dir():
@@ -379,6 +379,10 @@ def new_team_repo(target: str | os.PathLike[str]) -> list[str]:
         if present:
             raise TugError(f"{folder} is not empty (found {present[0]}). The starter layout is only written into an empty folder.")
     files = starter_layout()
+    if codex:
+        from tugboat import aitools
+
+        files[aitools.FILE] = aitools.with_codex(files[aitools.FILE])
     for path, text in files.items():
         destination = folder / path
         destination.parent.mkdir(parents=True, exist_ok=True)

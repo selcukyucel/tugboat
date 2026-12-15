@@ -31,6 +31,43 @@ class SetupCase(StartCase):
 
 
 class GuidedSetupTests(SetupCase):
+    def test_codex_request_during_init_needs_review_and_preserves_sync_only(self):
+        codexhooks.configure(self.ios, str(self.bin / "tug"))
+        original = self.config_file.read_bytes()
+        path = "permissions/ai-tools.json"
+        register = json.loads(self.git(self.remote, "show", f"main:{path}"))
+        register["models"].append({"id": "example", "name": "Existing model", "note": "Keep this"})
+        self.push(path, json.dumps(register))
+        before = set(self.branches())
+        out = self.ok(self.ios, answers=["developer", "y", "", "1", "1", "request", "y"])
+        branch, = set(self.branches()) - before
+        self.assertIn(branch, out)
+        self.assertEqual(self.git(self.remote, "diff", "--name-only", "main", branch), path)
+        self.assertEqual(json.loads(self.git(self.remote, "show", f"main:{path}")), register)
+        register["agent_tools"].append({"id": "codex", "name": "Codex"})
+        self.assertEqual(json.loads(self.git(self.remote, "show", f"{branch}:{path}")), register)
+        self.assertEqual(self.config_file.read_bytes(), original)
+        self.assertFalse(self.log.exists())
+        self.assertIn("Codex is not approved", self.tug(self.ios, "setup", "codex", "--check")[1])
+        self.merge(branch)
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        result = self.tug(self.ios, "setup", "codex", answers=["n"])
+        self.assertIn("lists Codex as an approved agent tool", result[1])
+        self.assertNotIn("Type request", result[1])
+
+    def test_codex_request_cancellation_or_changed_team_revision_does_not_push(self):
+        before = self.branches()
+        code, out, err = self.tug(self.ios, "setup", "codex", answers=["request", ""])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("Nothing was proposed", out)
+        self.push("README.md", "Changed while onboarding")
+        code, _, err = self.tug(self.ios, "setup", "codex", answers=["request", "y"])
+        self.assertEqual(code, 1)
+        self.assertIn("Run tug sync", err)
+        self.assertEqual(self.branches(), before)
+        self.assertFalse(self.config_file.exists())
+        self.assertFalse(self.log.exists())
+
     def test_join_from_init_and_keep_tool_approval_separate(self):
         other = self.app("new-ios", IOS_FILES, "acme/shop-ios")
         out = self.ok(other, answers=["developer", "y", TEAM, "2", "1", "1", "y"])

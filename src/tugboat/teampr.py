@@ -151,6 +151,7 @@ def propose(
     gh: str | None = None,
     upgrade: bool = False,
     add_guide: bool = False,
+    add_codex: bool = False,
     create_at: str | None = None,
     rechecks: dict[str, str] | None = None,
 ) -> Proposal:
@@ -158,7 +159,7 @@ def propose(
 
     `changes` maps a path in the team repo to its new content, or to None to
     remove the file. With create_at, add new files at the reviewed base.
-    Note proposals can update files pinned by Git blob ID at that base.
+    Note proposals and Codex requests can update files pinned by Git blob ID at that base.
     Raises TugError, and leaves nothing behind, when the
     proposal cannot be made.
     """
@@ -176,7 +177,10 @@ def propose(
     body = body.strip()
     if len(body) > MAX_BODY:
         raise TugError(f"the description cannot exceed {MAX_BODY} characters")
-    if add_guide:
+    if add_codex:
+        if not create_at or changes or rechecks or upgrade or add_guide:
+            raise TugError("Request Codex separately at the reviewed team revision.")
+    elif add_guide:
         if changes or upgrade:
             raise TugError("Propose the onboarding guide separately from other changes.")
     else:
@@ -200,6 +204,14 @@ def propose(
     if create_at and (not report.ok or base != create_at or
                       f"{base}\trefs/heads/{sync.BRANCH}" not in listed.splitlines()):
         raise TugError("Cannot confirm the reviewed team revision. Run tug sync and check the draft again.")
+    if add_codex:
+        from tugboat import aitools
+
+        # Only the committed register can supply permissions. Never copy the app's local file into a proposal.
+        ref = f"{base}:{aitools.FILE}"
+        content = aitools.with_codex(git("show", ref, cwd=clone))
+        changes = _check_changes({aitools.FILE: content.encode("utf-8")})
+        rechecks = {aitools.FILE: git("rev-parse", ref, cwd=clone)}
     # Two proposals in the same second must not share a branch.
     stem, count = branch, 1
     while f"refs/heads/{branch}" in taken:

@@ -124,6 +124,8 @@ def _configure_team(parser: argparse.ArgumentParser) -> None:
         "Nothing is committed, pushed, or created in GitHub.",
     )
     new.add_argument("folder", help="the empty folder, usually a fresh clone of the new team repo")
+    new.add_argument("--codex", action=argparse.BooleanOptionalAction,
+                     help="include Codex in the team's approved agent tools (default: ask in Terminal, otherwise no)")
     check = actions.add_parser(
         "check",
         help="Check the files of a team repo",
@@ -163,7 +165,13 @@ def _team(args: argparse.Namespace) -> int:
     from tugboat import team_repo
 
     if args.team_command == "new":
-        written = team_repo.new_team_repo(args.folder)
+        from tugboat import prompts
+
+        codex = args.codex
+        if codex is None and prompts.interactive():
+            print("The starter approves Claude Code and GitHub Copilot. The AI policy and model list apply separately.")
+            codex = prompts.confirm("Include Codex as an approved agent tool for the whole team?")
+        written = team_repo.new_team_repo(args.folder, codex=bool(codex))
         for path in written:
             print(f"wrote {path}")
         print(f"Wrote {len(written)} files to {args.folder}. Review them, then commit and push them yourself.")
