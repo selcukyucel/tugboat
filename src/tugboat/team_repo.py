@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable, Iterator
 from importlib import resources
@@ -369,7 +370,7 @@ def guide_changes(tree: Path) -> dict[str, bytes]:
     return changes
 
 
-def new_team_repo(target: str | os.PathLike[str], *, codex: bool = False) -> list[str]:
+def new_team_repo(target: str | os.PathLike[str], *, agent_tools: list[str] | None = None) -> list[str]:
     """Write the starter layout into an empty folder. An existing .git folder is fine."""
     folder = Path(target)
     if folder.exists() and not folder.is_dir():
@@ -379,10 +380,17 @@ def new_team_repo(target: str | os.PathLike[str], *, codex: bool = False) -> lis
         if present:
             raise TugError(f"{folder} is not empty (found {present[0]}). The starter layout is only written into an empty folder.")
     files = starter_layout()
-    if codex:
+    if agent_tools is not None:
         from tugboat import aitools
 
-        files[aitools.FILE] = aitools.with_codex(files[aitools.FILE])
+        if not agent_tools:
+            raise TugError("Select at least one approved coding tool. An empty list would remove all tool restrictions.")
+        register = json.loads(files[aitools.FILE])
+        entries = [aitools.agent_entry(tool) for tool in agent_tools]
+        if register["agent_tools"] != entries:
+            register["agent_tools"] = entries
+            formats.validate_ai_tools(register)
+            files[aitools.FILE] = json.dumps(register, indent=2, ensure_ascii=False) + "\n"
     for path, text in files.items():
         destination = folder / path
         destination.parent.mkdir(parents=True, exist_ok=True)

@@ -8,6 +8,20 @@ from test_setup import SetupCase
 
 
 class DeveloperReadinessTests(SetupCase):
+    def test_configured_claude_hooks_do_not_override_a_team_exclusion(self):
+        path = "permissions/ai-tools.json"
+        register = json.loads(self.git(self.remote, "show", f"main:{path}"))
+        register["agent_tools"] = [{"id": "copilot-cli", "name": "Copilot CLI"}]
+        self.push(path, json.dumps(register))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.connect("claude-code")
+        observed.record_hook(self.ios, "claude-code", "session_start", "s", sync_ok=True)
+        observed.record_hook(self.ios, "claude-code", "command_check", "s")
+        out = self.check("--tool", "claude-code")
+        self.assertIn("Claude Code hooks are ready", out)
+        self.assertIn("Claude Code is not approved", out)
+        self.assertNotIn("Ready for a development session", out)
+
     def check(self, *args):
         code, out, err = self.init(self.ios, "--check", *args, answers=[])
         self.assertEqual((code, err), (0, ""), out)

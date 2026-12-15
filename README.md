@@ -206,7 +206,20 @@ This choice gives no team role or task approval. Folder trust can also enable ot
 7. Ask the agent to run `git status`.
 8. Run `tug setup --check` in Terminal.
 
-The check shows the local settings and the last session start for each configured tool.
+Tugboat checks team approval separately for Claude Code, GitHub Copilot CLI, GitHub Copilot in VS Code and Codex.
+Approval for one Copilot tool does not cover the other. Team approval is separate from local hook trust.
+
+If the team excludes your tool, follow these steps instead of opening the tool.
+
+1. Type `request` during setup.
+2. Review the team repository and the proposed permission.
+3. Type `y` to push a branch and request review. This requires write access to the team repository.
+4. After a maintainer merges the request, run `tug sync`.
+5. Run `tug setup` again.
+
+A request leaves local hooks unchanged. Press Enter to cancel. Choosing `yes` at the first prompt configures local hooks without granting team approval.
+
+The check shows the last synced approval status, local settings and last session start for each tool.
 It reports tool checks and saved checkpoints only for that session. Only your tool can confirm current trust.
 The check changes no settings. You can check one tool with `tug setup codex --check`.
 
@@ -518,11 +531,13 @@ To start one:
 
 1. Create an empty repo in GitHub and clone it.
 2. Run `tug team new <the clone>`. It writes the starter layout. It commits nothing, pushes nothing, and creates nothing in GitHub.
-3. Type `y` to include Codex in the team's approved tools. Press Enter to keep Claude Code and Copilot only.
+3. Enter the numbers of the approved tools, separated by commas. Press Enter to keep Claude Code and both Copilot tools.
 4. Review the files, commit, and push.
 5. In GitHub, protect `main` so that it changes only through a pull request.
 
-For scripts, use `tug team new <folder> --codex` or `--no-codex`. Without a terminal, the default excludes Codex.
+For scripts, use `tug team new <folder> --agent-tools claude-code,copilot-cli` to approve only those two tools.
+The available IDs are `claude-code`, `copilot-cli`, `copilot-vscode` and `codex`.
+Without a terminal, the default includes Claude Code and both Copilot tools. Use `--codex` to add Codex or `--no-codex` to keep the default.
 
 The starter layout explains itself: its `README.md` gives the layout, and each folder's README gives that folder's file format.
 Structured files are JSON. Rules, notes, decision records, and agent definitions are Markdown files with a small header.

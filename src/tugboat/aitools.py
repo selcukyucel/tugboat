@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
-from tugboat import apprepo, formats, teamcopy
+from tugboat import apprepo, formats, observed, teamcopy
 from tugboat.errors import DataError
 from tugboat.strict_json import parse_json, read_json_file
 
@@ -30,18 +30,23 @@ class Register(NamedTuple):
     entries: dict[str, Any] | None  # the checked register. None when there is none to use.
     problem: str | None = None  # why it could not be read
 
-    @property
-    def excludes_codex(self) -> bool:
+    def excludes(self, surface: str) -> bool:
         tools = self.entries["agent_tools"] if self.entries else []
-        return bool(tools) and not any(tool["id"] == "codex" for tool in tools)
+        return bool(tools) and not any(tool["id"] == surface for tool in tools)
 
 
-def with_codex(text: str) -> str:
+def agent_entry(surface: str) -> dict[str, str]:
+    if surface not in observed.NAMES:
+        raise DataError("Unknown coding tool.")
+    return {"id": surface, "name": observed.NAMES[surface]}
+
+
+def with_agent(text: str, surface: str) -> str:
     """Extend a restricted list without changing other permissions or restricting an empty list."""
     data = parse_json(text)
-    if not Register(formats.validate_ai_tools(data)).excludes_codex:
-        raise DataError("The agent tool list does not exclude Codex. Nothing was changed.")
-    data["agent_tools"].append({"id": "codex", "name": "Codex"})
+    if not Register(formats.validate_ai_tools(data)).excludes(surface):
+        raise DataError("The agent tool list does not exclude this tool. Nothing was changed.")
+    data["agent_tools"].append(agent_entry(surface))
     formats.validate_ai_tools(data)
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
@@ -57,24 +62,35 @@ def load(repo: Path) -> Register:
         return Register(None, f"the AI tool register {FILE} was not loaded: {str(error).replace(str(file), FILE)}")
 
 
-def codex_bootstrap(register: Register, *, show_skill: bool = False) -> str:
+def approval(register: Register, surface: str) -> str:
     """Describe only the agent tool entry. Hook trust, model access and AI policy are separate."""
+    name = observed.NAMES[surface]
+    label = "Codex bootstrap" if surface == observed.CODEX else f"{name} approval"
     if register.problem:
-        return f"Codex bootstrap: cannot check approval. Repair {FILE} in the team repo and run tug sync."
+        return f"{label}: cannot check approval. Repair {FILE} in the team repo and run tug sync."
     tools = register.entries["agent_tools"] if register.entries else []
     if not tools:
         status = "no agent tool restrictions in the register"
-    elif not register.excludes_codex:
-        status = "the team lists Codex as an approved agent tool"
+    elif not register.excludes(surface):
+        status = "the team lists Codex as an approved agent tool" if surface == observed.CODEX else "approved by the team"
     else:
-        return (
-            "Codex bootstrap: Codex is not approved. Hook setup and sync do not grant approval. "
-            "Run tug setup codex in Terminal to request team approval. "
-            f'Maintainers can propose adding {{"id":"codex","name":"Codex"}} to agent_tools in {FILE} '
-            "through a team repo pull request. After review and merge, run tug sync and start a new Codex chat."
+        prefix = "Codex bootstrap: " if surface == observed.CODEX else "Team approval: "
+        message = (
+            f"{prefix}{name} is not approved. Hook setup and sync do not grant approval. "
+            f"Run tug setup {surface} in Terminal to request team approval."
         )
-    message = f"Codex bootstrap: {status}. Check the team's AI policy and model list."
-    if show_skill:
+        if surface == observed.CODEX:
+            message += (
+                f' Maintainers can propose adding {{"id":"codex","name":"Codex"}} to agent_tools in {FILE} '
+                "through a team repo pull request. After review and merge, run tug sync and start a new Codex chat."
+            )
+        return message
+    return f"{label}: {status}. Check the team's AI policy and model list."
+
+
+def codex_bootstrap(register: Register, *, show_skill: bool = False) -> str:
+    message = approval(register, observed.CODEX)
+    if show_skill and not register.problem and not register.excludes(observed.CODEX):
         message += ' For "Bootstrap the project", follow .claude/skills/tug-bootstrap/SKILL.md on request only.'
     return message
 
