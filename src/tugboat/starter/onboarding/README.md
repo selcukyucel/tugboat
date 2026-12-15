@@ -93,7 +93,12 @@ Check the agreed wording before changing the interface.
 1. Open the [Tugboat setup instructions](https://github.com/selcukyucel/tugboat#set-up).
 2. Run `tug init` in the app repository.
 3. Choose **Develop a change** if the activity menu appears.
-4. Follow the permission prompts for your tool.
+4. Review the automatic update choice if prompted.
+5. Follow the permission prompts for your tool.
+
+Type `y` to enable automatic Tugboat updates. Press Enter to keep manual updates.
+The update choice applies across projects on your machine. Tugboat remembers your choice.
+Run `tug update --auto-status` to check it. Run `tug update --no-auto` to disable automatic updates.
 
 If onboarding stops, run `tug init --resume` in the same app folder.
 Use `tug init --check` to see the next step without changing any files.

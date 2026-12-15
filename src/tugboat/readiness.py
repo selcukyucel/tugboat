@@ -170,6 +170,10 @@ def _developer(repo: Path, address: TeamRepoAddress, surface: str | None, resume
             return EXIT_OK
         onboarding.personalise(address, "developer")
         return setup.offer(repo, address)
+    if resume:
+        from tugboat import autoupdate
+
+        autoupdate.offer_onboarding()
     if not surface and position:
         surface = position.surface
     if not surface:

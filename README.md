@@ -191,6 +191,12 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 
 After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
 
+During developer onboarding, Tugboat offers automatic updates before you choose whether to connect a coding tool.
+Type `y` to enable them. Press Enter to keep manual updates.
+The choice applies across all projects on your machine. Tugboat remembers it and shows the current setting when onboarding resumes.
+Existing users can run `tug init --resume` to make this choice.
+Scripted init and read-only checks leave the setting unchanged.
+
 ### Tool approval for existing users
 
 After you update Tugboat, start a new session in your app checkout. You do not need to repeat onboarding.
@@ -336,6 +342,8 @@ For Copilot and sync-only Codex, Tugboat asks the agent to show the notice in it
 The notice includes your installed version and the available version.
 
 To enable automatic updates on your machine, run `tug update --auto`.
+You can also enable them when prompted during `tug init` or `tug init --resume`.
+Tugboat offers this choice only for installations managed by `uv tool install`.
 The next successful sync can queue an update when a newer version is known.
 Installation runs in the background after the sync command exits.
 This setting applies to your uv installation across projects.
