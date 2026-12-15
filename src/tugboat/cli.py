@@ -330,12 +330,20 @@ def _hook(args: argparse.Namespace) -> int:
 
 
 def _configure_update(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--check", action="store_true", help="only say whether a newer release exists. Install nothing.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="only say whether a newer release exists. Install nothing.")
+    mode.add_argument("--auto", action=argparse.BooleanOptionalAction, default=None,
+                      help="enable or disable automatic updates on this machine")
+    mode.add_argument("--auto-status", action="store_true", help="show the automatic update setting and last attempt")
 
 
 def _update(args: argparse.Namespace) -> int:
     from tugboat import update
 
+    if args.auto is not None or args.auto_status:
+        from tugboat import autoupdate
+
+        return autoupdate.configure(args.auto)
     return update.run(check_only=args.check)
 
 

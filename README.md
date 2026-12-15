@@ -329,7 +329,22 @@ tug update           # install the newest release
 tug update --check   # only say whether a newer release exists
 ```
 
-Tugboat never updates itself. It updates when you run `tug update`.
+Manual installation is the default. Run `tug update` to install the latest release.
+
+At session startup, Claude Code and Codex full hooks show a direct update notice.
+For Copilot and sync-only Codex, Tugboat asks the agent to show the notice in its first reply.
+The notice includes your installed version and the available version.
+
+To enable automatic updates on your machine, run `tug update --auto`.
+The next successful sync can queue an update when a newer version is known.
+Installation runs in the background after the sync command exits.
+This setting applies to your uv installation across projects.
+New sessions use the updated version. Restart an active coding tool if its next session still uses the previous version.
+
+Run `tug update --auto-status` to see the setting and the last update result.
+Run `tug update --no-auto` to disable future automatic updates.
+An update already installing can finish after you disable the setting.
+Failed attempts retry at most once per hour. Run `tug update` to retry immediately.
 
 - It reads the release tags of this repo, takes the newest one, and runs the same uv install as above at that tag.
 - It installs only a tagged release from this repo. The address is fixed inside the tool. No file, option, or environment variable can point it elsewhere.
@@ -340,7 +355,7 @@ Tugboat never updates itself. It updates when you run `tug update`.
 **You are told when you are behind.** Two lines can appear in the sync report, and so at the start of each agent session:
 
 - `This project needs tug 1.4.0 or newer ...` is the first line when your tool is older than the project's minimum tool version. The minimum is in the approved project profile and changes only through a pull request in the team repo. An older tool still syncs. It opens no pull request in the team repo until it is updated.
-- `A newer Tugboat is released: ...` is the last line when a newer release exists. Sync asks this repo for its release tags at most once a day, and only when the team repo was just reached. A lookup that fails shows nothing, changes nothing, and is tried again an hour later.
+- `A newer Tugboat is released: ...` appears when a newer release exists. Sync asks this repo for its release tags at most once a day, and only when the team repo was just reached. A lookup that fails keeps the last known version and is tried again an hour later.
 
 One machine can serve several projects. Each project's minimum is checked in that project's repos, and the newest release satisfies all of them.
 

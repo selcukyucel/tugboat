@@ -180,6 +180,8 @@ Only confirm submission with the matching GitHub issue link.
 
 If the plain-text "Tugboat sync report for Codex" excludes Codex, show the warning and setup command in your first reply.
 Never request tool approval on the developer's behalf.
+If a startup report announces a newer Tugboat, show its version and update instruction once in your first reply.
+Only a developer can enable automatic updates with `tug update --auto`.
 If no Tugboat sync report appeared at the start of this session, run `tug sync` first and read what it prints. Then run `tug status` and read the task brief.
 If the sync report was missing, run `tug setup --check` for a read-only hook check.
 For development work, offer `tug setup` once if this tool needs setup or permission review.

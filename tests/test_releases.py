@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from tugboat import hook, paths, releases, update
+from tugboat import autoupdate, hook, paths, releases, update, observed
 from tugboat.errors import TugError
 from tugboat.gitrun import GitError
 from tugboat.version import Version
@@ -138,6 +138,71 @@ class UpdateTests(ReleaseCase):
         self.assertIn("Updated tug to 0.10.0. The next sync in each repo regenerates the agent tool files.", out)
         self.assertEqual(self.check_file()["newest"], "0.10.0")
 
+    def test_auto_updates_require_opt_in_and_install_after_the_parent_exits(self):
+        with mock.patch.object(autoupdate.subprocess, "Popen") as spawn, \
+                mock.patch.object(update, "installed_by_uv", return_value=True):
+            self.assertEqual(autoupdate.schedule(), "")
+            spawn.assert_not_called()
+            self.assertEqual(run("update", "--auto")[0], 0)
+            self.assertTrue(autoupdate.enabled())
+            self.assertFalse(self.log.exists())
+            self.assertIn("queued", autoupdate.schedule())
+            spawn.assert_called_once()
+        with mock.patch.object(autoupdate.os, "kill", side_effect=ProcessLookupError):
+            autoupdate.worker(123)
+        self.assertEqual(self.listed.read_text().strip(), "0.10.0")
+        code, out, _ = run("update", "--auto-status")
+        self.assertEqual(code, 0)
+        self.assertIn("Automatic update finished", out)
+        self.assertEqual(run("update", "--no-auto")[0], 0)
+        self.assertFalse(autoupdate.enabled())
+
+    def test_disabled_auto_worker_and_retry_cooldown_prevent_an_install(self):
+        self.assertEqual(run("update", "--auto")[0], 0)
+        self.assertEqual(run("update", "--no-auto")[0], 0)
+        with mock.patch.object(autoupdate.os, "kill", side_effect=ProcessLookupError):
+            autoupdate.worker(123)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(run("update", "--auto")[0], 0)
+        self.uv(self.fake_uv(fail=True))
+        with mock.patch.object(autoupdate.os, "kill", side_effect=ProcessLookupError):
+            autoupdate.worker(123)
+            self.assertIn("failed", run("update", "--auto-status")[1])
+            self.log.unlink()
+            autoupdate.worker(123)
+        self.assertFalse(self.log.exists())
+
+    def test_auto_settings_refuse_source_installs_and_check_does_not_install(self):
+        self.runs_from(self.tmp / "checkout/src/tugboat")
+        code, _, err = run("update", "--auto")
+        self.assertEqual(code, 1)
+        self.assertIn("require Tugboat installed with uv", err)
+        self.assertFalse(autoupdate.enabled())
+
+    def test_background_worker_never_installs_while_the_parent_is_running(self):
+        self.assertEqual(run("update", "--auto")[0], 0)
+        with mock.patch.object(autoupdate.os, "kill"), mock.patch.object(autoupdate.time, "sleep"):
+            autoupdate.worker(123)
+        self.assertFalse(self.log.exists())
+        self.assertFalse((paths.tug_home() / "auto-update-attempt").exists())
+
+    def test_manual_and_background_updates_cannot_install_at_the_same_time(self):
+        from tugboat import sync
+
+        with sync.hold_lock(paths.tug_home() / "update.lock", 0) as held:
+            self.assertTrue(held)
+            code, _, err = run("update")
+            self.assertEqual(code, 1)
+            self.assertIn("Another Tugboat update is running", err)
+        self.assertFalse(self.log.exists())
+
+    def test_bad_auto_setting_does_not_enable_updates(self):
+        target = autoupdate.setting_file()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for text in ("{", '{"schema":"tug.auto-update/1","enabled":1}', '{}'):
+            target.write_text(text)
+            self.assertFalse(autoupdate.enabled())
+
     def test_with_the_newest_release_installed_nothing_is_run(self):
         for version, message in (("0.10.0", "tug 0.10.0 is the newest release. Nothing to do."), ("0.11.0", "which is newer than the newest release, 0.10.0. Nothing to do.")):
             self.installed(version, "tugboat.update.installed_version")
@@ -244,6 +309,28 @@ class VersionInTheReportTests(InitCase):
         os.rename(self.remote, self.tmp / "unplugged.git")
         with mock.patch.object(releases, "read_releases", side_effect=AssertionError("asked while offline")):
             self.assertIn("Sync did not work", self.sync())
+
+    def test_startup_notices_reach_each_tool_and_stop_when_the_version_matches(self):
+        self.sync()
+        releases.remember(Version(99, 1, 0))
+        for surface in observed.SURFACES:
+            fields = {"cwd": str(self.ios), "source": "startup"}
+            if surface == observed.CLAUDE:
+                fields["transcript_path"] = "/tmp/transcript"
+            elif surface == observed.CODEX:
+                fields["_tug_codex"] = True
+            env = {"AI_AGENT": "vscode" if surface == observed.COPILOT_VSCODE else ""}
+            with self.subTest(surface=surface), mock.patch.dict(os.environ, env):
+                data = json.loads(hook.session_start(json.dumps(fields)))
+                self.assertIn("Tugboat 99.1.0 is available", data["additionalContext"])
+                if surface in (observed.CLAUDE, observed.CODEX):
+                    self.assertIn("Tugboat 99.1.0 is available", data["systemMessage"])
+                else:
+                    self.assertIn("Show this update notice once", data["additionalContext"])
+        releases.remember(releases.installed_version())
+        data = json.loads(hook.session_start(json.dumps({"cwd": str(self.ios), "transcript_path": "/tmp/t"})))
+        self.assertNotIn("is available", data["additionalContext"])
+        self.assertNotIn("systemMessage", data)
 
 
 if __name__ == "__main__":
