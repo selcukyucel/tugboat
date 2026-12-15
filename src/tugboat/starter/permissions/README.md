@@ -73,3 +73,12 @@ The name a developer gives a server in their own settings does not count. Anyone
 The agent is given this list at the start of each session and is told not to add or suggest anything that is not on it. The setup check, which is not built yet, will report an MCP server that is configured on a machine and is not on the list.
 
 Adding a tool, a model, or a server is a pull request in this repo that a person approves.
+
+### Approve Codex for project bootstrap
+
+Hook trust and successful sync do not grant team approval.
+To approve Codex as a team tool, append `{"id":"codex","name":"Codex"}` to `agent_tools` in `permissions/ai-tools.json`.
+Preserve other entries. Check the model list and AI use policy separately.
+Run `tug team check .` at the team repository root. Submit a pull request for review.
+After merge, run `tug sync` in the app checkout. Check `tug setup codex --check`.
+Open a new Codex chat and type **Bootstrap the project**.

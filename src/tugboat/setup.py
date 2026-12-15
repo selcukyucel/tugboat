@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import apprepo, codexhooks, hostfiles, observed, onboarding_progress, permissions, prompts, settingsmerge, teamcopy
+from tugboat import aitools, apprepo, codexhooks, hostfiles, observed, onboarding_progress, permissions, prompts, settingsmerge, teamcopy
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import EXIT_ERROR, EXIT_OK, TugError
 
@@ -55,6 +55,8 @@ def report(repo: Path, surface: str, address: TeamRepoAddress) -> str:
     from tugboat import doctor
 
     name = observed.NAMES[surface]
+    if surface == observed.CODEX:
+        print(aitools.codex_bootstrap(aitools.load(repo)))
     try:
         state = _configured(repo, surface)
         contract = teamcopy.contract(repo, address) if surface == observed.CODEX and state == "Hooks configured" else None
@@ -189,6 +191,7 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     print(f"{name} will use {program} through {target}.")
     print("Tugboat syncs the team copy, checks tool calls and saves local checkpoints for linked tasks.")
     if surface == observed.CODEX:
+        print(aitools.codex_bootstrap(aitools.load(repo)))
         if teamcopy.contract(repo, address) < 2:
             print("This project uses contract 1. Codex checkpoints require contract 2.")
     else:

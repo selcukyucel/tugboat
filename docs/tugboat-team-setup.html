@@ -523,7 +523,7 @@ tug --version</code></pre></div>
                   <button type="button" data-show="tool-cli" aria-controls="tool-cli">Copilot CLI</button>
                   <button type="button" data-show="tool-vscode" aria-controls="tool-vscode">VS Code</button>
                 </div>
-                <p data-view="tool" id="tool-codex">Type <code>/hooks</code> in Codex. Review and trust the Tugboat project hooks. Team contract 2 is required for Codex task records and checkpoints.</p>
+                <p data-view="tool" id="tool-codex">Type <code>/hooks</code> in Codex. Review the Tugboat project hooks. Run <code>tug setup codex --check</code> in Terminal to check team approval for bootstrap. Team contract 2 is required for Codex task records and checkpoints.</p>
                 <p data-view="tool" id="tool-claude">Review the project trust prompt in Claude Code. Type <code>/hooks</code> to inspect the project hooks.</p>
                 <p data-view="tool" id="tool-cli">Review the folder trust prompt in Copilot CLI. An untrusted folder skips repository hooks.</p>
                 <p data-view="tool" id="tool-vscode">Review Workspace Trust in VS Code. Open a new Copilot Agent chat in the trusted app workspace.</p>
@@ -633,7 +633,8 @@ tug signing propose</code></pre></div>
         <details><summary>The criteria or dependencies change</summary><div class="inside">Read the latest criteria and recheck the assumptions that depend on changed inputs. Update affected reports before the checkpoint or QA handoff.</div></details>
         <details><summary>Someone else takes over</summary><div class="inside">Record what is complete, what remains and who should act next. Share the task records so the next person can recover the branch, evidence and open decisions.</div></details>
         <details><summary>The team wants to share codebase findings</summary><div class="inside">
-          <p>Bootstrap is a separate, optional review of committed app code. Run <code>tug bootstrap plan</code> from the app checkout. Use <code>--path</code> to limit the first scan to one module.</p>
+          <p>For an architecture and coding style guide, type <strong>Bootstrap the project</strong> in an approved coding tool. A successful sync does not grant tool approval.</p>
+          <p>For a separate Terminal scan, run <code>tug bootstrap plan</code> from the app checkout. Use <code>--path</code> to limit the first scan to one module.</p>
           <p>Start the proposed scan. Review findings and verify evidence before proposing any notes. Once the team merges the proposal, <code>tug sync</code> distributes the notes. Run <code>tug bootstrap history</code> to see accepted scans and check for reuse.</p>
         </div></details>
       </div>
@@ -671,7 +672,7 @@ tug signing propose</code></pre></div>
   <div class="wrap">
     <p class="credit">Tugboat team guide · Commands checked against version 0.76.0</p>
     <a href="https://github.com/selcukyucel/tugboat/tree/v0.76.0#join-a-team">Tugboat README</a>
-    <a href="https://github.com/selcukyucel/tugboat/blob/v0.76.0/docs/bootstrap.md">Bootstrap guide</a>
+    <a href="https://github.com/selcukyucel/tugboat/blob/main/docs/bootstrap.md">Bootstrap guide</a>
     <a href="https://github.com/selcukyucel/tugboat/releases/tag/v0.76.0">Release notes</a>
   </div>
 </footer>

@@ -6,6 +6,59 @@ It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md
 You can ask the agent to resume a partial guide at the same revision.
 Use `tug-capture-notes` separately to propose selected findings for team review.
 
+## Enable bootstrap in Codex
+
+Sync copies the team's instructions and skills. A successful sync does not grant permission to use Codex.
+Hook trust lets Codex run local commands. The team controls which tools can analyse source.
+
+### Check the app checkout
+
+1. Run `tug sync` in the app checkout.
+2. Run `tug setup codex --check`.
+3. Read the **Codex bootstrap** result.
+
+The check reads the last synced register. Both sync-only and full Codex hooks report the result at session start.
+If sync failed, correct the sync problem before relying on the local copy.
+
+| Result | Meaning |
+|---|---|
+| Codex is not approved | The team lists other tools and excludes Codex. A maintainer can propose the change below. |
+| Approved agent tool | The register includes the exact agent tool ID `codex`. The AI use policy and model restrictions still apply. |
+| No agent tool restrictions | The team has no register or the `agent_tools` list is empty. This gives no explicit approval. |
+| Cannot check approval | The register is invalid. A maintainer must correct the team file through review. |
+
+### Maintainer procedure
+
+The starter list includes Claude Code and Copilot. The following change approves Codex as an agent tool across the team.
+It applies beyond bootstrap. Check that this matches the team's AI use policy.
+
+1. Create a branch in the **team repository**.
+2. Open `permissions/ai-tools.json`.
+3. Append this object to the existing `agent_tools` array. Keep the other entries and groups.
+
+   ```json
+   {"id": "codex", "name": "Codex"}
+   ```
+
+4. Check that the team permits the intended model and source access.
+5. Run `tug team check .` from the team repository root.
+6. Submit the change for review in a team repository pull request.
+7. Merge the approved change.
+
+The first entry in an empty group restricts that group to the listed tools.
+The `agents/` directory contains specialist agent definitions. Changes there cannot grant Codex access.
+The app's `.tugboat/team/` folder is a read-only copy.
+
+### Generate the guide after merge
+
+1. Run `tug sync` in the app checkout.
+2. Open a new Codex chat in that checkout.
+3. Type **Bootstrap the project**.
+
+If Codex cannot discover the skill, type **Read .claude/skills/tug-bootstrap/SKILL.md and bootstrap the project**.
+Tugboat installs this skill in the app checkout. No global Codex skill or contract upgrade is required for the guide.
+The Terminal scanner has a separate workflow.
+
 ## Terminal scanner
 
 Tugboat creates a private draft for one app. Version 0.75.0 adds team review for selected findings.

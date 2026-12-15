@@ -278,7 +278,7 @@ def _configure_codex(parser: argparse.ArgumentParser) -> None:
 
 
 def _codex(args: argparse.Namespace) -> int:
-    from tugboat import apprepo, codexhooks, hostfiles
+    from tugboat import aitools, apprepo, codexhooks, hostfiles
 
     repo = apprepo.find_app_repo(".")
     if args.full and args.action != "install":
@@ -288,6 +288,8 @@ def _codex(args: argparse.Namespace) -> int:
     else:
         program = hostfiles.resolve_tug_command() if args.action == "install" else None
         print(codexhooks.configure(repo, program, extended=args.full))
+    if args.action != "remove":
+        print(aitools.codex_bootstrap(aitools.load(repo)))
     return EXIT_OK
 
 

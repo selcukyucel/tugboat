@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import aiuse, ciworkflows, hostfiles, paths, profile, releases, repolist, stories, sync, teamcopy
+from tugboat import aitools, aiuse, ciworkflows, codexhooks, hostfiles, paths, profile, releases, repolist, stories, sync, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.version import Version, installed_version, parse_version
@@ -123,7 +123,7 @@ def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[s
     return tuple(lines)
 
 
-def render(result: AppSync) -> str:
+def render(result: AppSync, *, codex: bool | None = None) -> str:
     lines = []
     if result.minimum is not None:
         # First, because nothing this machine proposes or publishes is accepted until it is fixed.
@@ -132,6 +132,15 @@ def render(result: AppSync) -> str:
             "Update it with `tug update`. Until then Tugboat opens no pull request in the team repo and publishes no task record."
         )
     lines.append(sync.render(result.sync))
+    # Sync-only Codex hooks call the ordinary CLI. Native hooks identify the session directly.
+    if codex is None:
+        with contextlib.suppress(TugError, OSError):
+            codex = bool(codexhooks.installed(result.repo))
+    if codex:
+        if result.rules_synced:
+            lines.append(aitools.codex_bootstrap(aitools.load(result.repo), show_skill=True))
+        else:
+            lines.append("Codex bootstrap: sync incomplete. Run tug sync to verify current team approval.")
     if result.copy is not None:
         lines.append(teamcopy.render(result.copy, result.repo))
     if result.host is not None:

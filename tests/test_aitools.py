@@ -90,6 +90,15 @@ class RegisterInTheSessionTests(RuleCase):
     def merge_register(self, register):
         return self.adopt(("permissions/ai-tools.json", json.dumps(register, indent=2) + "\n"))
 
+    def test_codex_uses_the_agent_id_and_respects_an_empty_list(self):
+        self.merge_register(changed(agent_tools=[{"id": "other", "name": "Codex"}],
+                                    models=[{"id": "codex", "name": "Codex"}]))
+        self.assertIn("Codex is not approved", self.instructions(self.ios))
+        self.assertNotIn("Codex bootstrap:", self.sync_out)
+        self.merge_register(changed(agent_tools=[]))
+        self.assertIn("no agent tool restrictions", self.instructions(self.ios))
+        self.assertNotIn("Codex bootstrap:", self.tug(self.ios, "setup", "claude-code", "--check")[1])
+
     def test_the_agent_is_given_the_three_lists_and_told_not_to_go_beyond_them(self):
         text = self.instructions(self.ios)
         section = text[text.index("## Approved AI tools") :]
@@ -120,6 +129,7 @@ class RegisterInTheSessionTests(RuleCase):
         text = self.instructions(self.ios)
         self.assertIn("No list of approved AI tools is in use. Not loaded: the AI tool register permissions/ai-tools.json was not loaded: AI tool register is missing fields: mcp_servers.", text)
         self.assertIn("Note: the AI tool register permissions/ai-tools.json was not loaded", self.sync_out)
+        self.assertIn("cannot check approval", self.tug(self.ios, "setup", "codex", "--check")[1])
 
     def test_a_team_repo_without_a_register(self):
         self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
