@@ -476,7 +476,7 @@ tug --version</code></pre></div>
               <li><strong>Prepare the team repository.</strong> Create an empty repository in GitHub. Clone it. Open Terminal inside that clone.
                 <div class="terminal"><pre><code>tug team new .
 tug team check</code></pre></div>
-                <p>Review, commit and push the starter files. Require pull requests for future changes to <code>main</code>.</p>
+                <p>When prompted, include Codex only if the team approves it. Review, commit and push the starter files. Require pull requests for future changes to <code>main</code>.</p>
               </li>
               <li><strong>Register the first app.</strong> Open Terminal in the app checkout. Run <code>tug init</code> and select <strong>Develop a change</strong>. Enter the team repository address. Choose the tracker, approval model, coding tools and any optional CI checks. Merge the profile proposal before inviting the next developer.</li>
               <li><strong>Set the criteria source.</strong> Ask the agent to run <code>tug-criteria-source</code> in a configured session. Give it a sample story. Select the field, heading or checklist that holds the criteria. Review and merge the team proposal.</li>
@@ -523,7 +523,7 @@ tug --version</code></pre></div>
                   <button type="button" data-show="tool-cli" aria-controls="tool-cli">Copilot CLI</button>
                   <button type="button" data-show="tool-vscode" aria-controls="tool-vscode">VS Code</button>
                 </div>
-                <p data-view="tool" id="tool-codex">Type <code>/hooks</code> in Codex. Review the Tugboat project hooks. Run <code>tug setup codex --check</code> in Terminal to check team approval for bootstrap. Team contract 2 is required for Codex task records and checkpoints.</p>
+                <p data-view="tool" id="tool-codex">Run <code>tug setup codex</code> in Terminal. If the team excludes Codex, type <code>request</code> to propose approval for review. After merge, run <code>tug sync</code>. Review project hooks with <code>/hooks</code> in Codex. Team contract 2 is required for Codex task records and checkpoints.</p>
                 <p data-view="tool" id="tool-claude">Review the project trust prompt in Claude Code. Type <code>/hooks</code> to inspect the project hooks.</p>
                 <p data-view="tool" id="tool-cli">Review the folder trust prompt in Copilot CLI. An untrusted folder skips repository hooks.</p>
                 <p data-view="tool" id="tool-vscode">Review Workspace Trust in VS Code. Open a new Copilot Agent chat in the trusted app workspace.</p>

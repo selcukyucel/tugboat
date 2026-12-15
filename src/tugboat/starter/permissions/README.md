@@ -77,6 +77,8 @@ Adding a tool, a model, or a server is a pull request in this repo that a person
 ### Approve Codex for project bootstrap
 
 Hook trust and successful sync do not grant team approval.
+If the team excludes Codex, run `tug setup codex` in the app checkout. Type `request` to propose approval for review.
+For a manual change, follow the steps below.
 To approve Codex as a team tool, append `{"id":"codex","name":"Codex"}` to `agent_tools` in `permissions/ai-tools.json`.
 Preserve other entries. Check the model list and AI use policy separately.
 Run `tug team check .` at the team repository root. Submit a pull request for review.

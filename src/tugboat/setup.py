@@ -160,6 +160,24 @@ def choose_tool() -> str | None:
     return choice
 
 
+def _request_codex(address: TeamRepoAddress, revision: str) -> None:
+    from tugboat import teampr
+
+    print(f"Team repository: {address.host}/{address.slug} at {revision[:12]}.")
+    print('Add {"id":"codex","name":"Codex"} to agent_tools in permissions/ai-tools.json.')
+    print("Approval applies to the whole team, including work beyond bootstrap. The AI policy and model list still apply.")
+    if not prompts.confirm("Push this change to a new team branch and open a pull request?"):
+        print("Cancelled. Nothing was proposed. Run tug setup codex to try again.")
+        return
+    proposal = teampr.propose(
+        address, title="Request team approval for Codex", name="approve-codex",
+        body="Add Codex to the team's approved agent tools. The AI policy and model restrictions still apply.",
+        changes={}, add_codex=True, create_at=revision,
+    )
+    print(teampr.render(proposal))
+    print("After merge, run tug sync in this app checkout. Run tug setup codex to continue.")
+
+
 def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     repo = apprepo.find_app_repo(start)
     state = teamcopy.read_state(repo)
@@ -190,15 +208,26 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     target = codexhooks.FILE if surface == observed.CODEX else settingsmerge.SETTINGS_FILE
     print(f"{name} will use {program} through {target}.")
     print("Tugboat syncs the team copy, checks tool calls and saves local checkpoints for linked tasks.")
-    if surface == observed.CODEX:
-        print(aitools.codex_bootstrap(aitools.load(repo)))
+    register = aitools.load(repo) if surface == observed.CODEX else None
+    if register is not None:
+        print(aitools.codex_bootstrap(register))
         if teamcopy.contract(repo, address) < 2:
             print("This project uses contract 1. Codex checkpoints require contract 2.")
     else:
         print("Claude Code and Copilot share these local settings. Setup refreshes their generated files.")
     print("Tugboat will not grant trust. Folder trust can also enable commands from other project files.")
     print(host.review)
-    if not prompts.confirm(f"Configure the local hooks and open {name} ({executable})?"):
+    if register is not None and register.excludes_codex:
+        print("Type request to ask the team to approve Codex. This leaves local hooks unchanged.")
+        print(f"Type yes to configure local hooks and open Codex ({executable}) without changing team permissions.")
+        answer = prompts.text("How do you want to continue? (request, yes, no)", default="no").lower()
+        if answer == "request":
+            _request_codex(address, state["revision"])
+            return EXIT_OK
+        configure = answer in ("yes", "y")
+    else:
+        configure = prompts.confirm(f"Configure the local hooks and open {name} ({executable})?")
+    if not configure:
         print("Cancelled. No settings changed. Run tug setup to resume.")
         return EXIT_OK
 

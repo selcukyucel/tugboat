@@ -12,13 +12,14 @@ has not made that list yet, so nothing in it is checked.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 from tugboat import apprepo, formats, teamcopy
 from tugboat.errors import DataError
-from tugboat.strict_json import read_json_file
+from tugboat.strict_json import parse_json, read_json_file
 
 FILE = "permissions/ai-tools.json"
 COPY_PATH = f"{apprepo.LOCAL_FOLDER}/{teamcopy.COPY_FOLDER}/{FILE}"
@@ -28,6 +29,21 @@ GROUPS = (("agent_tools", "Agent tools"), ("models", "Models"), ("mcp_servers", 
 class Register(NamedTuple):
     entries: dict[str, Any] | None  # the checked register. None when there is none to use.
     problem: str | None = None  # why it could not be read
+
+    @property
+    def excludes_codex(self) -> bool:
+        tools = self.entries["agent_tools"] if self.entries else []
+        return bool(tools) and not any(tool["id"] == "codex" for tool in tools)
+
+
+def with_codex(text: str) -> str:
+    """Extend a restricted list without changing other permissions or restricting an empty list."""
+    data = parse_json(text)
+    if not Register(formats.validate_ai_tools(data)).excludes_codex:
+        raise DataError("The agent tool list does not exclude Codex. Nothing was changed.")
+    data["agent_tools"].append({"id": "codex", "name": "Codex"})
+    formats.validate_ai_tools(data)
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 
 def load(repo: Path) -> Register:
@@ -48,11 +64,12 @@ def codex_bootstrap(register: Register, *, show_skill: bool = False) -> str:
     tools = register.entries["agent_tools"] if register.entries else []
     if not tools:
         status = "no agent tool restrictions in the register"
-    elif any(tool["id"] == "codex" for tool in tools):
+    elif not register.excludes_codex:
         status = "the team lists Codex as an approved agent tool"
     else:
         return (
             "Codex bootstrap: Codex is not approved. Hook setup and sync do not grant approval. "
+            "Run tug setup codex in Terminal to request team approval. "
             f'Maintainers can propose adding {{"id":"codex","name":"Codex"}} to agent_tools in {FILE} '
             "through a team repo pull request. After review and merge, run tug sync and start a new Codex chat."
         )

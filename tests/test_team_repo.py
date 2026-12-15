@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import tugboat
 from tugboat import cli, frontmatter, team_repo
@@ -232,6 +233,24 @@ class CheckTests(TeamRepoCase):
 
 
 class CommandTests(TeamRepoCase):
+    def test_team_creation_includes_codex_only_by_explicit_choice(self):
+        original = json.loads((self.repo / "permissions/ai-tools.json").read_text())
+        for name, flags, answer, include in (
+            ("accept", [], "y", True), ("default", [], "", False),
+            ("script", ["--codex"], None, True), ("skip", ["--no-codex"], None, False),
+            ("unattended", [], None, False),
+        ):
+            target = self.repo.parent / name
+            with self.subTest(name=name), mock.patch("tugboat.prompts.interactive", return_value=name != "unattended"), \
+                    mock.patch("builtins.input", side_effect=[] if answer is None else [answer]):
+                code, _, err = run("team", "new", str(target), *flags)
+                self.assertEqual((code, err), (0, ""))
+                contents = json.loads((target / "permissions/ai-tools.json").read_text())
+                if include:
+                    self.assertEqual(contents["agent_tools"].pop(), {"id": "codex", "name": "Codex"})
+                self.assertEqual(contents, original)
+                self.assertEqual(run("team", "check", str(target))[0], 0)
+
     def test_check_command_passes_on_the_starter_layout(self):
         code, out, err = run("team", "check", os.fspath(self.repo))
         self.assertEqual((code, err), (0, ""))

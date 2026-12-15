@@ -27,7 +27,26 @@ If sync failed, correct the sync problem before relying on the local copy.
 | No agent tool restrictions | The team has no register or the `agent_tools` list is empty. This gives no explicit approval. |
 | Cannot check approval | The register is invalid. A maintainer must correct the team file through review. |
 
-### Maintainer procedure
+### Request approval during onboarding
+
+For a new team, `tug team new` asks whether to include Codex in the starter register.
+Type `y` only if the team approves Codex. Review the register before the first push.
+
+For an existing team, select **Codex** during `tug init` or run `tug setup codex` in Terminal.
+If the team excludes Codex, setup offers three choices.
+
+| Type | Result |
+|---|---|
+| `request` | Preview the team repository, revision and proposed permission. |
+| `yes` | Configure local hooks and open Codex. Team permissions stay unchanged. |
+| `no` or Enter | Cancel setup. |
+
+After `request`, confirm the proposed change to push a branch and request review.
+This requires write access to the team repository. The request leaves your current hooks unchanged.
+If the team revision changed, run `tug sync` before trying again.
+After a maintainer merges the request, run `tug sync` in your app checkout.
+
+### Manual maintainer procedure
 
 The starter list includes Claude Code and Copilot. The following change approves Codex as an agent tool across the team.
 It applies beyond bootstrap. Check that this matches the team's AI use policy.
