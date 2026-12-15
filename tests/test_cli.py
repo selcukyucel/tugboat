@@ -45,6 +45,25 @@ class VersionCommandTests(unittest.TestCase):
 
 
 class FeedbackCommandTests(unittest.TestCase):
+    def test_feedback_links_open_the_matching_repository_forms_even_if_the_browser_fails(self):
+        skill = (SRC / "tugboat/skills/tug-feedback/SKILL.md").read_text()
+        for kind, template in (("bug", "bug_report.yml"), ("improvement", "improvement_request.yml"),
+                               ("general", "general_feedback.yml")):
+            with self.subTest(kind=kind), mock.patch("tugboat.feedback.webbrowser.open", return_value=False) as opened:
+                code, out, err = run("feedback", kind)
+                url = f"https://github.com/selcukyucel/tugboat/issues/new?template={template}"
+                self.assertEqual((code, err), (EXIT_OK, ""))
+                opened.assert_called_once_with(url)
+                self.assertIn(url, out)
+                self.assertTrue((SRC.parent / ".github/ISSUE_TEMPLATE" / template).is_file())
+                self.assertIn(url, skill)
+
+    def test_feedback_rejects_arbitrary_destinations_and_draft_text(self):
+        with mock.patch("tugboat.feedback.webbrowser.open") as opened:
+            self.assertEqual(run("feedback", "https://example.com")[0], 2)
+            self.assertEqual(run("feedback", "bug", "draft text")[0], 2)
+            opened.assert_not_called()
+
     def test_feedback_opens_the_public_forms(self):
         with mock.patch("tugboat.feedback.webbrowser.open", return_value=True):
             code, out, err = run("feedback")

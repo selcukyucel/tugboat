@@ -4,15 +4,22 @@ from __future__ import annotations
 
 import webbrowser
 
-FEEDBACK_URL = "https://github.com/selcukyucel/tugboat/issues/new/choose"
+NEW_ISSUE = "https://github.com/selcukyucel/tugboat/issues/new"
+FEEDBACK_URL = f"{NEW_ISSUE}/choose"
+FORMS = {
+    "bug": f"{NEW_ISSUE}?template=bug_report.yml",
+    "improvement": f"{NEW_ISSUE}?template=improvement_request.yml",
+    "general": f"{NEW_ISSUE}?template=general_feedback.yml",
+}
 
 
-def open_feedback() -> str:
-    """Open the issue chooser, or return a link when no browser is available."""
+def open_feedback(form: str | None = None) -> str:
+    """Open a fixed public form or the chooser. No draft text goes to the browser."""
+    url = FEEDBACK_URL if form is None else FORMS[form]
+    label = "Tugboat feedback forms" if form is None else "Tugboat feedback form"
     try:
-        opened = webbrowser.open(FEEDBACK_URL)
+        opened = webbrowser.open(url)
     except webbrowser.Error:
         opened = False
-    if opened:
-        return f"Opened the Tugboat feedback forms: {FEEDBACK_URL}"
-    return f"Open the Tugboat feedback forms in a browser: {FEEDBACK_URL}"
+    action = f"Opened the {label}" if opened else f"Open the {label} in a browser"
+    return f"{action}: {url}\nReview and submit the public issue in GitHub. Tugboat has not submitted it."

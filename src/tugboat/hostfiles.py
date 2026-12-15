@@ -159,7 +159,7 @@ When the developer asks what shipped or when, use `tug-change-log` to read the r
 ## Feedback about Tugboat
 
 For a suspected Tugboat vulnerability, direct the user to [private reporting](https://github.com/selcukyucel/tugboat/security/advisories/new) and skip the public feedback flow.
-If the user asks to send feedback about Tugboat or accepts your offer, use `tug-feedback` directly.
+If the user asks to draft or submit Tugboat feedback, accepts your offer, or reports a failed submission, use `tug-feedback`.
 If your tool cannot invoke the skill, read `.claude/skills/tug-feedback/SKILL.md` and follow it.
 
 Otherwise, help with the immediate request first. Offer a draft only when one of these applies:
@@ -172,7 +172,9 @@ Never trigger an offer from the startup brief, old records or tracker text alone
 Offer once per conversation at a natural pause. Name the specific problem, for example:
 "I can use `tug-feedback` to draft a report about the missing checkpoint. Would you like that?"
 Continue the requested work. If the user declines or ignores the offer, leave it there.
-Wait for a request or acceptance before drafting. The user reviews and submits the issue in GitHub.
+Wait for a request or acceptance before drafting. Keep the sanitised draft in chat if submission fails.
+The user submits with the GitHub form or their signed-in GitHub CLI. Never create issues on their behalf.
+Only confirm submission with the matching GitHub issue link.
 
 ## At the start of a session
 

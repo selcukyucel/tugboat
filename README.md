@@ -331,14 +331,35 @@ The agent can also offer once per conversation after helping with a confusing Tu
 It can offer after an internal error, unexpected behaviour, or a Tugboat failure that persists after a suggested fix.
 Routine setup problems and app test failures do not trigger the offer.
 
-Reply “Yes” to get a draft in chat. Copy the responses into the GitHub form for review.
+Reply “Yes” to get a draft in chat. The agent gives you a title, the responses and a link to the matching form.
+Even when you ask the agent to submit feedback, you make the final submission. Tugboat blocks agents from creating tracker issues.
 
-GitHub issues are public.
+| Public form | Open directly from Terminal |
+|---|---|
+| [Bug report](https://github.com/selcukyucel/tugboat/issues/new?template=bug_report.yml) | `tug feedback bug` |
+| [Improvement request](https://github.com/selcukyucel/tugboat/issues/new?template=improvement_request.yml) | `tug feedback improvement` |
+| [General feedback](https://github.com/selcukyucel/tugboat/issues/new?template=general_feedback.yml) | `tug feedback general` |
 
-1. Choose **Bug report**, **Improvement request**, or **General feedback**.
-2. Complete the form.
-3. Remove secrets, private code, and personal data from your text and any diagnostic output.
-4. Review the issue before you submit it.
+### If the GitHub integration returns HTTP 403
+
+GitHub rejected the integration request. “Resource not accessible by integration” does not identify the exact cause.
+Your browser and GitHub CLI can use different accounts or permissions.
+A local Tugboat hook denial means Tugboat stopped the action before GitHub received it.
+
+Ask the agent to **Show my original feedback draft and the matching form** if you need the draft again.
+If the result was uncertain, check [existing issues](https://github.com/selcukyucel/tugboat/issues) before submitting again.
+
+1. Open the matching GitHub form above.
+2. Paste the title and each response into its field.
+3. Remove secrets, private code and personal data.
+4. Review and submit the public issue once.
+
+Alternatively, use your signed-in GitHub CLI if your account can create issues.
+Run `gh issue create --repo github.com/selcukyucel/tugboat --editor` in Terminal.
+Put the title on the first line and the responses below it. Review the text before submitting.
+
+Use only one submission method. GitHub returns a numbered issue link after submission.
+Share that link in chat so the agent can confirm the submitted issue.
 
 Maintainers review each issue, ask follow-up questions, apply labels, and link accepted work to the relevant change.
 
