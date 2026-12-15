@@ -35,10 +35,16 @@ def _version(_args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _feedback(_args: argparse.Namespace) -> int:
+def _configure_feedback(parser: argparse.ArgumentParser) -> None:
     from tugboat import feedback
 
-    print(feedback.open_feedback())
+    parser.add_argument("form", nargs="?", choices=feedback.FORMS, help="open one form directly without submitting it")
+
+
+def _feedback(args: argparse.Namespace) -> int:
+    from tugboat import feedback
+
+    print(feedback.open_feedback(args.form))
     return EXIT_OK
 
 
@@ -2506,7 +2512,7 @@ def _remove(args: argparse.Namespace) -> int:
 
 COMMANDS: tuple[Command, ...] = (
     Command("version", "Print the installed version", _version),
-    Command("feedback", "Open the Tugboat feedback forms", _feedback),
+    Command("feedback", "Open the Tugboat feedback forms", _feedback, _configure_feedback),
     Command("setup", "Guide a developer through hook setup and trust in their coding tool", _setup, _configure_setup),
     Command("init", "Choose a team activity or set up the app repository", _init, _configure_init),
     Command("sync", "Bring the team repo clone, this repo's copy, and the agent tool files up to date", _sync, _configure_sync),

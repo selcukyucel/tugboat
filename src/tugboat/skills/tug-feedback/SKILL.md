@@ -1,17 +1,54 @@
 ---
 name: tug-feedback
-description: Draft a bug report, improvement request, or general feedback about Tugboat when the user asks to report it or accepts an offer to draft it.
+description: Draft Tugboat feedback or help the user finish a submission, including after a GitHub integration returns HTTP 403. Use for requests to draft, send or submit Tugboat feedback, or when the user accepts an offer to draft it.
 ---
 
-# Draft feedback for Tugboat
+# Help the user submit Tugboat feedback
+
+The user submits the public issue. Even an explicit request to send feedback does not change Tugboat's tracker permissions.
+Never create an issue through a tool, API, shell command or browser automation.
+
+## Prepare or recover the draft
 
 1. Check that the feedback concerns Tugboat itself. For a problem in the app or team project, use that project's reporting process.
 2. For a suspected vulnerability, give the user the [private reporting link](https://github.com/selcukyucel/tugboat/security/advisories/new) and stop here.
-3. Draft a short title and the form responses from the facts the user shared. Ask only for missing details that would change the report.
-   - **Bug report**. Include what happened, the expected result, the smallest known reproduction steps, and the environment. Use `tug version` if the installed version matters and is available. Mark missing details as unknown.
-   - **Improvement request**. Include who has the problem, when it occurs, and what result would help.
-   - **General feedback**. Include the observation or question and the context needed to understand it.
-4. Remove secrets, personal data, and private project details from the draft. Summarise relevant errors without copying raw logs or transcripts.
-5. Show the draft in chat with the [Tugboat issue chooser](https://github.com/selcukyucel/tugboat/issues/new/choose). Tell the user which form to select and where to paste the draft. The user reviews and submits the issue in GitHub.
+3. Reuse the latest draft and user edits. If starting from scratch, draft a short title and responses using the matching form below.
+4. Remove secrets, personal data and private project details. Summarise errors without copying raw logs or transcripts.
+5. Show the complete sanitised draft in chat with the matching link. Keep all draft content out of URLs.
 
-Use only fixed GitHub links. Keep draft text out of URLs, and do not create an issue through an API or CLI.
+| Form | Title prefix | Responses in form order |
+|---|---|---|
+| [Bug report](https://github.com/selcukyucel/tugboat/issues/new?template=bug_report.yml) | `[Bug]:` | What happened, expected result, reproduction steps, environment, optional safe diagnostics. |
+| [Improvement request](https://github.com/selcukyucel/tugboat/issues/new?template=improvement_request.yml) | `[Improvement]:` | Problem and affected users, desired outcome, example use, additional context. |
+| [General feedback](https://github.com/selcukyucel/tugboat/issues/new?template=general_feedback.yml) | `[Feedback]:` | Observation or question, context, suggested improvement. |
+
+Use `tug version` when relevant. Mark missing details as unknown. Ask only for details that would change the report.
+For a draft request alone, stop here. If the user already supplied a matching issue link, confirm it and stop.
+
+## Explain a failed submission
+
+Use this section only when a submission attempt failed or its outcome is uncertain.
+
+1. Name the connection that failed and the observed error. Distinguish GitHub's response from a local Tugboat hook denial.
+2. For HTTP 403 from the integration, say “GitHub rejected the integration request with HTTP 403. The cause is unknown.”
+3. Explain that the browser and GitHub CLI may use different accounts or permissions. Do not assume either has access.
+4. If the outcome is uncertain, check for a matching issue before suggesting another submission. Never retry automatically.
+5. If you find the submitted report, link it and stop. If you cannot check, ask the user to check [existing issues](https://github.com/selcukyucel/tugboat/issues) first.
+6. Keep the original report in the same reply. Do not replace it with a report about the submission error.
+
+## Finish an explicit submission request
+
+Give the user one manual procedure. The GitHub form is the default.
+
+1. Open the linked form. If needed, use the [form chooser](https://github.com/selcukyucel/tugboat/issues/new/choose).
+2. Paste the title and each response into its matching field.
+3. Review the public text and submit it once.
+
+For a rejected connection, a CLI preference or an explicit request to submit, also explain the alternative.
+The user can run `gh issue create --repo github.com/selcukyucel/tugboat --editor` in Terminal with an authorised GitHub account.
+Put the title on the first line and the responses below it. Review the text before submitting.
+Use only one route. Never ask for credentials.
+
+Opening a form or preparing a draft leaves submission pending.
+Confirm success only with a matching issue URL returned by GitHub or supplied by the user.
+Link to `https://github.com/selcukyucel/tugboat/issues/NUMBER` using the actual issue number. Never invent a number.
