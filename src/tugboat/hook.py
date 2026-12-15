@@ -242,6 +242,9 @@ def session_start(raw: str) -> str:
         result = appsync.run(repo, address, quick=True)
         report = appsync.render(result, codex=False)
         notice, system_message = appsync.session_approval(result, surface)
+        update_notice, update_message = appsync.session_update(result, surface)
+        notice = "\n".join(text for text in (notice, update_notice) if text)
+        system_message = "\n".join(text for text in (system_message, update_message) if text)
         sync_ok = result.rules_synced
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         report = f"Tugboat could not sync at session start: {type(error).__name__}: {error}\nWork continues. Run `tug sync` to see more."

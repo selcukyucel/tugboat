@@ -1,8 +1,7 @@
 """`tug update`: install the newest release of Tugboat.
 
-The tool never updates itself. It updates when the developer runs this
-command, and only to a tagged release from the tool's own repo, installed
-with uv, the way the tool was installed the first time.
+Updates require a developer command or an enabled local automatic update setting.
+Only tagged releases from Tugboat's fixed repository can be installed.
 """
 
 from __future__ import annotations
@@ -12,7 +11,7 @@ import subprocess  # noqa: F401 - loaded now: after the install, this program's 
 from pathlib import Path
 
 import tugboat
-from tugboat import releases
+from tugboat import paths, releases, sync
 from tugboat.errors import EXIT_ERROR, EXIT_OK, TugError
 from tugboat.gitrun import GitError, run_process
 from tugboat.version import Version, installed_version
@@ -56,6 +55,14 @@ def _listed_version(uv: str) -> str | None:
 
 
 def run(*, check_only: bool = False) -> int:
+    # Manual installs and background installs use the same lock.
+    with sync.hold_lock(paths.tug_home() / "update.lock", 0) as held:
+        if not held:
+            raise TugError("Another Tugboat update is running. Try again after it finishes.")
+        return _run(check_only=check_only)
+
+
+def _run(*, check_only: bool = False) -> int:
     installed = installed_version()
     try:
         versions = releases.read_releases()

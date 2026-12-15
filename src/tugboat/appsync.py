@@ -26,6 +26,7 @@ class AppSync(NamedTuple):
     minimum: Version | None = None  # the oldest tool the project accepts, when this tool is older
     newer: Version | None = None  # a release newer than this tool, when one is known
     records: tuple[str, ...] = ()  # what the fetch of the task records found
+    update_note: str = ""
 
     @property
     def rules_synced(self) -> bool:
@@ -95,7 +96,12 @@ def run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: boo
         # Read from the copy that was just brought up to date.
         step = aiuse.unfinished(aiuse.load(repo))
         unfinished += (step,) if step else ()
-    return AppSync(repo, report, copy, host, problem, unfinished, profile_note, minimum, newer, _records(address, quick=quick, reached=report.ok))
+    update_note = ""
+    if newer is not None and report.ok:
+        from tugboat import autoupdate
+
+        update_note = autoupdate.schedule()
+    return AppSync(repo, report, copy, host, problem, unfinished, profile_note, minimum, newer, _records(address, quick=quick, reached=report.ok), update_note)
 
 
 def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[str, ...]:
@@ -150,6 +156,18 @@ def session_approval(result: AppSync, surface: str) -> SessionApproval:
     return SessionApproval(context, warning)
 
 
+def session_update(result: AppSync, surface: str) -> SessionApproval:
+    if result.newer is None:
+        return SessionApproval()
+    message = (
+        f"Tugboat {result.newer} is available. You have {installed_version()}. "
+        + (result.update_note or "Run tug update to upgrade.")
+    )
+    if surface in (observed.COPILOT_CLI, observed.COPILOT_VSCODE):
+        return SessionApproval(f"Show this update notice once in your first reply. {message}")
+    return SessionApproval(message, message)
+
+
 def render(result: AppSync, *, codex: bool | None = None) -> str:
     lines = []
     if result.minimum is not None:
@@ -177,4 +195,6 @@ def render(result: AppSync, *, codex: bool | None = None) -> str:
     lines.extend(result.records)
     if result.newer is not None:
         lines.append(f"A newer Tugboat is released: {result.newer}. This machine has {installed_version()}. `tug update` installs it.")
+    if result.update_note:
+        lines.append(result.update_note)
     return "\n".join(lines)

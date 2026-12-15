@@ -653,6 +653,8 @@ def decide(
         return Decision(DENY, "Tugboat: a maintainer runs bootstrap in Terminal. Drafts are private.")
     if runs_tug(command, "setup", unless_flags=("--check", "--help", "-h")):
         return Decision(DENY, "Tugboat: a developer runs tug setup in a terminal. Agents can run tug setup --check.")
+    if any(runs_tug(command, "update", required_flag=flag) for flag in ("--auto", "--no-auto")):
+        return Decision(DENY, "Tugboat: a developer changes automatic updates in Terminal. Agents can run tug update --auto-status.")
     if runs_tug(command, "init", unless_flags=("--yes", "--check", "--help", "-h")):
         return Decision(DENY, "Tugboat: interactive tug init offers hook setup. A person runs it in a terminal.")
     if runs_tug(command, "codex", "remove") or runs_tug(command, "codex", "install"):
