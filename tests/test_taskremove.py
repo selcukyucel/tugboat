@@ -93,6 +93,47 @@ class PlanTests(RemoveCase):
         self.assertEqual(sorted(self.on_branch()), sorted([*self.published, self.other[0].path]))
 
 
+class KeyTests(RemoveCase):
+    def test_an_issue_number_alone_is_this_app_repos_issue(self):
+        from tugboat import taskstart
+
+        for typed in ("311", "#311", " 311 ", KEY):
+            with self.subTest(typed=typed):
+                self.assertEqual(taskstart.full_key(typed, self.address, self.ios), KEY)
+                found = taskremove.plan(self.address, typed, repo=self.ios)
+                self.assertEqual(found.task, TASK)
+                self.assertEqual(sorted(item.path for item in found.published), self.published)
+        code, out, err = self.remove_cli_key("311", "--check")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn(f"Removing {KEY} takes it out of every Tugboat record", out)
+        self.assertIn(f"A person runs `tug task remove '{KEY}'` in a terminal", out)
+
+    def test_a_repository_alone_names_no_task_and_says_which_form_does(self):
+        code, _, err = self.remove_cli_key("acme/shop-ios", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("acme/shop-ios names a repository, not a task. Add the issue number, such as 'acme/shop-ios#311'.", err)
+
+    def test_a_number_needs_a_github_app_repo_and_a_github_tracker(self):
+        from tugboat import taskstart
+
+        with self.assertRaisesRegex(TugError, r"no app repo on GitHub .* such as 'owner/repo#311'"):
+            taskstart.full_key("311", self.address)
+        with mock.patch.object(taskstart, "_tracker_kind", return_value="jira"):
+            with self.assertRaisesRegex(TugError, "A Jira story key names its project too, such as SHOP-311"):
+                taskstart.full_key("311", self.address, self.ios)
+        self.assertEqual(taskstart.full_key("SHOP-7", self.address, self.ios), "SHOP-7")
+        minted = "acme/shop-api/20261201T090000Z-0a1b2c3d4e5f"
+        self.assertEqual(taskstart.full_key(minted, self.address, self.ios), minted)
+
+    def test_the_other_task_commands_take_the_number_too(self):
+        code, out, err = self.tug(self.ios, "task", "release", "311", "--reason", "Wrong story", "--next", "Nothing")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn(f"Released your claim on {KEY}", out)
+
+    def remove_cli_key(self, key, *argv):
+        return self.tug(self.ios, "task", "remove", key, *argv)
+
+
 class RemoveTests(RemoveCase):
     def test_removing_takes_the_task_out_of_every_record_and_leaves_other_tasks(self):
         self.assertIn(KEY, brief.build(self.ios, self.address) or "")
@@ -161,7 +202,7 @@ class CommandTests(RemoveCase):
         code, out, err = self.remove_cli("--check")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("2 published records", out)
-        self.assertIn(f"Nothing was removed. A person runs `tug task remove {KEY}` in a terminal", out)
+        self.assertIn(f"Nothing was removed. A person runs `tug task remove '{KEY}'` in a terminal", out)
         code, out, err = self.remove_cli()  # no terminal
         self.assertEqual(code, 1)
         self.assertIn("needs a person to confirm it in a terminal. Nothing was removed.", err)

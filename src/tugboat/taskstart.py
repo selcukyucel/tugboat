@@ -21,6 +21,7 @@ Three rules:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -33,6 +34,7 @@ from tugboat.recordstore import Stored
 from tugboat.version import installed_version
 
 FIRST_ACTION = "Plan the work with the developer."
+_REPOSITORY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$")
 
 
 class TaskStateSummary(NamedTuple):
@@ -175,6 +177,7 @@ def start(
     quick: bool = False,
 ) -> Started:
     """Start the task of one kept story in this app repo. Raises TugError, with nothing written, when it cannot."""
+    key = full_key(key, address, repo)
     saved = stories.load(address)
     if saved is None:
         raise TugError("no assigned stories are kept on this machine yet. The skill `tug-pick-story` reads them from the tracker in an agent session.")
@@ -312,6 +315,7 @@ def release(
     author = login or brief.signing_account(address)
     if author is None:
         raise TugError("this machine has no signing key that the team repo lists, so Tugboat cannot tell whose claim to release. Pass --login ACCOUNT.")
+    key = full_key(key, address, repo)
     task = _task_of(key, address)
     recordverify.fetch(address)
     commit = _ask(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
@@ -341,8 +345,40 @@ def release(
     return Released(recordcheck.write(address, note), unshared_work(repo), tuple(questionstate.summary(loaded.questions)))
 
 
-def _task_of(key: str, address: TeamRepoAddress) -> dict[str, str]:
+def _tracker_kind(address: TeamRepoAddress) -> str | None:
+    from tugboat import profile
+
+    try:
+        current = profile.load(address, read_only=True).profile
+    except TugError:
+        return None
+    return current["tracker"]["kind"] if current else None
+
+
+def full_key(key: str, address: TeamRepoAddress, repo: Path | None = None) -> str:
+    """The full story key of what a person or an agent typed.
+
+    `311` or `#311` is the issue of this app repo on GitHub: `owner/repo#311`.
+    A repository alone, `owner/repo`, names no task, and is refused with the
+    form that does.
+    """
+    text = key.strip()
+    number = text.removeprefix("#")
+    if records._ISSUE_NUMBER.fullmatch(number):
+        if _tracker_kind(address) == "jira":
+            raise TugError(f"{text} is only a number. A Jira story key names its project too, such as SHOP-{number}.")
+        remote = detect.remote_address(repo) if repo is not None else None
+        if remote is None:
+            raise TugError(f"{text} is only an issue number, and this folder is no app repo on GitHub that it belongs to. Give the full key, such as 'owner/repo#{number}'.")
+        return f"{remote.slug}#{number}"
+    if _REPOSITORY.fullmatch(text):
+        raise TugError(f"{text} names a repository, not a task. Add the issue number, such as '{text}#311'. In zsh, keep the quotes.")
+    return text
+
+
+def _task_of(key: str, address: TeamRepoAddress, repo: Path | None = None) -> dict[str, str]:
     """The task of a key: from the kept stories when it is there, otherwise from the key's own form."""
+    key = full_key(key, address, repo)
     saved = stories.load(address)
     found = stories.find(saved, key) if saved else None
     if found is not None:
@@ -420,6 +456,7 @@ def resume(
     state_of_app = teamcopy.read_state(repo)
     if state_of_app is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
+    key = full_key(key, address, repo)
     task = _task_of(key, address)
     recordverify.fetch(address)
     loaded = taskstate.load(address, task, remote.slug)

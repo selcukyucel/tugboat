@@ -672,7 +672,7 @@ def decide(
     if runs_tug(command, "records", "history"):
         return Decision(DENY, "Tugboat: published historical records are for direct review in Terminal. Use tug status for active task context.")
     if runs_tug(command, "task", "remove", unless_flags=("--check", "--help", "-h")):
-        return Decision(DENY, "Tugboat: `tug task remove` deletes a task's records, for the whole team when they are published. A person reviews and confirms it in a terminal. Run `tug task remove --check KEY` to show the review, and tell the developer.")
+        return Decision(DENY, "Tugboat: `tug task remove` deletes a task's records, for the whole team when they are published. A person reviews and confirms it in a terminal. Run `tug task remove --check 'KEY'` to show the review, and tell the developer. KEY is `SHOP-123`, `owner/repo#123`, or the issue number alone in a GitHub app repo.")
     if runs_tug(command, "records", "discard"):
         return Decision(DENY, "Tugboat: `tug records discard` deletes a task record. Only the developer runs it, in a terminal. Tell them which record and why.")
     if runs_tug(command, "visual", "publish"):
