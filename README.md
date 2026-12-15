@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.85.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.86.0
 tug version
 ```
 
@@ -446,7 +446,7 @@ If the tool cannot find the skill, type **Read .claude/skills/tug-bootstrap/SKIL
 The [tug-bootstrap skill](src/tugboat/skills/tug-bootstrap/SKILL.md) uses the current coding agent and its source access.
 It traces real features and failures, compares style across modules and checks tests and team guidance.
 The [guide template](src/tugboat/skills/tug-bootstrap/assets/report.md) includes file references, exceptions, risks and gaps in coverage.
-The agent saves a local draft under `.tugboat/capture/bootstrap/` when possible.
+The agent saves a local draft under `.tugboat/capture/bootstrap/` when possible. It links to an offline HTML review with section navigation and search.
 It does not create a scan record, adopt rules or publish notes.
 
 For Codex, check [team approval](docs/bootstrap.md#enable-bootstrap-in-codex) first.

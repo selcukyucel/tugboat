@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>{{TITLE}} · Tugboat</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fcfcfa;
+      --ink: #202820;
+      --muted: #4f5d53;
+      --line: #dbe3dc;
+      --accent: #185744;
+      --wash: #e9f3eb;
+      font: 16px/1.6 system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; color: var(--ink); background: var(--paper); }
+    a { color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    header { padding: .85rem clamp(1rem, 4vw, 3rem); border-bottom: 1px solid var(--line); }
+    header a { font-weight: 750; text-decoration: none; }
+    .layout { max-width: 90rem; margin: auto; display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
+    aside { border-right: 1px solid var(--line); padding: 1.5rem 1rem; }
+    nav { position: sticky; top: 1.5rem; }
+    nav a { display: block; padding: .45rem .65rem; border-radius: .45rem; text-decoration: none; }
+    nav a:hover, nav a[aria-current] { background: var(--wash); }
+    label { display: block; font-weight: 650; margin-bottom: .35rem; }
+    input { width: 100%; padding: .5rem; border: 1px solid #849387; border-radius: .45rem; font: inherit; }
+    .links { margin-top: 1rem; }
+    main { min-width: 0; padding: clamp(1rem, 5vw, 4rem); overflow-wrap: anywhere; }
+    .intro { background: var(--wash); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 4vw, 2.5rem); }
+    h1 { font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.045em; line-height: 1.08; margin: 0 0 1rem; }
+    .meta { color: var(--muted); margin-bottom: 0; }
+    section { scroll-margin-top: 1rem; margin-top: 2.5rem; }
+    section h2 { border-bottom: 1px solid var(--line); padding-bottom: .45rem; letter-spacing: -.025em; }
+    code { background: var(--wash); border-radius: .25rem; padding: .1em .25em; }
+    pre, .table { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; vertical-align: top; padding: .65rem; border-bottom: 1px solid var(--line); }
+    th { background: var(--wash); }
+    @media (max-width: 48rem) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      aside { border-right: 0; border-bottom: 1px solid var(--line); }
+      nav { position: static; }
+      nav a { display: inline-block; }
+    }
+  </style>
+</head>
+<body>
+  <header><a href="#report">Tugboat · Bootstrap review</a></header>
+  <div class="layout">
+    <aside>
+      <nav aria-label="Report sections">
+        <div id="search-controls" hidden>
+          <label for="search">Search report</label>
+          <input id="search" type="search" autocomplete="off">
+          <small id="results" role="status"></small>
+        </div>
+        <div class="links">
+          <a href="#start">Start here</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#patterns">Coding style and patterns</a>
+          <a href="#risks">Risks and checks</a>
+          <a href="#decisions">Decisions and gaps</a>
+        </div>
+      </nav>
+    </aside>
+    <main id="report">
+      <div class="intro">
+        <h1>{{TITLE}}</h1>
+        <p class="meta">{{STATUS}} · {{SCOPE}}</p>
+        <p class="meta">Revision <code>{{REVISION}}</code></p>
+      </div>
+      <section id="start"><h2>Start here</h2>{{START}}</section>
+      <section id="architecture"><h2>Architecture</h2>{{ARCHITECTURE}}</section>
+      <section id="patterns"><h2>Coding style and patterns</h2>{{PATTERNS}}</section>
+      <section id="risks"><h2>Risks and checks</h2>{{RISKS}}</section>
+      <section id="decisions"><h2>Decisions and gaps</h2>{{DECISIONS}}</section>
+    </main>
+  </div>
+  <script>
+    const search = document.querySelector('#search');
+    const results = document.querySelector('#results');
+    const links = [...document.querySelectorAll('nav a')];
+    const sections = links.map(link => document.getElementById(link.hash.slice(1)));
+    const sectionText = sections.map(section => section.textContent.toLowerCase());
+
+    function markCurrentSection() {
+      for (const link of links) {
+        if (link.hash === location.hash) {
+          link.setAttribute('aria-current', 'location');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      }
+    }
+
+    search.addEventListener('input', () => {
+      const query = search.value.trim().toLowerCase();
+      let matches = 0;
+      sections.forEach((section, index) => {
+        const matchesQuery = sectionText[index].includes(query);
+        section.hidden = !matchesQuery;
+        links[index].hidden = !matchesQuery;
+        if (matchesQuery) matches += 1;
+      });
+      results.textContent = query ? matches + ' of ' + sections.length + ' sections match' : '';
+    });
+
+    window.addEventListener('hashchange', markCurrentSection);
+    markCurrentSection();
+    document.querySelector('#search-controls').hidden = false;
+  </script>
+</body>
+</html>
