@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.82.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.83.0
 tug version
 ```
 
@@ -411,6 +411,21 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a hook as "deny"), `3` command not built yet.
 
 ## Bootstrap an app
+
+### Ask the coding agent in chat
+
+Tugboat 0.83.0 adds the `tug-bootstrap` skill. Run `tug update` if you have an earlier version.
+After `tug sync` installs the skills, open a new chat in the app checkout. Type **Bootstrap the project**.
+For one module, try **Bootstrap Sources/Cart and explain how to add a new screen**.
+If the tool cannot find the skill, type **Read .claude/skills/tug-bootstrap/SKILL.md and bootstrap the project**.
+
+The [tug-bootstrap skill](src/tugboat/skills/tug-bootstrap/SKILL.md) uses the current coding agent and its source access.
+It traces real features and failures, compares style across modules and checks tests and team guidance.
+The [guide template](src/tugboat/skills/tug-bootstrap/assets/report.md) includes file references, exceptions, risks and gaps in coverage.
+The agent saves a local draft under `.tugboat/capture/bootstrap/` when possible.
+It does not create a scan record, adopt rules or publish notes.
+
+### Run the scanner in Terminal
 
 Version 0.76.0 adds shared history to private analysis and team review. Run `tug update` if you have an earlier version.
 Bootstrap reads a committed snapshot of one registered app. It never runs on join, sync, update or session start.
@@ -2457,7 +2472,7 @@ Changed in the team repo since this repo's last sync (bb959ef to 9e2ae27):
 | File | What it is |
 |---|---|
 | `.claude/rules/tugboat.md` | The instruction file. It tells the agent where the team content is and how to use it, and lists the rules that apply in this repo. |
-| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-options`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-story-report`, `tug-suggest-rule`. A team skill with the same name replaces one. |
+| `.claude/skills/<name>/` | Each skill from the team repo that fits the repo's platform, and the skills that ship with Tugboat: `tug-acceptance-report`, `tug-analyse-code`, `tug-bootstrap`, `tug-bug-learning`, `tug-capture-notes`, `tug-change-log`, `tug-checkpoint`, `tug-criteria-source`, `tug-decision-record`, `tug-inversion-report`, `tug-options`, `tug-pick-story`, `tug-post-comment`, `tug-pr-status`, `tug-qa-pack`, `tug-setup-check`, `tug-story-ready`, `tug-story-report`, `tug-suggest-rule`. A team skill with the same name replaces one. |
 | `.claude/agents/<name>.md` | Each approved agent definition from the team repo |
 | `.claude/settings.local.json` | Tugboat adds two hooks here: one starts each session with a sync, one checks each action before the agent makes it. It also adds one "ask" rule for each protected path. |
 
