@@ -62,6 +62,14 @@ def load(repo: Path) -> Register:
         return Register(None, f"the AI tool register {FILE} was not loaded: {str(error).replace(str(file), FILE)}")
 
 
+def approval_warning(surface: str) -> str:
+    """Use only built-in names and commands in the developer's notification."""
+    return (
+        f"{observed.NAMES[surface]} is not approved by your team. Hook setup and sync do not grant approval. "
+        f"Run tug setup {surface} in Terminal to request team approval. Type 'request' when prompted."
+    )
+
+
 def approval(register: Register, surface: str) -> str:
     """Describe only the agent tool entry. Hook trust, model access and AI policy are separate."""
     name = observed.NAMES[surface]
@@ -75,10 +83,7 @@ def approval(register: Register, surface: str) -> str:
         status = "the team lists Codex as an approved agent tool" if surface == observed.CODEX else "approved by the team"
     else:
         prefix = "Codex bootstrap: " if surface == observed.CODEX else "Team approval: "
-        message = (
-            f"{prefix}{name} is not approved. Hook setup and sync do not grant approval. "
-            f"Run tug setup {surface} in Terminal to request team approval."
-        )
+        message = prefix + approval_warning(surface)
         if surface == observed.CODEX:
             message += (
                 f' Maintainers can propose adding {{"id":"codex","name":"Codex"}} to agent_tools in {FILE} '

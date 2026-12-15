@@ -4,7 +4,7 @@ import stat
 import unittest
 from unittest import mock
 
-from tugboat import apprepo, appsync, formats, frontmatter, hook, hostfiles, settingsmerge, sync
+from tugboat import aitools, apprepo, appsync, formats, frontmatter, hook, hostfiles, observed, settingsmerge, sync
 from tugboat.settingsmerge import HookSpec
 
 from test_formats import AGENT
@@ -276,6 +276,61 @@ class SessionStartHookTests(HostCase):
     def payload(self, **fields):
         return json.dumps({"hook_event_name": "SessionStart", "cwd": os.fspath(self.app), **fields})
 
+    def set_tools(self, *tools):
+        self.push(aitools.FILE, json.dumps({
+            "schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry(tool) for tool in tools],
+            "models": [], "mcp_servers": [],
+        }))
+
+    def startup(self, tool):
+        fields = {"transcript_path": "/tmp/transcript"} if tool == observed.CLAUDE else {}
+        env = {"AI_AGENT": "github_copilot_vscode_agent" if tool == observed.COPILOT_VSCODE else ""}
+        with mock.patch.dict(os.environ, env), mock.patch("tugboat.hook.parse_team_repo_address", return_value=self.address):
+            return json.loads(hook.session_start(self.payload(source="startup", session_id="existing", **fields)))
+
+    def test_existing_hooks_warn_only_for_the_active_tool_until_a_successful_sync_includes_it(self):
+        self.assertTrue(appsync.run(self.app, self.address).rules_synced)
+        settings = self.settings.read_bytes()
+        self.set_tools(observed.CODEX)
+        approved = [observed.CODEX]
+        for tool in (observed.CLAUDE, observed.COPILOT_CLI, observed.COPILOT_VSCODE):
+            with self.subTest(tool=tool):
+                output = self.startup(tool)
+                context = output["additionalContext"]
+                self.assertEqual(output["hookSpecificOutput"]["additionalContext"], context)
+                self.assertIn(f"{observed.NAMES[tool]} is not approved by your team", context)
+                self.assertIn(f"Run tug setup {tool} in Terminal", context)
+                self.assertIn("Type 'request'", context)
+                self.assertEqual(context.count("is not approved"), 1)
+                if tool == observed.CLAUDE:
+                    self.assertIn("tug setup claude-code", output["systemMessage"])
+                else:
+                    self.assertIn("Show the developer this warning", context)
+                approved.append(tool)
+                self.set_tools(*approved)
+                output = self.startup(tool)
+                self.assertNotIn("systemMessage", output)
+                self.assertNotIn("is not approved", output["additionalContext"])
+                self.assertNotIn("Codex bootstrap", output["additionalContext"])
+                self.assertEqual(self.settings.read_bytes(), settings)
+        self.assertEqual(self.status(), "")
+
+    def test_empty_invalid_and_outdated_registers_do_not_trigger_approval_requests(self):
+        appsync.run(self.app, self.address)
+        self.set_tools()
+        self.assertNotIn("systemMessage", self.startup(observed.CLAUDE))
+        self.push(aitools.FILE, "{}")
+        invalid = self.startup(observed.CLAUDE)
+        self.assertNotIn("systemMessage", invalid)
+        self.assertIn("sync incomplete", invalid["additionalContext"])
+        self.set_tools(observed.COPILOT_CLI)
+        self.assertIn("systemMessage", self.startup(observed.CLAUDE))
+        os.rename(self.remote, self.tmp / "unplugged.git")
+        offline = self.startup(observed.CLAUDE)
+        self.assertNotIn("systemMessage", offline)
+        self.assertNotIn("Type 'request'", offline["additionalContext"])
+        self.assertIn("sync incomplete", offline["additionalContext"])
+
     def test_outside_a_tugboat_repo_the_hook_says_nothing(self):
         self.assertEqual(hook.session_start(self.payload()), "")
         self.assertEqual(hook.session_start(json.dumps({"cwd": os.fspath(self.tmp)})), "")
@@ -328,6 +383,13 @@ class SessionStartHookTests(HostCase):
         output = json.loads(hook.context_output("x" * 20000))
         self.assertLessEqual(len(output["additionalContext"]), hook.MAX_CONTEXT)
         self.assertTrue(output["additionalContext"].endswith("[The report was cut short here.]"))
+
+    def test_tool_warning_survives_a_long_report_without_displacing_the_task_brief(self):
+        warning = aitools.approval_warning(observed.COPILOT_VSCODE)
+        text = hook.session_text("x" * 20000, "Current task", notice=warning)
+        self.assertLessEqual(len(text), hook.MAX_CONTEXT)
+        self.assertIn(warning, text)
+        self.assertTrue(text.endswith("Current task"))
 
     def test_the_hook_command_exits_zero_and_an_unknown_event_is_a_usage_error(self):
         with mock.patch("sys.stdin") as stdin:

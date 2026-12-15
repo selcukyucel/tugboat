@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import aitools, aiuse, ciworkflows, codexhooks, hostfiles, paths, profile, releases, repolist, stories, sync, teamcopy
+from tugboat import aitools, aiuse, ciworkflows, codexhooks, hostfiles, observed, paths, profile, releases, repolist, stories, sync, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.version import Version, installed_version, parse_version
@@ -123,6 +123,33 @@ def _records(address: TeamRepoAddress, *, quick: bool, reached: bool) -> tuple[s
     return tuple(lines)
 
 
+class SessionApproval(NamedTuple):
+    context: str = ""
+    system_message: str = ""
+
+
+def session_approval(result: AppSync, surface: str) -> SessionApproval:
+    """Only a fresh sync can establish that the active tool is excluded."""
+    if not result.rules_synced:
+        label = "Codex bootstrap" if surface == observed.CODEX else f"{observed.NAMES[surface]} approval"
+        return SessionApproval(f"{label}: sync incomplete. Run tug sync to verify current team approval.")
+
+    register = aitools.load(result.repo)
+    # Preserve the Codex bootstrap instructions, even when there is no warning.
+    context = aitools.codex_bootstrap(register, show_skill=True) if surface == observed.CODEX else ""
+    if register.problem:
+        return SessionApproval(context or aitools.approval(register, surface))
+    if not register.excludes(surface):
+        return SessionApproval(context)
+
+    warning = aitools.approval_warning(surface)
+    context = context or warning
+    if surface in (observed.COPILOT_CLI, observed.COPILOT_VSCODE):
+        # The shared Copilot hook delivers context to the agent.
+        return SessionApproval(f"Show the developer this warning once in your first reply. {context}")
+    return SessionApproval(context, warning)
+
+
 def render(result: AppSync, *, codex: bool | None = None) -> str:
     lines = []
     if result.minimum is not None:
@@ -132,15 +159,12 @@ def render(result: AppSync, *, codex: bool | None = None) -> str:
             "Update it with `tug update`. Until then Tugboat opens no pull request in the team repo and publishes no task record."
         )
     lines.append(sync.render(result.sync))
-    # Sync-only Codex hooks call the ordinary CLI. Native hooks identify the session directly.
+    # The original sync-only Codex hook calls the ordinary CLI. Native hooks supply their own notice.
     if codex is None:
         with contextlib.suppress(TugError, OSError):
             codex = bool(codexhooks.installed(result.repo))
     if codex:
-        if result.rules_synced:
-            lines.append(aitools.codex_bootstrap(aitools.load(result.repo), show_skill=True))
-        else:
-            lines.append("Codex bootstrap: sync incomplete. Run tug sync to verify current team approval.")
+        lines.append(session_approval(result, observed.CODEX).context)
     if result.copy is not None:
         lines.append(teamcopy.render(result.copy, result.repo))
     if result.host is not None:
