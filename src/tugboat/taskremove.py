@@ -102,10 +102,14 @@ class Removed(NamedTuple):
 # ------------------------------------------------------------------ reading
 
 
-def task_of(address: TeamRepoAddress, key: str) -> dict[str, str]:
-    """The task of a key, as its records hold it: from the saved stories, or from the key's own form."""
+def task_of(address: TeamRepoAddress, key: str, repo: Path | None = None) -> dict[str, str]:
+    """The task of a key, as its records hold it: from the saved stories, or from the key's own form.
+
+    In an app repo on GitHub, `311` and `#311` are that repo's issue 311.
+    """
     from tugboat import taskstart
 
+    key = taskstart.full_key(key, address, repo)
     try:
         if "/" in key and "#" not in key:  # work with no story: `owner/name/<minted ID>`
             return records._task({"tracker": "none", "key": key}, "the task", contract=2)
@@ -218,7 +222,7 @@ def _listed(address: TeamRepoAddress, task: Mapping[str, Any]) -> bool:
 
 def plan(address: TeamRepoAddress, key: str, *, repo: Path | None = None) -> Plan:
     """Find everything of one task, and say whether it can be removed now. Reads only, and needs no network."""
-    task = task_of(address, key)
+    task = task_of(address, key, repo)
     listing = _story_records(address, task)
     store = recordstore.folder(address)
     on_branch = expire._published(store) if recordstore.is_worktree(store) else set()

@@ -497,7 +497,7 @@ def held_task(repo: Path, address, key: str | None):  # noqa: ANN001, ANN201
     states = [state for stored in by_task.values()
               if (state := taskstate.compute(stored, stored[0].record["task"], now.repo, evidence_cutoff=cutoff)) is not None]
     if key is not None:
-        wanted = taskstart._task_of(key, address)
+        wanted = taskstart._task_of(key, address, repo)
         states = [state for state in states if state.task == wanted]
     mine = [shown for shown in brief.choose(states, now) if shown.mine]
     return (mine[0].state, now) if mine else None

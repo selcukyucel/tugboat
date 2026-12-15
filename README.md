@@ -113,7 +113,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.81.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.82.0
 tug version
 ```
 
@@ -2129,9 +2129,16 @@ The history command never feeds records into the active brief.
 Remove a task that was started by mistake, or that the team no longer wants in its records.
 
 ```sh
-tug task remove --check SHOP-123    # shows what would go. Changes nothing.
-tug task remove SHOP-123            # shows the same review, asks, then removes it
+tug task remove --check SHOP-123                 # shows what would go. Changes nothing.
+tug task remove SHOP-123                         # shows the same review, asks, then removes it
+tug task remove --check 'acme/shop-ios#311'      # a GitHub issue. Keep the quotes in zsh.
+tug task remove --check 311                      # the same issue, inside the acme/shop-ios app repo
 ```
+
+The key is the story key. Use `SHOP-123` for Jira and `owner/repo#123` for GitHub.
+Inside an app repo on GitHub, the issue number alone, `311` or `#311`, means that repo's issue.
+A repository alone, such as `acme/shop-ios`, names no task. Tugboat says so and shows the form to use.
+The same keys work for `tug task start`, `release`, `resume`, `recover`, `overlap` and `trace`.
 
 The review lists each item before you confirm:
 
