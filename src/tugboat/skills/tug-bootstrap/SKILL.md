@@ -9,6 +9,14 @@ Use the current coding agent to produce one evidence-based guide for the next de
 Start only on request. A question about bootstrap needs an explanation.
 Do not run `tug bootstrap` or read its private runs. That workflow requires a maintainer in Terminal.
 
+## Before reading app source in Codex
+
+1. Check **Approved AI tools** in `.claude/rules/tugboat.md`. Use the Codex bootstrap status from the latest successful sync.
+2. If sync failed or the register is unreadable, report the problem before continuing. Wait for a successful sync.
+3. If the team excludes Codex, stop before reading source. Show the maintainer instructions from the status message.
+4. Check the team's AI policy and model restrictions independently. The **Approved agents** section describes specialist agents, not coding tools.
+5. When permitted, generate the guide in this Codex chat. Hook trust and task checkpoint support are separate from team approval.
+
 ## Set the scope
 
 1. Check `.claude/rules/tugboat.md` for the team's AI policy, permitted tools and rules before reading source.

@@ -195,7 +195,10 @@ def _developer(repo: Path, address: TeamRepoAddress, surface: str | None, resume
     if resume and step in ("ready", "command") and (not position or position.surface != surface):
         onboarding_progress.save(repo, address, "verify", surface)
     if step == "ready":
-        print(f"Ready for a development session with {observed.NAMES[surface]}.")
+        if surface == observed.CODEX:
+            print("Codex hooks are ready. Check the separate Codex bootstrap result for team approval.")
+        else:
+            print(f"Ready for a development session with {observed.NAMES[surface]}.")
         print("This check does not verify a build, tracker access or signing authority.")
     elif step == "configure" and resume:
         return setup.run(repo, surface)

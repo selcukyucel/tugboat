@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 import tugboat
-from tugboat import codexhooks, doctor, remove
+from tugboat import aitools, appsync, codexhooks, doctor, remove
 
 from test_questions import Commands
 from test_taskstart import StartCase
@@ -53,10 +53,43 @@ class CodexHooks(Commands, StartCase):
                              capture_output=True, timeout=hook["timeout"])
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("Tugboat sync report for Codex", run.stdout)
+        self.assertIn("Codex is not approved", run.stdout)
+        self.assertIn('{"id":"codex","name":"Codex"}', run.stdout)
+        self.assertIn("permissions/ai-tools.json", run.stdout)
         self.assertIn(identifier, run.stdout)
         self.assertEqual(json.loads(old.read_text())["tool_version"], tugboat.__version__)
         self.assertEqual(before, self.file.read_bytes())
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")
+
+    def test_bootstrap_approval_follows_the_synced_register_independently_of_hook_trust(self):
+        def setup_check():
+            code, out, err = self.tug(self.ios, "setup", "codex", "--check")
+            self.assertEqual((code, err), (0, ""))
+            return out
+
+        self.assertIn("Codex is not approved", setup_check())
+        self.assertFalse(self.file.exists())
+        self.native()
+        self.assertIn("Codex is not approved", self.cli("status"))
+        before = self.file.read_bytes()
+        register = aitools.load(self.ios).entries
+        register["agent_tools"].append({"id": "codex", "name": "OpenAI Codex"})
+        self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
+        self.push(aitools.FILE, json.dumps(register))
+        self.assertIn("Codex is not approved", setup_check())
+        start = self.invoke("SessionStart", source="startup")
+        self.assertEqual(start.returncode, 0, start.stderr)
+        context = json.loads(start.stdout)["hookSpecificOutput"]["additionalContext"]
+        for text in (context, setup_check(), self.cli("status"), (self.ios / ".claude/rules/tugboat.md").read_text()):
+            self.assertIn("lists Codex as an approved agent tool", text)
+            self.assertNotIn("Codex is not approved", text)
+        self.assertIn(".claude/skills/tug-bootstrap/SKILL.md", context)
+        self.assertTrue((self.ios / ".claude/skills/tug-bootstrap/assets/report.md").is_file())
+        self.assertEqual(before, self.file.read_bytes())
+        result = appsync.run(self.ios, self.address)
+        offline = appsync.render(result._replace(sync=result.sync._replace(ok=False, error="offline")))
+        self.assertIn("Codex bootstrap: sync incomplete", offline)
+        self.assertNotIn("lists Codex as an approved agent tool", offline)
 
     def test_ownership_and_idempotence(self):
         self.file.parent.mkdir()

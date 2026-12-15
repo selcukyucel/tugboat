@@ -217,6 +217,9 @@ An untested checkpoint does not block setup. Codex checkpoints require team repo
 
 ### Codex hooks
 
+**Team approval for bootstrap** is separate from hook trust and sync. Run `tug setup codex --check` to inspect the local register.
+If Codex is excluded, follow [Enable bootstrap in Codex](docs/bootstrap.md#enable-bootstrap-in-codex).
+
 A hook runs a command at a specific point in a Codex session. Tugboat installs hooks for one app checkout.
 Version 0.71.0 adds native Codex hooks. An existing sync-only hook continues to work after an update.
 Use the full installation below to add command checks and checkpoints.
@@ -424,6 +427,9 @@ It traces real features and failures, compares style across modules and checks t
 The [guide template](src/tugboat/skills/tug-bootstrap/assets/report.md) includes file references, exceptions, risks and gaps in coverage.
 The agent saves a local draft under `.tugboat/capture/bootstrap/` when possible.
 It does not create a scan record, adopt rules or publish notes.
+
+For Codex, check [team approval](docs/bootstrap.md#enable-bootstrap-in-codex) first.
+The starter register lists Claude Code and Copilot. A maintainer can propose Codex through a team repository pull request.
 
 ### Run the scanner in Terminal
 

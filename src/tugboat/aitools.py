@@ -41,6 +41,27 @@ def load(repo: Path) -> Register:
         return Register(None, f"the AI tool register {FILE} was not loaded: {str(error).replace(str(file), FILE)}")
 
 
+def codex_bootstrap(register: Register, *, show_skill: bool = False) -> str:
+    """Describe only the agent tool entry. Hook trust, model access and AI policy are separate."""
+    if register.problem:
+        return f"Codex bootstrap: cannot check approval. Repair {FILE} in the team repo and run tug sync."
+    tools = register.entries["agent_tools"] if register.entries else []
+    if not tools:
+        status = "no agent tool restrictions in the register"
+    elif any(tool["id"] == "codex" for tool in tools):
+        status = "the team lists Codex as an approved agent tool"
+    else:
+        return (
+            "Codex bootstrap: Codex is not approved. Hook setup and sync do not grant approval. "
+            f'Maintainers can propose adding {{"id":"codex","name":"Codex"}} to agent_tools in {FILE} '
+            "through a team repo pull request. After review and merge, run tug sync and start a new Codex chat."
+        )
+    message = f"Codex bootstrap: {status}. Check the team's AI policy and model list."
+    if show_skill:
+        message += ' For "Bootstrap the project", follow .claude/skills/tug-bootstrap/SKILL.md on request only.'
+    return message
+
+
 def match_server(register: dict[str, Any], *, url: str | None = None, command: list[str] | None = None) -> dict[str, Any] | None:
     """The register entry that approves one configured MCP server. None when no entry does.
 
@@ -77,6 +98,7 @@ def render(register: Register) -> str:
     lines = ["## Approved AI tools", ""]
     if register.entries is None:
         lines.append(f"No list of approved AI tools is in use. Not loaded: {register.problem}." if register.problem else "The team repo has no list of approved AI tools.")
+        lines.append(codex_bootstrap(register))
         return "\n".join(lines) + "\n"
     lines += [f"The team's list of approved AI tools is `{COPY_PATH}`, from the team repo revision named above.", ""]
     for group, label in GROUPS:
@@ -89,5 +111,7 @@ def render(register: Register) -> str:
         "",
         "A list above is the whole list. Do not add, set up, or suggest an agent tool, a model, or an MCP server that is not on it.",
         "A new one is a pull request in the team repo, which a person approves. You cannot approve one.",
+        "",
+        codex_bootstrap(register),
     ]
     return "\n".join(lines) + "\n"

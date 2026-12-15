@@ -55,8 +55,10 @@ class DeveloperReadinessTests(SetupCase):
         onboarding_progress.save(self.ios, self.address, "later")
         before = self.config_file.stat().st_mtime_ns
         out = self.ok(self.ios, "--resume", answers=["1"])
-        self.assertIn("Ready for a development session", out)
-        self.assertIn("Ready for a development session", self.check())
+        self.assertIn("Codex hooks are ready", out)
+        self.assertIn("Codex is not approved", out)
+        self.assertNotIn("Ready for a development session", out)
+        self.assertIn("Codex hooks are ready", self.check())
         self.assertFalse(self.log.exists())
         self.assertEqual(self.config_file.stat().st_mtime_ns, before)
 
@@ -74,19 +76,19 @@ class DeveloperReadinessTests(SetupCase):
             observed.record_hook(self.ios, "codex", "session_start", "s", sync_ok=True)
             self.assertIn("Ask Codex to run git status", self.check())
             observed.record_hook(self.ios, "codex", "command_check", "s")
-            self.assertIn("Ready for a development session", self.check())
+            self.assertIn("Codex hooks are ready", self.check())
             self.assertNotIn("Ready for a development session", self.check("--tool", "claude-code"))
             with mock.patch("tugboat.brief.signing_account", return_value="kim"):
-                self.assertNotIn("Ready for a development session", self.check())
+                self.assertNotIn("Codex hooks are ready", self.check())
                 self.assertIn("No matching session", self.check("--tool", "codex"))
-            self.assertIn("Ready for a development session", self.check())
+            self.assertIn("Codex hooks are ready", self.check())
             self.push("README.md", "team changed")
             self.assertTrue(self.sync().ok)
             self.assertIn("Run tug sync", self.check())
             self.assertTrue(appsync.run(self.ios, self.address).rules_synced)
             self.assertIn("No matching session", self.check())
             self.observe()
-            self.assertIn("Ready for a development session", self.check())
+            self.assertIn("Codex hooks are ready", self.check())
 
     def test_failed_sync_cannot_pass_and_repair_requires_a_person(self):
         self.connect()
@@ -95,7 +97,7 @@ class DeveloperReadinessTests(SetupCase):
         sync._write_state(self.address, dict(saved, last_error="offline"))
         with mock.patch.object(appsync, "run", side_effect=AssertionError("unexpected sync")):
             self.assertIn("last sync failed", self.check())
-            self.assertNotIn("Ready for a development session", self.ok(self.ios, "--resume"))
+            self.assertNotIn("Codex hooks are ready", self.ok(self.ios, "--resume"))
             self.ok(self.ios, "--resume", answers=["n"])
         self.assertEqual(sync.read_state(self.address)["last_error"], "offline")
         self.ok(self.ios, "--resume", answers=["y"])
@@ -123,8 +125,8 @@ class DeveloperReadinessTests(SetupCase):
             return {file: file.read_bytes() for folder in (self.ios / ".tugboat", paths.tug_home() / "onboarding")
                     for file in folder.rglob("*") if file.is_file()}
         before = snapshot()
-        self.assertIn("Ready for a development session", self.ok(self.ios, "--resume", answers=[]))
-        self.assertIn("Ready for a development session", self.ok(self.ios, "--resume"))
+        self.assertIn("Codex hooks are ready", self.ok(self.ios, "--resume", answers=[]))
+        self.assertIn("Codex hooks are ready", self.ok(self.ios, "--resume"))
         code, _, err = self.init(self.ios, "--resume", "--team-repo", "git@github.com:acme/other.git", answers=[])
         self.assertEqual(code, 1)
         self.assertIn("different team", err)
@@ -155,7 +157,7 @@ class DeveloperReadinessTests(SetupCase):
         self.assertFalse(marker.exists())
         self.ok(self.ios, "--resume", answers=["y"])
         self.assertEqual(marker.read_bytes(), original)
-        self.assertIn("Ready for a development session", self.check())
+        self.assertIn("Codex hooks are ready", self.check())
         self.assertFalse(self.log.exists())
 
     def test_no_tool_can_reuse_another_checkout(self):
