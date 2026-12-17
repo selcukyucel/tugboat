@@ -501,7 +501,9 @@ The [tug-bootstrap skill](src/tugboat/skills/tug-bootstrap/SKILL.md) uses the cu
 It traces real features and failures, compares style across modules and checks tests and team guidance.
 The [guide template](src/tugboat/skills/tug-bootstrap/assets/report.md) includes file references, exceptions, risks and gaps in coverage.
 The agent saves a local draft under `.tugboat/capture/bootstrap/` when possible. It links to an offline HTML review with section navigation and search.
-It does not create a scan record, adopt rules or publish notes.
+It does not create a scan record, adopt rules or publish the guide.
+At the end, the agent offers selected findings as team notes through `tug-capture-notes`, and missing rules through `tug-suggest-rule`.
+You choose each one, and a team reviewer merges the pull request.
 
 For Codex, check [team approval](docs/bootstrap.md#enable-bootstrap-in-codex) first.
 The starter register lists Claude Code and Copilot. A maintainer can propose Codex through a team repository pull request.
