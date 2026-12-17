@@ -4,7 +4,9 @@ For a developer guide, ask the coding agent to **bootstrap the project**.
 The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current agent to analyse code.
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 You can ask the agent to resume a partial guide at the same revision.
-Use `tug-capture-notes` separately to propose selected findings for team review.
+The guide stays private. At the end, the agent offers up to ten findings as team notes and up to three missing rules.
+You choose each one. Notes go through `tug-capture-notes` and rules through `tug-suggest-rule`, both as team pull requests.
+The offer leaves out security weaknesses, unchecked claims and differences from existing rules.
 
 ## Enable bootstrap in Codex
 

@@ -321,6 +321,18 @@ class AgentTests(CaptureCase):
         self.assertEqual(self.proposed_files(), [f"knowledge/{name}"])
         self.assertEqual(guide.read_text(encoding="utf-8"), text)
 
+    def test_bootstrap_offers_selected_notes_and_rules_but_never_the_guide(self):
+        _, body = frontmatter.parse((self.ios / ".claude/skills/tug-bootstrap/SKILL.md").read_text(encoding="utf-8"))
+        offer = body.split("## Offer team notes and rules", 1)[1]
+        for expected in ("Draft nothing for the team before the developer answers.", "follow `tug-capture-notes`", "follow `tug-suggest-rule`",
+                         "Leave out security weaknesses", "A difference from an existing rule or decision is not a rule candidate.",
+                         "`git merge-base --is-ancestor COMMIT origin/HEAD`", "Ask which ones to share."):
+            self.assertIn(expected, offer)
+        self.assertIn("8. Offer team notes and rule suggestions as described in the last section.", body)
+        self.assertIn("Never publish the guide itself.", body)
+        for skill in ("tug-capture-notes", "tug-suggest-rule"):
+            self.assertTrue((self.ios / f".claude/skills/{skill}/SKILL.md").is_file())
+
     def test_the_agent_gets_the_skill_and_is_told_not_to_stop_the_work_for_a_note(self):
         text = (self.ios / ".claude/rules/tugboat.md").read_text(encoding="utf-8")
         self.assertIn("Do not stop the work to write a note. When the developer asks to capture what was learned, use the skill `tug-capture-notes`", text)
