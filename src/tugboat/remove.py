@@ -40,7 +40,7 @@ UNPUBLISHED_CHOICES = (KEEP, DELETE)
 NOTHING = "Nothing was removed."
 CAPTURE = "capture"  # the folder under `.tugboat/` that holds drafts
 CAPTURE_STATE = "capture.json"
-GENERATED_ROOT = ".claude/"  # every generated file is under it
+GENERATED_ROOT = ".claude/"
 MAX_NAMED = 4
 # What becomes of a workflow that calls a CI check.
 CALLER_REMOVE, CALLER_COMMITTED, CALLER_CHANGED = "remove", "committed", "changed"
@@ -99,7 +99,7 @@ def _tracked(repo: Path, candidates: list[str]) -> set[str]:
 def _inside(repo: Path, path: str) -> bool:
     """True for a path that Tugboat could have generated and that really lies inside the repo."""
     parts = path.split("/")
-    if not path.startswith(GENERATED_ROOT) or os.path.isabs(path) or any(part in {"", ".", ".."} for part in parts):
+    if not hostfiles.safe_target(repo, path) or os.path.isabs(path) or any(part in {"", ".", ".."} for part in parts):
         return False
     # A folder on the way that is a link must not lead the deletion out of the repo.
     top = os.path.realpath(repo)
@@ -170,7 +170,8 @@ def read_plan(repo: Path) -> Plan:
     listed: dict[str, str | None] = dict(manifest) if manifest else dict.fromkeys(_from_patterns(repo, excludes))
     present = [path for path in listed if _inside(repo, path) and ((repo / path).is_file() or (repo / path).is_symlink())]
     tracked = _tracked(repo, present)
-    generated = [path for path in present if path not in tracked]
+    generated = [path for path in present if path not in tracked
+                 and (path.startswith(GENERATED_ROOT) or _digest(repo / path) == listed[path])]
     edited = [path for path in generated if listed[path] is not None and _digest(repo / path) != listed[path]]
     codex = False
     with contextlib.suppress(TugError):
@@ -233,7 +234,7 @@ def render_plan(found: Plan) -> str:
         parts += [_count(found.rules, "permission rule")] if found.rules else []
         lines.append(f"- Tugboat's {' and '.join(parts)} in {settings}. Settings of your own in that file stay. The file is deleted when it holds nothing else.")
     if found.generated:
-        lines.append(f"- {_count(len(found.generated), 'generated file')} under .claude/: {_named(found.generated)}")
+        lines.append(f"- {_count(len(found.generated), 'generated file')}: {_named(found.generated)}")
         if found.edited:
             were = "was" if len(found.edited) == 1 else "were"
             lines.append(f"  {len(found.edited)} of them {were} changed after Tugboat wrote {'it' if len(found.edited) == 1 else 'them'}, and {'goes' if len(found.edited) == 1 else 'go'} too: {_named(found.edited)}")
@@ -367,7 +368,7 @@ def execute(found: Plan, unpublished: str | None = None) -> Result:
             continue
         _prune_empty(target.parent, repo)
     if removed:
-        done.append(f"deleted {_count(removed, 'generated file')} under .claude/")
+        done.append(f"deleted {_count(removed, 'generated file')}")
 
     for path, what in found.callers:
         if what != CALLER_REMOVE:

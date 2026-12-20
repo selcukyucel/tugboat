@@ -141,7 +141,7 @@ class ReadyTests(DoctorCase):
             "iOS toolchain: Xcode 26.3 is selected.",
             "The clone of the team repo acme/team is on 'main' at revision",
             "the newest this machine has fetched",
-            "under `.claude/` are as Tugboat wrote them.",
+            "agent tool files are as Tugboat wrote them.",
             f"the `tug` they call is there ({self.bin / 'tug'}).",
             "Git ignores everything Tugboat generated in this repo.",
             "This repo is in the approved project profile of 'team' as acme/shop-ios (iOS).",
@@ -156,7 +156,7 @@ class ReadyTests(DoctorCase):
         session = out[out.index("== Observed in a session") :]
         for name in ("Claude Code", "GitHub Copilot CLI", "GitHub Copilot in VS Code"):
             self.assertIn(f"- {name} has not been checked inside a session in this repo, so whether its hooks really run is not known.", session)
-        self.assertEqual(out.splitlines()[-1], "Nothing failed. 5 things could not be tested, so this is not a full pass.")
+        self.assertEqual(out.splitlines()[-1], "Nothing failed. 8 things could not be tested, so this is not a full pass.")
 
     def test_the_four_results_are_reported_apart_and_a_failure_comes_first(self):
         (self.ios / ".claude/agents/mine.md").write_text("mine\n", encoding="utf-8")
@@ -312,7 +312,7 @@ class RepoTests(DoctorCase):
         rules.write_text("changed\n", encoding="utf-8")
         (self.ios / ".claude/agents/reviewer.md").unlink()
         failed = self.group(self.doctor(self.ios)[1], "Failed")
-        self.assertIn("2 agent tool files under `.claude/` are missing or changed: .claude/agents/reviewer.md, .claude/rules/tugboat.md.", failed)
+        self.assertIn("2 agent tool files are missing or changed: .claude/agents/reviewer.md, .claude/rules/tugboat.md.", failed)
 
     def test_a_copy_that_is_behind_what_the_machine_fetched_fails(self):
         self.push("README.md", "newer\n")

@@ -94,7 +94,7 @@ def candidate_base(repo: Path, state, default_branch: str | None, *, allow_uncha
     return None
 
 
-def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> Prepared:  # noqa: ANN001
+def prepare(repo: Path, address, state, now, *, default_branch: str | None, surface: str | None = None) -> Prepared:  # noqa: ANN001
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
     from tugboat import brief, estate, featureflags, paths, taskstate
 
@@ -136,6 +136,9 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None) -> P
         "tracked": _tracked_state(repo),
         "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
+    if surface:
+        pending["review_surface"] = surface
+        pending["reviewer_digest"] = reviewer_digest(repo, surface)
     lines, found = _radar(repo, address, base)
     pending["radar_findings"] = found
     store_lines, store_found = _store(repo, base)
@@ -182,8 +185,28 @@ def _store(repo: Path, base: str) -> tuple[tuple[str, ...], list[dict[str, Any]]
     return tuple(storecheck.describe(items)), storecheck.findings(items)
 
 
-def reviewer_installed(repo: Path) -> bool:
-    return (repo / REVIEWER).is_file()
+def reviewer_installed(repo: Path, surface: str | None = None) -> bool:
+    return reviewer_digest(repo, surface) is not None
+
+
+def reviewer_digest(repo: Path, surface: str | None) -> str | None:
+    from tugboat import aitools, hostfiles, observed
+
+    register = aitools.load(repo)
+    if surface and (register.problem or register.excludes(surface)):
+        return None
+    path = REVIEWER
+    if surface == observed.CODEX:
+        if not register.lists_codex():
+            return None
+        path = f"{hostfiles.CODEX_AGENTS}/reviewer.toml"
+    if not hostfiles.safe_target(repo, path):
+        return None
+    try:
+        digest = hashlib.sha256((repo / path).read_bytes()).hexdigest()
+        return digest if hostfiles.read_manifest(repo).get(path) == digest else None
+    except OSError:
+        return None
 
 
 # ------------------------------------------------------------------ record
@@ -209,6 +232,10 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
 
     if pending is None:
         return Verdict(records.UNTESTED, "the analysis was not set up with `tug analysis prepare`, so what it reviewed is not known", [])
+    if "review_surface" in pending:
+        digest = reviewer_digest(repo, pending["review_surface"])
+        if not digest or pending.get("reviewer_digest") != digest:
+            return blocked("the approved reviewer is missing or changed since preparation", pending)
     report = require_object(given, "the review")
     require_exact_fields(report, required=frozenset({"complete", "files_reviewed", "findings", "reason"}), optional=frozenset({"feature_flags"}), label="the review")
     complete = require_bool(report["complete"], "complete")

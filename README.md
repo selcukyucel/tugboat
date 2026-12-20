@@ -251,6 +251,24 @@ It checks sync and tool calls separately for the same tool, session and checkout
 If sync fails, run `tug sync` to diagnose it. Start a new session after repair.
 An untested checkpoint does not block setup. Codex checkpoints require team repository contract 2.
 
+### Codex skills and agents
+
+When the team lists `codex` in `permissions/ai-tools.json`, `tug init` and `tug sync` install project skills in `.agents/skills/`.
+They install team agents in `.codex/agents/`. Both formats use the same platform filters and team overrides.
+The Codex startup hook points to the shared workflow in `.claude/rules/tugboat.md`. Tugboat leaves your `AGENTS.md` unchanged.
+
+Run `tug doctor` to compare the expected files with the installed files.
+File checks cannot confirm that a host discovered or ran an agent.
+The review skill requires an independent read-only reviewer. If the host cannot enforce these limits, the skill records a blocked review.
+
+To test discovery with installed Codex and Copilot CLIs, run the following command from the Tugboat source repository.
+
+```sh
+TUG_TEST_HOST_DISCOVERY=1 python -m unittest discover -s tests -p test_host_discovery.py
+```
+
+The tests use temporary projects. They skip missing executables and do not start a review.
+
 ### Codex hooks
 
 **Team approval for bootstrap** is separate from hook trust and sync. Run `tug setup codex --check` to inspect the local register.

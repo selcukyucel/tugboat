@@ -4,14 +4,15 @@ A definition is one Markdown file under `agents/` in the team repo. It
 states the agent's purpose, the tools it may use, and the rule IDs it
 applies. It changes only through a pull request in the team repo.
 
-Sync installs each definition into the app repo's `.claude/agents/`, which
-every agent tool reads, and lists them in the instruction file. A definition
+Sync installs Markdown definitions in `.claude/agents/` and, for approved
+Codex projects, TOML definitions in `.codex/agents/`. A definition
 that names rules of one platform only is installed in that platform's repos
 only, as a skill is.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import NamedTuple
 
@@ -38,13 +39,23 @@ class Agent(NamedTuple):
         """Where the definition is installed, relative to the app repo."""
         return f"{INSTALLED}/{self.name}.md"
 
-    def installed_text(self) -> str:
-        """The file an agent tool reads: the three fields every tool knows, then the instructions."""
+    def codex_text(self) -> str:
+        """Serialize strings as TOML basic strings, including quotes and newlines."""
+        instructions = f"Use only these team-approved tools: {', '.join(self.tools)}. Stop if unavailable.\n"
+        if self.name == "reviewer":
+            instructions += "Review independently in a read-only context. Never edit files or run commands.\n"
+        fields = {"name": self.name, "description": self.description, "developer_instructions": instructions + self._body()}
+        return "".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in fields.items()).replace(chr(127), "\\u007f")
+
+    def _body(self) -> str:
         body = self.text
         if self.rules:
             body += f"\n\nRules this agent applies: {', '.join(self.rules)}. Read each one from `{COPY}/policies/`.\n"
+        return body
+
+    def installed_text(self) -> str:
         header = {"name": self.name, "description": self.description, "tools": ", ".join(self.tools)}
-        return frontmatter.render(header, body)
+        return frontmatter.render(header, self._body())
 
 
 class Registry(NamedTuple):

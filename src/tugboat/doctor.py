@@ -44,7 +44,7 @@ PROGRAM_TIMEOUT = 15.0
 JAVA_HOME_FINDER = "/usr/libexec/java_home"  # on a Mac, it names the folder of an installed JDK of a version
 MAX_CONFIG_BYTES = 8 * 1024 * 1024
 MAX_NAMED = 8  # files or servers named in one line. The rest are counted.
-AGENT_FOLDERS = ((".claude/agents", ".md"), (".github/agents", ".agent.md"))
+AGENT_FOLDERS = ((".claude/agents", ".md"), (".github/agents", ".agent.md"), (hostfiles.CODEX_AGENTS, ".toml"))
 _VERSION = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 
 
@@ -520,6 +520,43 @@ def check_copy(repo: Path, address: TeamRepoAddress, state: dict[str, Any]) -> l
     return [Check(PASSED, f"The copy in `.tugboat/team/` holds revision {newest[:7]}, the newest this machine has fetched.")]
 
 
+def check_inventory(repo: Path, address: TeamRepoAddress) -> list[Check]:
+    units, problems = hostfiles.desired_units(repo, address)
+    expected = {path: data for unit in units for path, data in unit.files.items()}
+    manifest = hostfiles.read_manifest(repo)
+    register = aitools.load(repo)
+    checks = [Check(FAILED, problem) for problem in problems]
+    for surface, name in observed.NAMES.items():
+        codex = surface == observed.CODEX
+        if register.problem or register.excludes(surface) or (codex and not register.lists_codex()):
+            status = "unapproved" if register.excludes(surface) else "no explicit approval"
+            checks.append(Check(ADVISORY, f"{name}: approval unverified." if register.problem else f"{name}: {status}."))
+            continue
+        roots = (hostfiles.CODEX_SKILLS, hostfiles.CODEX_AGENTS) if codex else (hostfiles.SKILLS_FOLDER, hostfiles.AGENTS_FOLDER)
+        counts = []
+        for root, kind in zip(roots, ("skills", "agents")):
+            paths = [path for path in expected if path.startswith(root + "/")]
+            missing, changed = [], []
+            for path in paths:
+                if not hostfiles.safe_target(repo, path) or not (repo / path).is_file():
+                    missing.append(path)
+                    continue
+                try:
+                    same = (repo / path).read_bytes() == expected[path]
+                except OSError:
+                    same = False
+                if not same or manifest.get(path) != hashlib.sha256(expected[path]).hexdigest():
+                    changed.append(path)
+            for label, files in (("missing or unsafe", missing), ("changed or unmanaged", changed)):
+                if files:
+                    checks.append(Check(FAILED, f"{name}: {label} {kind}: {_named(files)}.", "Check conflicts and run `tug sync`."))
+            names = {path[len(root) + 1:].split("/")[0] for path in paths}
+            invalid = {path[len(root) + 1:].split("/")[0] for path in missing + changed}
+            counts.append(f"{len(names - invalid)} of {len(names)} expected {kind} installed")
+        checks.append(Check(UNTESTED, f"{name}: {', '.join(counts)}. Discovery and delegation unverified.", area=SESSION))
+    return checks
+
+
 def check_host_files(repo: Path) -> list[Check]:
     fix = "Run `tug sync` in this repo. It writes them again."
     manifest = hostfiles.read_manifest(repo)
@@ -529,14 +566,14 @@ def check_host_files(repo: Path) -> list[Check]:
     for path, digest in sorted(manifest.items()):
         file = repo / path
         try:
-            same = not file.is_symlink() and hashlib.sha256(file.read_bytes()).hexdigest() == digest
+            same = hostfiles.safe_target(repo, path) and hashlib.sha256(file.read_bytes()).hexdigest() == digest
         except OSError:
             same = False
         if not same:
             wrong.append(path)
     if wrong:
-        return [Check(FAILED, f"{_count(len(wrong), 'agent tool file')} under `.claude/` {'is' if len(wrong) == 1 else 'are'} missing or changed: {_named(wrong)}.", fix)]
-    return [Check(PASSED, f"The {_count(len(manifest), 'agent tool file')} under `.claude/` are as Tugboat wrote them.")]
+        return [Check(FAILED, f"{_count(len(wrong), 'agent tool file')} {'is' if len(wrong) == 1 else 'are'} missing or changed: {_named(wrong)}.", fix)]
+    return [Check(PASSED, f"The {_count(len(manifest), 'agent tool file')} are as Tugboat wrote them.")]
 
 
 def check_hooks(repo: Path) -> list[Check]:
@@ -756,6 +793,7 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
     checks += check_signing(address)
     checks += check_copy(repo, address, state)
     checks += check_host_files(repo)
+    checks += check_inventory(repo, address)
     checks += check_hooks(repo)
     try:
         if codexhooks.installed(repo):

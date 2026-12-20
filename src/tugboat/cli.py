@@ -2090,6 +2090,7 @@ def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    prepare.add_argument("--surface", choices=sorted(formats.SURFACES), help="check the reviewer for this host")
     record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Record the reviewer agent's report, as JSON on standard input or in a file: complete, files_reviewed, findings, reason. Only a complete review of every changed file, of the same candidate, in time, can be passed.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     record.add_argument("--blocked", metavar="REASON", help="record that the review could not run, and why, instead of a report")
@@ -2117,12 +2118,12 @@ def _analysis(args: argparse.Namespace) -> int:
         if found is None:
             raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
         task_state, now = found
-        if not analysis.reviewer_installed(repo):
-            said = analysis.record(repo, address, analysis.blocked(f"the reviewer agent is not installed ({analysis.REVIEWER} is missing); `tug sync` installs it"), key=args.key)
+        if not analysis.reviewer_installed(repo, args.surface):
+            said = analysis.record(repo, address, analysis.blocked(f"the reviewer agent is not installed or verified for {args.surface or analysis.REVIEWER}. Check team approval and run `tug sync`"), key=args.key)
             print(f"Blocked: no reviewer agent in this repo. {said}")
             return EXIT_ERROR
         entry = hostfiles.repo_entry(repo, address)
-        prepared = analysis.prepare(repo, address, task_state, now, default_branch=entry.get("default_branch") if entry else None)
+        prepared = analysis.prepare(repo, address, task_state, now, surface=args.surface, default_branch=entry.get("default_branch") if entry else None)
         if prepared.reuse is None:
             from tugboat import checkpoint
 
@@ -2157,6 +2158,8 @@ def _analysis(args: argparse.Namespace) -> int:
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
     pending = analysis.read_pending(repo)
+    if pending and args.surface and pending.get("review_surface", args.surface) != args.surface:
+        raise TugError("The review was prepared for another host. Run `tug analysis prepare` for this host first.")
     if args.blocked:
         verdict = analysis.blocked(args.blocked.strip()[:400], pending)
     else:

@@ -107,7 +107,7 @@ class GenerateTests(HostCase):
         report = self.apply()
         self.assertEqual((report.changed, report.unchanged, report.problems), (False, len(written), ()))
         self.assertEqual([(path.stat().st_ino, path.stat().st_mtime_ns) for path in watched], before)
-        self.assertIn(f"Agent tool files: unchanged ({len(written)} under .claude/).", hostfiles.render(report))
+        self.assertIn(f"Agent tool files: unchanged ({len(written)} files).", hostfiles.render(report))
 
     def test_skills_and_agents_from_the_team_repo_are_installed_once_each(self):
         self.add_agent_and_skill()
@@ -290,7 +290,7 @@ class SessionStartHookTests(HostCase):
 
     def test_existing_hooks_warn_only_for_the_active_tool_until_a_successful_sync_includes_it(self):
         self.assertTrue(appsync.run(self.app, self.address).rules_synced)
-        settings = self.settings.read_bytes()
+        settings = self.read_settings()
         self.set_tools(observed.CODEX)
         approved = [observed.CODEX]
         for tool in (observed.CLAUDE, observed.COPILOT_CLI, observed.COPILOT_VSCODE):
@@ -312,7 +312,11 @@ class SessionStartHookTests(HostCase):
                 self.assertNotIn("systemMessage", output)
                 self.assertNotIn("is not approved", output["additionalContext"])
                 self.assertNotIn("Codex bootstrap", output["additionalContext"])
-                self.assertEqual(self.settings.read_bytes(), settings)
+                current = self.read_settings()
+                added = [rule for rule in current["permissions"]["ask"] if "/.agents/skills/" in rule]
+                self.assertTrue(added)
+                current["permissions"]["ask"] = [rule for rule in current["permissions"]["ask"] if rule not in added]
+                self.assertEqual(current, settings)
         self.assertEqual(self.status(), "")
 
     def test_empty_invalid_and_outdated_registers_do_not_trigger_approval_requests(self):

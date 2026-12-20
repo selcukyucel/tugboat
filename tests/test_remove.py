@@ -61,7 +61,7 @@ class ListAndConfirmTests(RemoveCase):
             f"Tugboat is set up in {self.ios} (acme/shop-ios), for the team repo {TEAM}.",
             "Tugboat's 3 hooks and ",
             f"permission rules in {SETTINGS}",
-            "generated files under .claude/: .claude/agents/reviewer.md, .claude/rules/tugboat.md",
+            "generated files: .claude/agents/reviewer.md, .claude/rules/tugboat.md",
             "The folder .tugboat/",
             "in this repo's local Git exclude file",
             "It leaves:",

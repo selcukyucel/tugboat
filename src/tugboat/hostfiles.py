@@ -1,8 +1,8 @@
-"""The files the agent tools load, generated once under `.claude/`.
+"""The files the agent tools load, generated from one inventory.
 
 Claude Code, Copilot CLI, and Copilot in VS Code all read `.claude/rules/`,
 `.claude/skills/`, `.claude/agents/`, and the hooks in Claude Code's local
-settings file. So one set serves all three, and nothing is written twice.
+settings file. Approved Codex projects also get native skills and agents.
 
 Tugboat writes only files of its own. A file somebody else put at a path is
 never overwritten: it is reported. Every generated file is listed in the
@@ -330,8 +330,36 @@ def _agent_units(registry: agentdefs.Registry) -> list[_Unit]:
     return [_Unit(f"agent '{agent.name}'", f"/{agent.target}", {agent.target: agent.installed_text().encode("utf-8")}) for agent in registry.agents]
 
 
+CODEX_SKILLS = ".agents/skills"
+CODEX_AGENTS = ".codex/agents"
+
+
+def _codex_units(skills: list[_Unit], registry: agentdefs.Registry) -> list[_Unit]:
+    units = []
+    for skill in skills:
+        files = {path.replace(SKILLS_FOLDER, CODEX_SKILLS, 1): data for path, data in skill.files.items()}
+        units.append(_Unit(skill.label, skill.exclude.replace(SKILLS_FOLDER, CODEX_SKILLS, 1), files))
+    for agent in registry.agents:
+        path = f"{CODEX_AGENTS}/{agent.name}.toml"
+        units.append(_Unit(f"Codex agent '{agent.name}'", f"/{path}", {path: agent.codex_text().encode()}))
+    return units
+
+
+def safe_target(repo: Path, path: str) -> bool:
+    parts = path.split("/")
+    if not path.startswith((".claude/", CODEX_SKILLS + "/", CODEX_AGENTS + "/")) or any(part in {"", ".", ".."} for part in parts):
+        return False
+    folder = repo
+    for part in parts[:-1]:
+        folder /= part
+        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+            return False
+    target = repo / path
+    return not target.is_symlink() and (not target.exists() or target.is_file())
+
+
 def desired_units(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str]]:
-    """Everything Tugboat wants under `.claude/`, read from the copy of the team repo."""
+    """Everything Tugboat wants to install, read from the copy of the team repo."""
     units, problems, _ = _plan(repo, address)
     return units, problems
 
@@ -391,9 +419,11 @@ def _plan(repo: Path, address: TeamRepoAddress) -> tuple[list[_Unit], list[str],
     text = pointer_text(address, "\n".join(sections))
     units = [_Unit("the instruction file", f"/{RULES_FILE}", {RULES_FILE: text.encode("utf-8")})]
     team_skills = _skill_units(copy, problems, platform)
-    units += team_skills
-    units += _own_skill_units({unit.exclude.strip("/").rsplit("/", 1)[-1] for unit in team_skills})
+    skills = team_skills + _own_skill_units({unit.exclude.strip("/").rsplit("/", 1)[-1] for unit in team_skills})
+    units += skills
     units += _agent_units(registry)
+    if register.lists_codex():
+        units += _codex_units(skills, registry)
     problems.extend(registry.problems)
     return units, problems, entry
 
@@ -415,8 +445,8 @@ def _tracked(repo: Path, paths: list[str]) -> set[str]:
         return set()
     try:
         return set(git("ls-files", "-z", "--", *paths, cwd=repo).split("\0")) - {""}
-    except GitError:
-        return set()
+    except GitError as error:
+        raise TugError("Cannot verify which host files Git tracks. No host files were changed.") from error
 
 
 def _write(path: Path, content: bytes) -> None:
@@ -439,15 +469,21 @@ def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = Non
     platform = entry["platform"] if entry else None
     before = read_manifest(repo)
     candidates = [path for unit in units for path in unit.files]
-    tracked = _tracked(repo, candidates)
+    tracked = _tracked(repo, candidates + list(before))
+    unsafe = {path for path in [*candidates, *before] if not safe_target(repo, path)}
+    edited = {path for path, digest in before.items() if path.startswith((CODEX_SKILLS + "/", CODEX_AGENTS + "/"))
+              and path not in unsafe and (repo / path).is_file() and hashlib.sha256((repo / path).read_bytes()).hexdigest() != digest}
 
     accepted: dict[str, bytes] = {}
     excludes = [f"/{apprepo.LOCAL_FOLDER}/"]
     for unit in units:
         blocked = [path for path in unit.files if path in tracked]
-        foreign = [path for path in unit.files if path not in before and ((repo / path).exists() or (repo / path).is_symlink())]
+        conflicts = [path for path in unit.files if path in unsafe or path in edited]
+        foreign = [path for path in unit.files if path not in unsafe and path not in before and ((repo / path).exists() or (repo / path).is_symlink())]
         if blocked:
             problems.append(f"{unit.label} was not written: {blocked[0]} is tracked by Git in this repo")
+        elif conflicts:
+            problems.append(f"{unit.label} was not written: {conflicts[0]} is edited or unsafe")
         elif foreign:
             problems.append(f"{unit.label} was not written: {foreign[0]} is already there and Tugboat did not write it")
         else:
@@ -465,9 +501,13 @@ def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = Non
     removed = []
     for path in before:
         target = repo / path
-        if path not in accepted and (target.is_file() or target.is_symlink()):
+        if path in unsafe or path in tracked or path in edited:
+            if path not in candidates:
+                problems.append(f"Kept {path}: tracked, edited or unsafe")
+            continue
+        if path not in accepted and target.is_file():
             target.unlink()
-            _prune_empty(target.parent, repo / ".claude")
+            _prune_empty(target.parent, repo / path.split("/")[0])
             removed.append(path)
 
     # What is protected in this repo: the team repo's list, and every file Tugboat generates here.
@@ -493,7 +533,7 @@ def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = Non
 
 def render(report: HostReport) -> str:
     if not report.changed:
-        lines = [f"Agent tool files: unchanged ({report.unchanged} under .claude/)."]
+        lines = [f"Agent tool files: unchanged ({report.unchanged} files)."]
     else:
         parts = []
         if report.written:

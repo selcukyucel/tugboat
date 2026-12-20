@@ -59,6 +59,19 @@ class PrepareTests(AnalysisCase):
         self.assertIn('+let fee = fees["cart"]!', diff)
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")  # Git sees nothing of it
 
+    def test_codex_cannot_use_the_claude_reviewer(self):
+        self.assertTrue((self.ios / analysis.REVIEWER).is_file())
+        code, out, _ = self.analysis_cli("prepare", "--surface", "codex")
+        self.assertEqual(code, 1, out)
+        self.assertIn("- analysis: blocked", self.result())
+
+    def test_changed_reviewer_blocks_the_report(self):
+        code, out, err = self.analysis_cli("prepare", "--surface", "claude-code")
+        self.assertEqual(code, 0, (out, err))
+        (self.ios / analysis.REVIEWER).unlink()
+        self.analysis_cli("record", review=self.review())
+        self.assertIn("- analysis: blocked", self.result())
+
     def test_uncommitted_changes_or_no_reviewer_give_no_analysis(self):
         (self.ios / "Shop/Fee.swift").write_text("// changed\n", encoding="utf-8")
         code, _, err = self.analysis_cli("prepare")

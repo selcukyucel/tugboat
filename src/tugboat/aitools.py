@@ -30,6 +30,9 @@ class Register(NamedTuple):
     entries: dict[str, Any] | None  # the checked register. None when there is none to use.
     problem: str | None = None  # why it could not be read
 
+    def lists_codex(self) -> bool:
+        return bool(self.entries and self.entries["agent_tools"]) and not self.excludes(observed.CODEX)
+
     def excludes(self, surface: str) -> bool:
         tools = self.entries["agent_tools"] if self.entries else []
         return bool(tools) and not any(tool["id"] == surface for tool in tools)
