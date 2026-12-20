@@ -182,7 +182,7 @@ def _html_paragraphs(text: str) -> str:
     return "\n".join("<p>" + "<br>".join(html.escape(line.strip(), quote=True) for line in part.split("\n")) + "</p>" for part in paragraphs)
 
 
-def to_html(blocks: Sequence[Block], title: str) -> str:
+def to_html(blocks: Sequence[Block], title: str, *, local_pages: Sequence[tuple[str, str]] = ()) -> str:
     """The page as one HTML file, with no script and nothing loaded from elsewhere."""
     parts = []
     for block in blocks:
@@ -200,6 +200,10 @@ def to_html(blocks: Sequence[Block], title: str) -> str:
             head = "".join(f"<th>{html_text(cell)}</th>" for cell in block.header)
             body = "".join("<tr>" + "".join(f"<td>{html_text(cell)}</td>" for cell in row) + "</tr>" for row in block.rows)
             parts.append(f'<div class="scroll"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>')
+    if local_pages:
+        links = [f'<li><a href="{path}">{html_text(label)}</a></li>' for path, label in local_pages
+                 if re.fullmatch(r"[0-9a-f]{64}/[0-9a-f]{64}/report\.html", path)]
+        parts.append("<ul>" + "".join(links) + "</ul>")
     # The policy is a second lock: should a piece of markup ever get through, the browser still runs no script and loads nothing.
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'

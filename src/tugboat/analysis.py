@@ -108,6 +108,9 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
     )  # fmt: skip
     earlier = next((result for result in (current.results if current else ()) if result.name == RESULT), None)
     if earlier is not None and earlier.current and earlier.status in {records.PASSED, records.FAILED}:
+        from tugboat import taskreport
+
+        taskreport.reuse(address, state.task, now.repo, earlier, commit, surface)
         return Prepared(commit, "", (), None, earlier)
     base = candidate_base(repo, state, default_branch)
     if base is None:
@@ -127,11 +130,14 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         ownership["reason"] = brief.one_line(ownership["reason"], 400)
     pending = {
         "schema": "tug.analysis-pending/1",
+        "preparation_id": records.new_id(),
         "task": state.task,
         "commit": commit,
         "base": base,
         "team_repo_revision": now.team_repo_revision,
         "files": list(files),
+        "previous_report": earlier.report if earlier else None,
+        "stale_reasons": list(earlier.stale) if earlier else [],
         "ownership": ownership,
         "tracked": _tracked_state(repo),
         "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -232,9 +238,17 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
 
     if pending is None:
         return Verdict(records.UNTESTED, "the analysis was not set up with `tug analysis prepare`, so what it reviewed is not known", [])
+    decisions = []
+    pending["decisions"] = decisions
+
+    def check(rule, expected, actual, passed, reason):
+        decisions.append([rule, str(expected), str(actual), "passed" if passed else "failed", reason])
+        return passed
+
     if "review_surface" in pending:
         digest = reviewer_digest(repo, pending["review_surface"])
-        if not digest or pending.get("reviewer_digest") != digest:
+        if not check("Reviewer definition", pending.get("reviewer_digest"), digest,
+                     bool(digest and pending.get("reviewer_digest") == digest), "The approved definition must stay unchanged."):
             return blocked("the approved reviewer is missing or changed since preparation", pending)
     report = require_object(given, "the review")
     require_exact_fields(report, required=frozenset({"complete", "files_reviewed", "findings", "reason"}), optional=frozenset({"feature_flags"}), label="the review")
@@ -248,27 +262,35 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
         verdict = blocked(problem, pending)
         return verdict if verdict.feature_flag_blocked else Verdict(records.UNTESTED, problem, findings)
 
+    check("Report structure", "Required fields and types", "Accepted", True, "A valid report can still contain findings.")
     head = _ask(repo, "rev-parse", "HEAD")
     started = datetime.fromisoformat(pending["started_at"].replace("Z", "+00:00"))
-    if head != pending["commit"]:
+    if not check("Candidate", pending["commit"], head, head == pending["commit"], "Evidence applies to the prepared commit."):
         return incomplete("the candidate changed while it was reviewed: a new commit was made")
-    if _tracked_state(repo) != pending["tracked"]:
+    tracked = _tracked_state(repo)
+    if not check("Tracked files", pending["tracked"], tracked, tracked == pending["tracked"], "Files must stay unchanged during review."):
         return incomplete("files in the repo changed while the review ran")
-    if (now or datetime.now(timezone.utc)) - started > timedelta(minutes=LIMIT_MINUTES):
+    elapsed = (now or datetime.now(timezone.utc)) - started
+    if not check("Timeout", f"At most {LIMIT_MINUTES} minutes", f"{elapsed.total_seconds():.3f} seconds",
+                 elapsed <= timedelta(minutes=LIMIT_MINUTES), "Late reviews cannot pass."):
         return incomplete(f"the review took longer than {LIMIT_MINUTES} minutes")
-    if not complete:
+    if not check("Completeness", True, complete, complete, "The reviewer must confirm completion."):
         return incomplete(f"the reviewer called its review incomplete: {reason or 'no reason given'}")
     missed = [path for path in pending["files"] if path not in reviewed]
-    if missed:
+    if not check("Reported coverage", len(pending["files"]), len(pending["files"]) - len(missed), not missed,
+                 "The reviewer must list every changed file. Actual reads are unverified."):
         listed = ", ".join(missed[:5]) + (f" and {len(missed) - 5} more" if len(missed) > 5 else "")
         return incomplete(f"the review did not cover every changed file: {listed}")
     warnings, blockers = featureflags.evaluate(repo, pending["commit"], flag_checks, report.get("feature_flags", []))
+    if flag_checks:
+        check("Feature flags", "No blockers", len(blockers), not blockers, "Required remote flags need evidence.")
     if blockers:
         return Verdict(records.BLOCKED, one_line("Required remote feature flags were not verified. " + ". ".join(blockers), 500), [], True)
     findings.extend(warnings)
     # Tugboat's own findings: an added dependency that the tech radar holds, and what the stores will see.
     for key in ("radar_findings", "store_findings"):
         findings = findings + [finding for finding in pending.get(key, []) if isinstance(finding, dict)]
+    check("Review outcome", "No findings", len(findings), not findings, "Any finding fails the review.")
     return Verdict(records.FAILED if findings else records.PASSED, None, findings)
 
 
@@ -297,6 +319,7 @@ def record(
     session: str | None = None,
     surface: str | None = None,
     pending: dict[str, Any] | None = None,
+    reviewed: list[str] | None = None,
 ) -> str:
     """Write the analysis report and an "analysis-done" event for the task this machine holds."""
     from tugboat import checkrun, featureflags, recordcheck, teamcopy
@@ -347,6 +370,9 @@ def record(
         "agent": {"produced": False, "files": []},
     }
     recordcheck.write(address, event)
+    from tugboat import taskreport
+
+    taskreport.refresh(address, report, pending=pending, reviewed=reviewed)
     folder = _folder(repo)
     for item in (folder / PENDING, folder / REVIEW, *folder.glob("*.diff")):
         try:

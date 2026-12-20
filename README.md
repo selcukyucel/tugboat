@@ -2240,6 +2240,58 @@ tug expire    # lists the expired records by story, asks, then removes them in o
 - **Two teammates can expire at the same moment.** As with a publish, the second machine goes again on top of what the first pushed. A record the other one removed already is simply not removed again.
 - **When GitHub refuses the push, nothing is removed.** The removal is undone on the machine, the records are back, and `tug expire` can run again.
 
+### Offline task reports
+
+1. Run `tug task report` in a configured app repository.
+2. Open the printed `index.html` path in a browser.
+3. Select a task.
+
+Use `tug task report SHOP-123` to regenerate one Jira task.
+Use `tug task report 'acme/shop-ios#311'` for a GitHub issue.
+Add `--repo acme/shop-ios` when more than one repository uses the key.
+Add `--run RECORD_ID` to inspect one record. Copy the ID from the report.
+
+Tugboat refreshes the page after checks, analysis, acceptance, checkpoint decisions and release.
+It uses available local records and verified published records from the local store.
+The page lists retained records in time order. Each report ID identifies one recorded attempt.
+Preparation and reuse notes link to existing evidence. Neither proves that an agent ran.
+The reviewer reports coverage. The report separates that claim from files supplied for review.
+Validation details can be unavailable for older records. Use `tug records history KEY` for records removed from the branch.
+
+The pages, review observations and usage data stay under `$TUG_HOME/task-reports/`.
+The default home is `~/.tugboat/`. Publishing records does not publish these files.
+Task removal deletes local task pages and observations on this machine.
+Expiration invalidates affected pages and removes local observations for expired records.
+
+#### Optional usage import
+
+Import only itemized usage that the host provides. Omit unavailable token counts.
+Use one stable usage ID for each charge. Do not include prompts, credentials or conversation text.
+The following example uses fictional amounts.
+
+```json
+{
+  "schema": "tug.task-usage/1",
+  "entries": [
+    {
+      "id": "example-42", "actor": "reviewer", "model": "example-model",
+      "scope": "exclusive", "input": 1200, "cached": 300, "output": 200,
+      "amount": "0.015", "currency": "GBP", "basis": "estimated",
+      "source": "Example price list", "date": "2026-12-01"
+    }
+  ]
+}
+```
+
+1. Save the usage document outside the repository as `~/usage.json`.
+2. Replace `RECORD_ID` with the checks, analysis or acceptance report ID.
+3. Run `tug task usage SHOP-123 --repo acme/shop-ios --run RECORD_ID --file ~/usage.json`.
+
+Each report accepts one import. The optional `parent` field refers to another usage ID.
+Use `exclusive` for the actor's own cost. Use `inclusive` for cost that includes other actors.
+Use `reused` for previous results. Only unique exclusive charges contribute to partial totals.
+For unknown prices, omit all five price fields. Totals separate currencies and `actual` and `estimated` amounts.
+
 ### Review published task history
 
 In Terminal, run `tug records history SHOP-123` for a Jira story. For GitHub, use a key such as `acme/shop-ios#311`.

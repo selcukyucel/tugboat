@@ -320,6 +320,7 @@ def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, obser
             lines.append(f"- and {len(others) - MAX_OTHER_TASKS} more")
         wanted.append("\n".join(lines))
     wanted.append("\n".join(_summary(main.state)))
+    wanted.append(f"Offline task report: tug task report {main.state.task['key']} --repo {now.repo}")
     note = "Part of the brief was left out, because it has a size limit."
     room = limit - sum(len(part) + 2 for part in must) - len(note) - 2
     kept, cut = [], False
