@@ -200,6 +200,8 @@ Record time to first result, repeated prompts and points where people needed hel
 [Phase 6](bootstrap.md#phase-6-team-review) adds team review and distribution in version 0.75.0.
 The team reviews scoped notes through a pull request. Normal sync distributes the merged notes.
 [Phase 7](bootstrap.md#phase-7-shared-history) adds shared history and selective reassessment in version 0.76.0.
+Version 0.83.0 adds the [chat skill](bootstrap.md): the coding agent writes a private developer guide on request.
+Version 0.90.0 ends that guide with an offer to share selected findings as notes and missing rules, each through team review.
 
 The [North Starr bootstrap skill](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md) provides the model for the analysis.
 Reuse its module map, recurring patterns, documented hazards, narrow file scopes and evidence checks.
