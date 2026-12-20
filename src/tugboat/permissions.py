@@ -149,11 +149,40 @@ def write_compiled(repo: Path, compiled: Compiled) -> bool:
     return True
 
 
-def match(compiled: Compiled, path: str) -> Protected | None:
+def ignores_case(root: Path) -> bool:
+    """Probe an existing name without writing to the checkout."""
+    for path in (root / ".git", root):
+        alternate = path.name.swapcase()
+        if alternate != path.name and path.exists():
+            try:
+                return path.samefile(path.with_name(alternate))
+            except OSError:
+                return False
+    return False
+
+
+def relative_paths(root: Path, absolute: str, fold: bool) -> list[str]:
+    """Check both spellings. Resolve links before collapsing any following '..'."""
+    found = []
+    bases = (os.path.normpath(root), os.path.realpath(root))
+    for candidate in (os.path.normpath(absolute), os.path.realpath(absolute)):
+        for base in bases:
+            path, top = (candidate.casefold(), base.casefold()) if fold else (candidate, base)
+            if path == top or path.startswith(top.rstrip("/") + "/"):
+                relative = "/".join(Path(candidate).parts[len(Path(base).parts):])
+                if relative not in found:
+                    found.append(relative)
+    return found
+
+
+def match(compiled: Compiled, path: str, *, ignore_case: bool = False) -> Protected | None:
     """The entry that protects a path from the top of the repo, or None. The narrowest pattern is named."""
     best: tuple[tuple[int, int], Protected] | None = None
+    if ignore_case:
+        path = path.casefold()
     for entry in compiled.protected:
-        if globmatch.matches(entry.pattern, path):
+        pattern = entry.pattern.casefold() if ignore_case else entry.pattern
+        if globmatch.matches(pattern, path):
             rank = globmatch.specificity(entry.pattern)
             if best is None or rank > best[0]:
                 best = (rank, entry)

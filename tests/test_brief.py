@@ -44,6 +44,24 @@ def a_task():
 
 
 class RenderTests(unittest.TestCase):
+    def test_retry_advice_counts_only_consecutive_current_runs_for_one_task_repo_and_check(self):
+        advice = "The same check failed three times. Review the cause before you retry."
+        def failed(minute, name="test", **changes):
+            return event(minute, results=[result(name, "failed")], **changes)
+
+        runs = [made(CLAIM, 1), started(2), failed(3), failed(4)]
+        saved = taskstate.checkpoint_state(state_of(runs))
+        for other in (failed(5, "build"), failed(5, task=OTHER_TASK), failed(5, repo="acme/shop-android", platform="android"),
+                      event(5, "checkpoint", state=saved), failed(5, commit=OTHER_COMMIT)):
+            self.assertNotIn(advice, text_of([*runs, other], commit=COMMIT))
+        self.assertNotIn(advice, text_of([*runs[:2], failed(3, commit=OTHER_COMMIT), failed(4), failed(5)], commit=COMMIT))
+        runs.extend([failed(5, "build"), failed(6)])
+        self.assertEqual(text_of(runs).count(advice), 1)
+        self.assertEqual(text_of([*runs, failed(7)]).count(advice), 1)
+        for status in ("passed", "blocked", "untested"):
+            reset = event(7, results=[result("test", status)])
+            self.assertNotIn(advice, text_of([*runs, reset, failed(8), failed(9)]))
+
     def test_the_brief_names_the_story_the_repo_the_step_and_the_revision(self):
         text = text_of(a_task())
         self.assertTrue(text.startswith("Tugboat task brief, worked out from the task records on this machine (15 November 2026, 12:00 UTC).\n\n"))
@@ -281,6 +299,18 @@ class BuildTests(InitCase):
         self.assertTrue(from_hook.endswith(text))  # and in what the hook gives the agent
         self.assertIn("Tugboat sync report, from the start of this session:", from_hook)
         self.assertLessEqual(len(from_hook), hook.MAX_CONTEXT)
+
+    def test_status_advises_once_and_allows_a_retry_after_a_reworded_commit(self):
+        self.write(*self.the_task())
+        advice = "The same check failed three times. Review the cause before you retry."
+        for minute in (22, 23):
+            self.write(event(minute, results=[result("unit-tests", "failed")], commit=self.head))
+            self.assertEqual(self.status().count(advice), int(minute == 23))
+        self.git(self.ios, "commit", "--quiet", "--amend", "-m", "reworded")
+        self.assertEqual(self.status().count(advice), 1)
+        head = self.git(self.ios, "rev-parse", "HEAD")
+        self.write(event(24, results=[result("unit-tests")], commit=head))
+        self.assertNotIn(advice, self.status())
 
     def test_making_the_brief_writes_nothing(self):
         self.write(*self.the_task())

@@ -164,6 +164,15 @@ class CompileTests(RuleCase):
         self.assertTrue(all("protected by" in line and "one of Tugboat's own files" in line for line in lines[:5]), out)
         self.assertEqual(lines[5:], [".tugboat/capture/knowledge/auth/x.md: not protected.", ".claude/rules/my-own.md: not protected."])
 
+    def test_protected_checks_a_link_destination_and_the_volume_case_rules(self):
+        self.instructions(self.ios)
+        (self.ios / "alias").symlink_to(".tugboat")
+        code, out, _ = self.protected(self.ios, "alias/state.json", ".TUGBOAT/state.json")
+        self.assertEqual(code, 0)
+        self.assertIn("alias/state.json: protected by", out)
+        expected = "protected by" if (self.ios / ".TUGBOAT").exists() else "not protected."
+        self.assertIn(".TUGBOAT/state.json: " + expected, out)
+
     def test_with_no_path_the_whole_list_is_printed_and_a_path_outside_the_repo_is_refused(self):
         self.instructions(self.ios)
         code, out, _ = self.protected(self.ios)

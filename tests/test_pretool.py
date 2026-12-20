@@ -1,7 +1,9 @@
 import io
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tugboat import hook, permissions, pretool
@@ -146,9 +148,40 @@ class DecideTests(unittest.TestCase):
         payload = {"tool_name": tool, "tool_input": tool_input, "cwd": cwd or self.REPO}
         if claude:
             payload["transcript_path"] = "/home/.claude/x.jsonl"
-        from pathlib import Path
-
         return pretool.decide(payload, Path(self.REPO), PROTECTED, lambda folder: branch, ("main",))
+
+    def test_supplied_and_resolved_paths_for_writes_moves_and_shell_commands(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            self.REPO = str(root)
+            (root / "fastlane/sub").mkdir(parents=True)
+            (root / "public").mkdir()
+            (root / "link").symlink_to("fastlane/sub")
+            (root / "fastlane/out").symlink_to("../public")
+            (root / "safe").symlink_to("public")
+            (root / "home-link").symlink_to(pretool.paths.tug_home())
+            for path in ("link/file", "link/../file", "fastlane/out/file", "home-link/file"):
+                with self.subTest(path=path):
+                    self.assertEqual(self.decide("Write", {"path": path}).action, "ask")
+                    self.assertEqual(self.decide("Bash", {"command": f"touch {path}"}, claude=False).action, "deny")
+                    patch = f"*** Begin Patch\r\n*** Add File: ok\r\n+x\r\n*** Update File: old\r\n*** Move to: {path}\r\n*** End Patch"
+                    self.assertEqual(self.decide("apply_patch", patch, claude=False).action, "deny")
+            self.assertEqual(self.decide("Write", {"path": "safe/file"}).action, "allow")
+            expected = "ask" if (root / "FASTLANE").exists() else "allow"
+            self.assertEqual(self.decide("Write", {"path": "FASTLANE/new"}).action, expected)
+
+    def test_case_matching_uses_the_volume_for_paths_patterns_and_removals(self):
+        for fold, action in ((True, "ask"), (False, "allow")):
+            with mock.patch.object(permissions, "ignores_case", return_value=fold):
+                self.assertEqual(self.decide("Edit", {"path": "/WORK/shop-ios/file.P12"}).action, action)
+                self.assertEqual(self.decide("Bash", "rm -r .GITHUB").action, action)
+
+    def test_patch_headers_use_literal_paths_and_only_newlines_split_them(self):
+        for prefix in ("~", "a\v", "a\u2028", "a\r"):
+            patch = f"*** Begin Patch\n*** Add File: {prefix}/../fastlane/file\n+x\n*** End Patch"
+            self.assertEqual(self.decide("apply_patch", patch, claude=False).action, "deny")
+        patch = "*** Begin Patch\n*** Add File: ok\n+example\u2028*** Delete File: fastlane/file\n*** End Patch"
+        self.assertEqual(self.decide("apply_patch", patch).action, "allow")
 
     def test_a_hash_starts_a_comment_only_where_a_shell_starts_one(self):
         def action(command, claude=True):

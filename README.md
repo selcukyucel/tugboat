@@ -1017,6 +1017,7 @@ Only tools that write files or run shell commands are checked. A read passes at 
 
 - **A secret** is found with the same patterns the team repo check uses for notes. Only the text that is about to be written is read, not the file as it is. The answer names the kind of secret and the line, never the secret.
 - **A protected path** comes from the compiled list, `.tugboat/permissions.json`. So a path added in the team repo is checked after the next sync.
+- The hook and `tug protected` check the supplied path and its symbolic link destination. They follow the file system’s letter case rules. The hook checks each patch target, including move destinations.
 - **Tugboat's folder on the machine**, `~/.tugboat/`, is guarded by its place, not by the list. It holds the clone of the team repo and the task records. A write or a recognised shell write to a path inside it is asked about on Claude Code and denied on Copilot. Reading it is allowed.
 - **A shared branch** is the repo's default branch from the project profile, `main`, `master`, `develop`, and any `release/...` branch. A force push to a developer's own branch is allowed.
 - **Shell commands that are recognised as writes**: a redirect (`>`, `>>`), `tee`, `rm`, `rmdir`, `mv`, `cp` and `ln` (the destination), `touch`, `mkdir`, `chmod`, `chown`, `truncate`, `dd of=`, `sed -i`, `perl -i`, and `git rm`, `git mv`, `git clean`, `git restore`, `git checkout`, `git apply` with paths. Reading a protected file, or running a tool such as `fastlane`, is not a change.
@@ -1231,6 +1232,7 @@ No file holds the state of a task. It is computed, each time it is needed, from 
 
 - **The active task window covers six calendar months.** Tugboat uses each record’s own timestamp. The separate history command can show older published records.
 - **The newest checkpoint is the base.** The step, the pending choice, and the story come from it, and events after it are applied on top.
+- **Repeated failures.** After three consecutive failures of the same check, `tug status` and the session brief suggest a review. Only current runs for this task and app repo count. Checkpoints do not count as retries. You can still retry the check.
 - **The newest result of each check counts**, also one from before the checkpoint that the checkpoint's machine had not yet seen. A checkpoint never hides a result. An earlier result stays in the history.
 - **A checkpoint cannot renew a result.** If the original result falls outside the active window, Tugboat marks it stale and leaves out its old summary. The checkpoint can still preserve task progress, ownership and pending choices.
 - **A result counts only for what it was made for.** It is marked stale, with the reason, when:

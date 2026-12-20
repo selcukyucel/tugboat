@@ -102,7 +102,25 @@ class JiraRecovery(Commands, InitCase):
         self.assertIn("No recorded start", out)
 
 
-class ReopenedRecovery(CheckpointCase):
+class ReopenedRecovery(Commands, CheckpointCase):
+    def test_changed_criteria_and_missing_checks_after_handover(self):
+        self.reports()
+        question = self.open_question()
+        report = next(r for r in self.mine() if r.get("report") == "checks")
+        code, out, err = self.tug(self.ios, "task", "release", KEY, "--reason", "Owner absent.", "--next", "Check the fee.")
+        self.assertEqual((code, err), (0, ""), out)
+        (self.store / recordstore.record_path(report)).unlink()
+        acceptance.compare(self.ios, taskstate.load(self.address, TASK, REPO).state, ["Show the fee before tax."])
+        (self.ios / "Shop/Fee.swift").write_text("work in progress")
+        before = snapshot(self.ios, self.tmp / "home")
+        code, out, err = self.tug(self.ios, "task", "recover", KEY, "--case", "reopened")
+        self.assertEqual((code, err), (0, ""), out)
+        for expected in ("Handover: Owner absent. Next: Check the fee.", "No active claim", question,
+                         "Earliest missing or stale evidence: checks", "missing report", taskstate.CRITERION_CHANGED):
+            self.assertIn(expected, out)
+        self.assertRegex(out, r"(?m)^analysis: passed at [0-9a-f]{12}$")
+        self.assertEqual(before, snapshot(self.ios, self.tmp / "home"))
+
     def test_reopened_after_handover_with_missing_check(self):
         self.reports()
         report = next(r for r in self.mine() if r.get("report") == "checks")
