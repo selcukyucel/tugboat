@@ -1,0 +1,23 @@
+name: Host parity
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install .
+      - name: Check host files, reviewer validation, diagnostics and removal
+        working-directory: tests
+        run: python -m unittest test_codex_inventory test_hostfiles test_analysis test_doctor test_remove test_taskreport test_tracker_workflows

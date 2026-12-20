@@ -180,6 +180,9 @@ def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa:
     from tugboat import questions
 
     recordcheck.write(address, event, keep=True)
+    from tugboat import taskreport
+
+    taskreport.refresh(address, event, notes=view.exceptions)
     questions.remember(address, event, now.contract)
 
 
@@ -239,4 +242,7 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
         "choice": {"selected": choice, "detail": (note or None) and note[:500]},
     }
     recordcheck.write(address, event)
+    from tugboat import taskreport
+
+    taskreport.refresh(address, event)
     return f"Recorded the developer's choice for {state.task['key']}: {WORDS[choice]}{f' ({note})' if note else ''}. Next: {next_action}"

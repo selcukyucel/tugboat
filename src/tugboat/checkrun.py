@@ -84,6 +84,9 @@ class Outcome(NamedTuple):
     summary: str | None
     seconds: int | None
     log: Path | None  # the step's full output on this machine
+    command: str | None = None
+    exit_code: int | None = None
+    selection: str | None = None
 
 
 # ------------------------------------------------------------------ helpers
@@ -453,7 +456,10 @@ def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str,
             tests = _xcresult_summary(bundle) if step.name == "test" and bundle.exists() else None
             shutil.rmtree(bundle, ignore_errors=True)
         status, summary = judge(step.name, code, output, repo, tests=tests, own=step.own, minutes=limit, platform=platform)
-        outcomes.append(Outcome(step.name, status, summary, round(seconds), log))
+        selection = "selected steps" if only else "all configured steps"
+        # Free-form arguments may contain credentials or prompt text.
+        command = "custom command (arguments withheld)" if step.own else checksprofile.shell_line(step.argv)
+        outcomes.append(Outcome(step.name, status, summary, round(seconds), log, command, code, selection))
         say(f"{step.name}: {status}{f'. {summary}' if summary else ''} ({round(seconds)} s)")
         if status == BLOCKED and step.name == "build":
             # A build that cannot run blocks what comes after it, for the same reason.
@@ -549,6 +555,15 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
             "agent": taken.agent,
         }
         recordcheck.write(address, event)
+        from tugboat import taskreport
+
+        notes = []
+        for outcome in outcomes:
+            if outcome.command:
+                result = f"exit {outcome.exit_code}" if outcome.exit_code is not None else "timeout"
+                log = outcome.log.name if outcome.log else "unavailable"
+                notes.append(f"{outcome.name} · {outcome.selection} · {outcome.command} · {result} · log {log}")
+        taskreport.refresh(address, report, notes=notes)
 
     try:
         write(True)

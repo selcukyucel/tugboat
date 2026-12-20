@@ -342,7 +342,11 @@ def release(
             raise TugError("the app setup is unavailable. The claim was not released.")
         recordcheck.prepare(note)
         questions.remember(address, {**note, "team_repo_revision": app["revision"]}, contract, loaded.questions)
-    return Released(recordcheck.write(address, note), unshared_work(repo), tuple(questionstate.summary(loaded.questions)))
+    from tugboat import taskreport
+
+    stored = recordcheck.write(address, note)
+    taskreport.refresh(address, note)
+    return Released(stored, unshared_work(repo), tuple(questionstate.summary(loaded.questions)))
 
 
 def _tracker_kind(address: TeamRepoAddress) -> str | None:

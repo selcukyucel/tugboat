@@ -1209,6 +1209,8 @@ def _records(args: argparse.Namespace) -> int:
         task = recordhistory.task_of(address, args.key)
         history = recordhistory.read(address, task, app=args.app_repo, before=args.before, limit=args.limit, show=args.show)
         print(recordhistory.render(history, task, show=args.show is not None))
+        if history.records and not args.show:
+            print(f"Local task page in a configured app repo: tug task report {task['key']}")
         return EXIT_ERROR if args.show is not None and not history.records else EXIT_OK
     if args.action == "status":
         from tugboat import expire, recordstore, recordverify
@@ -1690,6 +1692,15 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
 
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
 
+    report = actions.add_parser("report", help="build offline task pages or list local tasks")
+    report.add_argument("key", nargs="?", metavar="KEY")
+    report.add_argument("--repo", metavar="OWNER/REPO")
+    report.add_argument("--run", metavar="RECORD_ID")
+    usage = actions.add_parser("usage", help="attach local itemized usage to a recorded attempt")
+    usage.add_argument("key", metavar="KEY")
+    usage.add_argument("--repo", required=True, metavar="OWNER/REPO")
+    usage.add_argument("--run", required=True, metavar="RECORD_ID")
+    usage.add_argument("--file", required=True, metavar="JSON")
     recover = actions.add_parser("recover", help="compare local history and suggest recovery options without changing work")
     recover.add_argument("key", metavar="KEY", help="the intended tracker story")
     recover.add_argument("--case", choices=sorted(recovery.CASES), help="focus on a reported disruption")
@@ -1741,6 +1752,18 @@ def _task(args: argparse.Namespace) -> int:
     address = parse_team_repo_address(state["team_repo"])
     if getattr(args, "key", None):
         args.key = taskstart.full_key(args.key, address, repo)  # `311` and `#311` are this repo's issue
+    if args.action in ("report", "usage"):
+        from tugboat import recordhistory, taskreport
+        from tugboat.strict_json import read_json_file
+
+        if args.run and not args.key:
+            raise TugError("Give the task key with --run.")
+        task = recordhistory.task_of(address, args.key) if args.key else None
+        usage = read_json_file(args.file) if args.action == "usage" else None
+        if args.action == "usage" and usage is None:
+            raise TugError("Expected a usage document.")
+        print(taskreport.generate(address, task, args.repo, args.run, usage))
+        return EXIT_OK
     if args.action == "recover":
         from tugboat import recovery
 
@@ -2090,6 +2113,7 @@ def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
+    prepare.add_argument("--surface", choices=sorted(formats.SURFACES), help="check the reviewer for this host")
     record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Record the reviewer agent's report, as JSON on standard input or in a file: complete, files_reviewed, findings, reason. Only a complete review of every changed file, of the same candidate, in time, can be passed.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     record.add_argument("--blocked", metavar="REASON", help="record that the review could not run, and why, instead of a report")
@@ -2117,19 +2141,25 @@ def _analysis(args: argparse.Namespace) -> int:
         if found is None:
             raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
         task_state, now = found
-        if not analysis.reviewer_installed(repo):
-            said = analysis.record(repo, address, analysis.blocked(f"the reviewer agent is not installed ({analysis.REVIEWER} is missing); `tug sync` installs it"), key=args.key)
+        if not analysis.reviewer_installed(repo, args.surface):
+            said = analysis.record(repo, address, analysis.blocked(f"the reviewer agent is not installed or verified for {args.surface or analysis.REVIEWER}. Check team approval and run `tug sync`"), key=args.key)
             print(f"Blocked: no reviewer agent in this repo. {said}")
             return EXIT_ERROR
         entry = hostfiles.repo_entry(repo, address)
-        prepared = analysis.prepare(repo, address, task_state, now, default_branch=entry.get("default_branch") if entry else None)
+        prepared = analysis.prepare(repo, address, task_state, now, surface=args.surface, default_branch=entry.get("default_branch") if entry else None)
         if prepared.reuse is None:
             from tugboat import checkpoint
 
             # The loop's order: the analysis follows the checks of the same commit.
-            if "checks" in checkpoint.build(repo, address, task_state, now).missing:
+            view = checkpoint.build(repo, address, task_state, now)
+            if "checks" in view.missing:
                 (analysis._folder(repo) / analysis.PENDING).unlink(missing_ok=True)
                 raise TugError("the checks have no result for this commit yet. Run `tug checks run` first; the analysis follows it.")
+            from tugboat import taskreport
+
+            evidence = next((item.report for item in view.reports["checks"] or [] if item.report), None)
+            if evidence:
+                taskreport.prepared(address, now.repo, evidence, analysis.read_pending(repo))
         if prepared.reuse is not None:
             print(f"The analysis of this candidate is current: {prepared.reuse.status}{f'. {prepared.reuse.summary}' if prepared.reuse.summary else ''}. It is not run again.")
             return EXIT_OK
@@ -2157,18 +2187,24 @@ def _analysis(args: argparse.Namespace) -> int:
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
     pending = analysis.read_pending(repo)
+    reviewed = None
+    if pending and args.surface and pending.get("review_surface", args.surface) != args.surface:
+        raise TugError("The review was prepared for another host. Run `tug analysis prepare` for this host first.")
     if args.blocked:
         verdict = analysis.blocked(args.blocked.strip()[:400], pending)
     else:
         try:
             text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
-            verdict = analysis.judge(repo, parse_json(text), pending)
+            given = parse_json(text)
+            verdict = analysis.judge(repo, given, pending)
+            if pending and isinstance(given, dict) and verdict.status != "blocked":
+                reviewed = given["files_reviewed"]
         except (OSError, UnicodeDecodeError) as error:
             raise TugError(f"the review could not be read: {error}") from error
         except DataError as error:
             raise TugError(f"the review was not recorded: {error}") from error
     try:
-        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface, pending=pending))
+        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface, pending=pending, reviewed=reviewed))
     except DataError as error:
         raise TugError(f"the review was not recorded: {error}") from error
     return EXIT_ERROR if verdict.feature_flag_blocked else EXIT_OK

@@ -251,6 +251,24 @@ It checks sync and tool calls separately for the same tool, session and checkout
 If sync fails, run `tug sync` to diagnose it. Start a new session after repair.
 An untested checkpoint does not block setup. Codex checkpoints require team repository contract 2.
 
+### Codex skills and agents
+
+When the team lists `codex` in `permissions/ai-tools.json`, `tug init` and `tug sync` install project skills in `.agents/skills/`.
+They install team agents in `.codex/agents/`. Both formats use the same platform filters and team overrides.
+The Codex startup hook points to the shared workflow in `.claude/rules/tugboat.md`. Tugboat leaves your `AGENTS.md` unchanged.
+
+Run `tug doctor` to compare the expected files with the installed files.
+File checks cannot confirm that a host discovered or ran an agent.
+The review skill requires an independent read-only reviewer. If the host cannot enforce these limits, the skill records a blocked review.
+
+To test discovery with installed Codex and Copilot CLIs, run the following command from the Tugboat source repository.
+
+```sh
+TUG_TEST_HOST_DISCOVERY=1 python -m unittest discover -s tests -p test_host_discovery.py
+```
+
+The tests use temporary projects. They skip missing executables and do not start a review.
+
 ### Codex hooks
 
 **Team approval for bootstrap** is separate from hook trust and sync. Run `tug setup codex --check` to inspect the local register.
@@ -2221,6 +2239,58 @@ tug expire    # lists the expired records by story, asks, then removes them in o
 - **One commit, signed with the teammate's key,** that only deletes files, with the same checks as a publish: a key listed in `signers`, a tool at or above the project's minimum version, and nothing waiting to be pushed on this machine.
 - **Two teammates can expire at the same moment.** As with a publish, the second machine goes again on top of what the first pushed. A record the other one removed already is simply not removed again.
 - **When GitHub refuses the push, nothing is removed.** The removal is undone on the machine, the records are back, and `tug expire` can run again.
+
+### Offline task reports
+
+1. Run `tug task report` in a configured app repository.
+2. Open the printed `index.html` path in a browser.
+3. Select a task.
+
+Use `tug task report SHOP-123` to regenerate one Jira task.
+Use `tug task report 'acme/shop-ios#311'` for a GitHub issue.
+Add `--repo acme/shop-ios` when more than one repository uses the key.
+Add `--run RECORD_ID` to inspect one record. Copy the ID from the report.
+
+Tugboat refreshes the page after checks, analysis, acceptance, checkpoint decisions and release.
+It uses available local records and verified published records from the local store.
+The page lists retained records in time order. Each report ID identifies one recorded attempt.
+Preparation and reuse notes link to existing evidence. Neither proves that an agent ran.
+The reviewer reports coverage. The report separates that claim from files supplied for review.
+Validation details can be unavailable for older records. Use `tug records history KEY` for records removed from the branch.
+
+The pages, review observations and usage data stay under `$TUG_HOME/task-reports/`.
+The default home is `~/.tugboat/`. Publishing records does not publish these files.
+Task removal deletes local task pages and observations on this machine.
+Expiration invalidates affected pages and removes local observations for expired records.
+
+#### Optional usage import
+
+Import only itemized usage that the host provides. Omit unavailable token counts.
+Use one stable usage ID for each charge. Do not include prompts, credentials or conversation text.
+The following example uses fictional amounts.
+
+```json
+{
+  "schema": "tug.task-usage/1",
+  "entries": [
+    {
+      "id": "example-42", "actor": "reviewer", "model": "example-model",
+      "scope": "exclusive", "input": 1200, "cached": 300, "output": 200,
+      "amount": "0.015", "currency": "GBP", "basis": "estimated",
+      "source": "Example price list", "date": "2026-12-01"
+    }
+  ]
+}
+```
+
+1. Save the usage document outside the repository as `~/usage.json`.
+2. Replace `RECORD_ID` with the checks, analysis or acceptance report ID.
+3. Run `tug task usage SHOP-123 --repo acme/shop-ios --run RECORD_ID --file ~/usage.json`.
+
+Each report accepts one import. The optional `parent` field refers to another usage ID.
+Use `exclusive` for the actor's own cost. Use `inclusive` for cost that includes other actors.
+Use `reused` for previous results. Only unique exclusive charges contribute to partial totals.
+For unknown prices, omit all five price fields. Totals separate currencies and `actual` and `estimated` amounts.
 
 ### Review published task history
 

@@ -246,6 +246,19 @@ def expire(address: TeamRepoAddress, found: Plan, *, now: datetime | None = None
                 if ok:
                     head = git("rev-parse", "HEAD", cwd=store)
                     git("update-ref", publish.REMOTE_REF, head, cwd=store)
+                    from tugboat import taskreport
+
+                    # The push succeeded. A local cache failure cannot undo a published cleanup.
+                    tasks = {}
+                    for path in files:
+                        item = confirmed[path]
+                        tasks.setdefault(recordstore.task_path(item["task"]), (item["task"], set()))[1].add(item["id"])
+                    for task, ids in tasks.values():
+                        try:
+                            taskreport.forget(address, task, ids)
+                        except (OSError, TugError):
+                            import sys
+                            print("Published cleanup finished. Local task report cleanup failed.", file=sys.stderr)
                     return Expired(head, tuple(files), attempt)
                 if not any(sign in output for sign in publish._REJECTED) or "GH0" in output or "protected branch" in output.lower():
                     raise TugError(

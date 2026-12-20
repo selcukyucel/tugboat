@@ -292,6 +292,7 @@ def render_plan(address: TeamRepoAddress, found: Plan) -> str:
         if len(found.local) > FILES_SHOWN:
             lines.append(f"    and {len(found.local) - FILES_SHOWN} more")
     if found.published or found.unpublished:
+        lines.append("  Local offline pages and usage details for the selected records will be removed.")
         lines.append("  The task brief, `tug status`, `tug stories progress` and `tug task overlap` no longer show it, with its records gone.")
     if found.listed:
         lines.append("  The story leaves this machine's saved list of assigned stories. It is back when the tracker still assigns it and the list is read again.")
@@ -437,6 +438,14 @@ def remove(address: TeamRepoAddress, found: Plan, *, sleep=time.sleep) -> Remove
             commit, published, arrived, tries = _remove_published(address, found, sleep)
         unpublished = _remove_unpublished(address, found) if found.unpublished else ()
     local, problems = _remove_local(found)
+    from tugboat import taskreport
+
+    try:
+        ids = {item.record["id"] for item in (*found.published, *found.unpublished)}
+        if ids:
+            taskreport.forget(address, found.task, ids)
+    except (OSError, TugError):
+        problems += ("Local task report cleanup failed.",)
     unlisted = _unlist(address, found.task) if found.listed else False
     return Removed(commit, published, arrived, unpublished, local, unlisted, tries, problems)
 
