@@ -701,7 +701,10 @@ def _protected(args: argparse.Namespace) -> int:
             print(f"{given}: {error}")
             failed = True
             continue
-        found = permissions.match(compiled, path)
+        fold = permissions.ignores_case(repo)
+        candidates = permissions.relative_paths(repo, os.path.join(os.getcwd(), given), fold)
+        found = next((entry for candidate in candidates
+                      if (entry := permissions.match(compiled, candidate, ignore_case=fold))), None)
         if found is None:
             print(f"{path}: not protected.")
         else:

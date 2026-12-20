@@ -204,6 +204,8 @@ class CodexHooks(Commands, StartCase):
         for name, text in (("Bash", "git push --force origin main"), ("Bash", "tug records publish"),
                            ("Bash", "tug question confirm KEY ID"), ("Bash", "tug codex remove"),
                            ("Bash", "echo test > .codex/hooks.json"),
+                           ("Bash", "apply_patch <<'PATCH'\n*** Begin Patch\n*** Delete File: .codex/hooks.json\n*** End Patch\nPATCH"),
+                           ("apply_patch", "*** Begin Patch\n*** Add File: ok\n+x\n*** Update File: ~/../.codex/hooks.json\n*** End Patch"),
                            ("apply_patch", "*** Begin Patch\n*** Delete File: .tugboat/state.json\n*** End Patch"),
                            ("apply_patch", "*** Begin Patch\n*** Update File: Shop/App.swift\n*** Move to: .codex/hooks.json\n*** End Patch"),
                            ("apply_patch", f"*** Begin Patch\n*** Add File: New.swift\n+{GITHUB_TOKEN}\n*** End Patch")):

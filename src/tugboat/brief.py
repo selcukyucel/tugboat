@@ -205,6 +205,34 @@ def _head(shown: Shown, now: Now) -> list[str]:
     return lines
 
 
+def _repeated_failures(state: TaskState, commit: str | None, same_content: taskstate.SameContent | None) -> list[str]:
+    """Count actual runs in this task and repo. A checkpoint never adds a run."""
+    if not commit:
+        return []
+    counts = {r.name: 0 for r in state.results if r.current and r.status == records.FAILED}
+    repeated = []
+    for stored in reversed(state.history):
+        if not counts:
+            break
+        event = stored.record
+        if event.get("step") != records.CHECKS_RUN:
+            continue
+        for result in event["results"]:
+            name = result["name"]
+            if name not in counts:
+                continue
+            if result["status"] != records.FAILED or (
+                event["commit"] != commit and not (same_content and same_content(event["commit"], commit))
+            ):
+                del counts[name]
+                continue
+            counts[name] += 1
+            if counts[name] == 3:
+                repeated.append(name)
+                del counts[name]
+    return repeated
+
+
 def _results(state: TaskState) -> list[str]:
     if not state.results:
         return ["Results: none recorded."]
@@ -262,7 +290,7 @@ RULES = (
 )
 
 
-def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, observed: taskstate.CriteriaRead | None = None, at: datetime | None = None, limit: int = BRIEF_MAX, questions: Sequence[str] = ()) -> str:
+def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, observed: taskstate.CriteriaRead | None = None, at: datetime | None = None, limit: int = BRIEF_MAX, questions: Sequence[str] = (), same_content: taskstate.SameContent | None = None) -> str:
     """The brief as text. Never longer than `limit`."""
     if not shown:
         return NO_TASK
@@ -274,6 +302,9 @@ def render(shown: Sequence[Shown], now: Now, counts: Counts = Counts(), *, obser
     from tugboat import pullrequest
 
     results = _results(main.state)
+    repeated = _repeated_failures(main.state, now.commit, same_content)
+    if repeated:
+        results.append(f"Advice for {', '.join(repeated)}. The same check failed three times. Review the cause before you retry.")
     if observed:
         # A QA pack has a report but no task event. It does not appear in the check results.
         pack = next((item.record for item in reversed(main.state.history) if item.record.get("report") == records.QA_PACK), None)
@@ -420,6 +451,7 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
     from tugboat import acceptance
 
     observed = acceptance.observation(repo, shown[0].state.task)
+    same_content = taskstate.same_content_in(repo)
     judged = taskstate.compute(
         by_task[main],
         shown[0].state.task,
@@ -428,8 +460,8 @@ def build(repo: Path, address: TeamRepoAddress, *, at: datetime | None = None) -
         commit=now.commit,
         team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, shown[0].state.task["key"]),
-        same_content=taskstate.same_content_in(repo),
+        same_content=same_content,
         evidence_cutoff=taskstate.cutoff(at),
     )
     assert judged is not None  # the same records gave a state a moment ago
-    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), observed=observed, at=at, questions=lines)
+    return render([shown[0]._replace(state=judged), *shown[1:]], now, _counts(address, listing, main, at, checked.unverified), observed=observed, at=at, questions=lines, same_content=same_content)

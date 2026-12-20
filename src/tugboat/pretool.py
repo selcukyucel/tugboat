@@ -93,10 +93,14 @@ def kind_of(tool: object) -> str | None:
 def _patch_parts(patch: str) -> tuple[list[str], list[str]]:
     """The files a patch text touches, and the lines it adds."""
     files, added = [], []
-    for line in patch.splitlines():
+    for line in patch.split("\n"):
+        line = line.removesuffix("\r")
         found = _PATCH_FILE.match(line)
         if found:
-            files.append(found.group(1).strip())
+            path = found.group(1)
+            files.append(path)
+            if path.strip() != path:
+                files.append(path.strip())
         elif line.startswith("+") and not line.startswith("+++"):
             added.append(line[1:])
     return files, added
@@ -313,27 +317,9 @@ def shell_tracker_action(command: str) -> str | None:
 
 
 def repo_relative(repo: Path, cwd: str, given: str) -> str | None:
-    """A path as the tool gave it, from the top of the repo. None when it is outside the repo."""
-    absolute = os.path.normpath(os.path.join(cwd, os.path.expanduser(given)))
-    top = os.fspath(repo)
-    for candidate in (absolute, os.path.realpath(absolute)):
-        for base in (top, os.path.realpath(top)):
-            if candidate == base:
-                return ""
-            if candidate.startswith(base.rstrip("/") + "/"):
-                return candidate[len(base.rstrip("/")) + 1 :]
-    return None
-
-
-def in_tug_home(cwd: str, given: str) -> bool:
-    """True for a path inside Tugboat's own folder on this machine, where the team repo clone and the task records are."""
-    absolute = os.path.normpath(os.path.join(cwd, os.path.expanduser(given)))
-    home = os.fspath(paths.tug_home())
-    for candidate in (absolute, os.path.realpath(absolute)):
-        for base in (os.path.normpath(home), os.path.realpath(home)):
-            if candidate == base or candidate.startswith(base.rstrip("/") + "/"):
-                return True
-    return False
+    """Use the supplied spelling for agent change records when possible."""
+    paths = permissions.relative_paths(repo, os.path.join(cwd, os.path.expanduser(given)), False)
+    return paths[0] if paths else None
 
 
 # ------------------------------------------------------------ shell commands
@@ -428,6 +414,8 @@ def _operands(words: list[str]) -> list[str]:
 def shell_writes(command: str) -> list[tuple[str, bool]]:
     """The paths a shell command writes, as far as this module can tell. The flag is True for a removal."""
     found: list[tuple[str, bool]] = []
+    if "apply_patch" in command and "*** Begin Patch" in command:
+        found.extend((path, False) for path in _patch_parts(command)[0])
     for segment in _segments(_tokens(command)):
         for index, token in enumerate(segment[:-1]):
             if _is_redirect(token) and not token.endswith("&"):
@@ -561,16 +549,38 @@ def removes_tugboat(command: str) -> bool:
 # ------------------------------------------------------------ the decision
 
 
-def _protected(compiled: permissions.Compiled, path: str, removal: bool = False) -> permissions.Protected | None:
+def _protected(compiled: permissions.Compiled, path: str, removal: bool, fold: bool) -> permissions.Protected | None:
     """The entry that protects a path. A removal also counts when the path is a folder that holds a protected one."""
     probe = path.replace("*", "x").replace("?", "x") if any(sign in path for sign in "*?") else path
-    found = permissions.match(compiled, probe) if probe else None
+    found = permissions.match(compiled, probe, ignore_case=fold) if probe else None
     if found is None and removal:
+        if fold:
+            probe = probe.casefold()
         for entry in compiled.protected:
-            first = entry.pattern.split("/")[0]
-            if "*" not in first and "?" not in first and globmatch.reaches(entry.pattern, probe or first):
+            pattern = entry.pattern.casefold() if fold else entry.pattern
+            first = pattern.split("/")[0]
+            if "*" not in first and "?" not in first and globmatch.reaches(pattern, probe or first):
                 return entry
     return found
+
+
+def _check_paths(repo: Path, cwd: str, surface: str, compiled: permissions.Compiled,
+                 targets: list[tuple[str, bool]]) -> Decision:
+    if not targets:
+        return Decision(ALLOW)
+    home = paths.tug_home()
+    fold, home_fold = permissions.ignores_case(repo), permissions.ignores_case(home)
+    for given, removal in targets:
+        # Patch tools take a literal tilde. Shell tools can expand it.
+        for name in dict.fromkeys((given, os.path.expanduser(given))):
+            absolute = os.path.join(cwd, name)
+            if permissions.relative_paths(home, absolute, home_fold):
+                return _home_decision(surface, given)
+            for path in permissions.relative_paths(repo, absolute, fold):
+                entry = _protected(compiled, path, removal, fold)
+                if entry is not None:
+                    return _path_decision(surface, path or given, entry)
+    return Decision(ALLOW)
 
 
 def _path_decision(surface: str, path: str, entry: permissions.Protected) -> Decision:
@@ -626,14 +636,7 @@ def decide(
             findings = secretscan.find(text)
             if findings:
                 return _secret_decision(findings, "the text to be written")
-        for given in written:
-            path = repo_relative(repo, cwd, given)
-            if path is None and in_tug_home(cwd, given):
-                return _home_decision(surface, given)
-            entry = _protected(compiled, path) if path else None
-            if entry is not None:
-                return _path_decision(surface, path or given, entry)
-        return Decision(ALLOW)
+        return _check_paths(repo, cwd, surface, compiled, [(path, False) for path in written])
 
     command = tool_input.get("command") if isinstance(tool_input, dict) else tool_input
     if not isinstance(command, str) or not command.strip():
@@ -684,13 +687,4 @@ def decide(
         if surface == CLAUDE:
             return Decision(ASK, f"{what} The developer confirms it.")
         return Decision(DENY, f"{what} The developer confirms it by running it in a terminal. Tell them.")
-    for given, removal in shell_writes(command):
-        path = repo_relative(repo, cwd, given)
-        if path is None:
-            if in_tug_home(cwd, given):
-                return _home_decision(surface, given)
-            continue
-        entry = _protected(compiled, path, removal)
-        if entry is not None:
-            return _path_decision(surface, path or given, entry)
-    return Decision(ALLOW)
+    return _check_paths(repo, cwd, surface, compiled, shell_writes(command))
