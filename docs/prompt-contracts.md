@@ -86,7 +86,9 @@ Run `uv run python -m unittest discover -s tests -p 'test_story*.py'` to check r
 3. Copy the record ID for the relevant attempt.
 4. Run `tug task report KEY --run RECORD_ID` with that ID.
 
-The selected page shows prompt sources, versions, installed digests and comparison results at capture time.
+The selected page shows the recorded prompt host, source, installed path, version, digests and comparison result.
+For example, Codex installs the reviewer from `agents/reviewer.md` at `.codex/agents/reviewer.toml`.
+Claude Code and both Copilot hosts use `.claude/agents/reviewer.md`.
 The local snapshot covers task start and resume through the CLI, checks, analysis, acceptance, checkpoints and choices.
 When the host is unknown, the comparison uses the shared Markdown layout. Codex uses the native layout when specified.
 A match requires agreement between the rendered source, the sync manifest and installed bytes.

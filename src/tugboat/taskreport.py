@@ -239,13 +239,14 @@ def page(folder, items, run=None, *, address=None):
                 blocks.append(Text(f"Prompt manifest {identity(snapshot)} · {matched}/{len(prompts)} installed files matched. "
                                    "This observation does not establish use or grant approval."))
                 if run:
+                    blocks.append(Facts((("Prompt host", clean(snapshot.get("surface"))),)))
                     rows = []
                     for name, entry in sorted(prompts.items()):
                         contract = entry.get("contract") or {}
                         rows.append(tuple(clean(v) for v in (name, entry.get("origin"), entry.get("source"),
-                                                            contract.get("version"), contract.get("sha256"),
+                                                            entry.get("path"), contract.get("version"), contract.get("sha256"),
                                                             entry.get("source_sha256"), entry.get("rendered_sha256"), entry["status"])))
-                    blocks.append(Table(("Prompt", "Origin", "Source", "Version", "Contract digest", "Source digest",
+                    blocks.append(Table(("Prompt", "Origin", "Source", "Installed path", "Version", "Contract digest", "Source digest",
                                          "Installed digest", "Comparison"), tuple(rows)))
         entries = taskusage.read(folder, item["id"])
         if entries:

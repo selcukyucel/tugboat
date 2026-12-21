@@ -192,6 +192,38 @@ def measure(rows):
             "variable_cases": sum(len(set(values)) > 1 for values in repeated) if repeated else None}
 
 
+def host_comparison(rows, mode):
+    """Compare the same packets only. Never infer a live pass from a preview or a partial run."""
+    hosts = {host: [] for host in observed.SURFACES}
+    packets = {}
+    for row in rows:
+        hosts[row["host"]].append(row)
+        key = (row["case"], row["trial"])
+        if packets.setdefault(key, row["input_digest"]) != row["input_digest"]:
+            raise DataError("Cannot compare different inputs for the same case and trial.")
+    result = {}
+    for host, trials in hosts.items():
+        keys = {(r["case"], r["trial"]) for r in trials}
+        if not keys or len(keys) != len(trials) or keys != packets.keys():
+            raise DataError("Missing or duplicate host trial.")
+        metrics = measure(trials)
+        scored = metrics["scored"]
+        complete = scored == len(trials)
+        attempted = sum("elapsed_ms" in row for row in trials)
+        unknown = [key for key, value in metrics["usage"].items()
+                   if not attempted or value["known_calls"] != attempted]
+        result[host] = {
+            "attempted": attempted, "planned": len(trials), "scored": scored,
+            "live_pass": mode == "live" and metrics["statuses"].get("passed") == len(trials),
+            "statuses": metrics["statuses"], "failures": metrics["failures"],
+            "routing": metrics["routing"], "workflow_compliance": metrics["workflow_compliance"],
+            "usage": metrics["usage"], "incomplete_usage": unknown,
+            "median_latency_ms": metrics["median_latency_ms"],
+            "complete_live_measurements": mode == "live" and complete and not unknown,
+        }
+    return result
+
+
 def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False, review_only=False, investigation_only=False, capture_only=False):
     require_int(max_requests, "request limit", minimum=1, maximum=960)
     if cap is not None:
@@ -335,7 +367,8 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
             "context": {"layout": layout, "static_words": len(pointer.split()),
                         "static_bytes": len(pointer.encode()), "sha256": taskreport.identity(pointer)},
             "max_requests": max_requests, "attempts": attempts, "timeout_seconds": 120,
-            "trials": repeats, "cap_microusd": cap, "reserved_microusd": reserved if cap is not None else None, "summary": measure(rows), "traces": rows}
+            "trials": repeats, "cap_microusd": cap, "reserved_microusd": reserved if cap is not None else None, "summary": measure(rows),
+            "hosts": host_comparison(rows, mode), "traces": rows}
 
 
 if __name__ == "__main__":

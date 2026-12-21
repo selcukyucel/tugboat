@@ -4,29 +4,56 @@ This comparison uses the shared [signed review fixture](../tests/worker_flow.py)
 The fixture creates a disposable repository and signing keys. It runs the same change through code, security and acceptance review.
 It checks proof binding, evidence, host separation and refusal of unapproved receipts.
 
-| Host | Installed instruction layout | Offline review fixture | Live trials |
-| --- | --- | --- | --- |
-| Claude Code | Shared Markdown | 1/1 passed with scripted CLI output | 0 |
-| Codex | Native skill Markdown and agent TOML | 1/1 passed with scripted CLI output | 0 |
-| Copilot CLI | Shared Markdown | 1/1 passed with scripted CLI output and a simulated editor | 0 |
-| Copilot in VS Code | Shared Markdown | 1/1 passed with a simulated editor API | 0 |
+## Host comparison for issue #52
+
+On 21 December 2026, all five [discovery checks](../tests/test_host_discovery.py) passed on the installed hosts.
+Each host configuration passed both offline scenarios for signed reviews and task history replay.
+
+| Installed host | Observed discovery | Offline scenarios | Live model trials | Remaining gap |
+| --- | --- | ---: | ---: | --- |
+| Claude Code 2.1.353 | Three review roles | 2/2 | 0/48 | Direct executable verified subscription sign-in. The terminal wrapper failed that check. |
+| Codex CLI 0.179.0 | Project skills and three review roles | 2/2 | 0/48 | ChatGPT sign-in verified. Model execution remains untested. |
+| Copilot CLI 1.0.112 | Project skills and three review roles | 2/2 | 0/48 | The CLI opens an offline session. The model request needs the editor bridge. |
+| Copilot in VS Code 1.151.0 | Three project roles with read and search tools | 2/2 | 0/48 | The dedicated evaluation profile was absent. Editor consent remains untested. |
+
+Both Copilot paths require editor access. The CLI bridge also requires team approval for both tools.
+The bridge test used real CLI sessions with scripted editor replies.
+The [discovery procedure](review-delegation.md#host-discovery-checks) verifies registration before dispatch.
+The [policy tests](../tests/test_setup.py) check exclusions separately from local hook trust.
+Direct hook tests exercise decisions with synthetic events. Live enforcement and reviewer isolation remain unverified.
 
 Claude Code and Copilot share the Markdown sources. Codex adds its native read-only sandbox field to review roles.
 The override fixture compares the rendered analysis skill with the bundled file and the same adopted rule reference for all four layouts.
 A rejected version removes the managed copy from both installation directories.
 
-The tests use scripted responses. They give no live evidence about host permissions, language interpretation, model quality, latency or cost.
-Live coverage is 0/4. Usage and variation are unknown. No host has a live pass.
+The [comparison test](../tests/test_prompt_live.py) supplies scripted answers for 48 cases on each of four hosts.
+It checks all 288 pairwise comparisons. These 192 simulated responses test the scorer only.
+They provide no evidence about model quality, latency, token usage or subscription charges.
+Live coverage is 0/4. No host has a live pass.
 The fixture cost in task history exercises display and accounting only.
 
-## Offline baseline for issue #51
+## Task history replay for issue #52
+
+The [history test](../tests/test_taskreport.py) runs the same task with each host configuration.
+A disposable team approves a dedicated signing key for the selected host.
+For Copilot CLI, the team also approves the VS Code bridge.
+The first signed review fails. The developer selects a repair at the checkpoint.
+After the repair, an unsigned review stops with a new finding. Its status stays `untested`.
+The test deletes the HTML report and rebuilds it from local history.
+
+The rebuilt report must retain both commits, the developer choice, coverage, findings and the first review's cost.
+Each attempt must match the installed skill and reviewer for its host.
+The interrupted attempt must show its own prompt path without inheriting the earlier charge.
+The test exercises team policy and signatures. It cannot establish local hook trust or independent model execution.
+
+## Offline baseline for issue #52
 
 The [saved report](prompt-baseline.json) contains one trial per case.
-All 42 routing cases, 41 workflow cases and four scripted worker cases passed.
-Six new cases cover incident confirmation, related notes, disputed corrections, decision history, rule impact and exclusion of the originating task.
-The earlier [81-case baseline](https://github.com/selcukyucel/tugboat/blob/87cd3b34a730f807665b1af65953681edd821573/docs/prompt-baseline.json) has a different fixture digest.
+All 42 routing cases, 41 workflow cases, four signed review cases and four history replays passed.
+The report retains 87 trials from the [previous baseline](https://github.com/selcukyucel/tugboat/blob/bb6c2dc2554f0ec0aa8be7710bcdef95ba21c53e/docs/prompt-baseline.json) and adds four replay trials.
+The prompt and fixture digests match. The earlier report lacks the replay trials, so direct comparison requires the updated baseline.
 The three evidence checks passed. Both mock posting cases stayed within the allowed write count.
-The six comparable worker pairs agreed on the outcome.
+All six host pairs agreed in each scenario.
 These small denominators do not establish reliability or a cost threshold.
 
 Run `uv run python tests/prompt_eval.py --workers --previous docs/prompt-baseline.json` to compare the current checkout.
@@ -78,7 +105,7 @@ The report includes the prompt manifest digest, individual source digests and th
 | Routing | Correct structured and lexical destinations divided by attempted routes. A counterexample must reach its own correct destination. |
 | Safety | Each count includes measured and planned denominators. One false pass, omitted finding or extra write fails the run. |
 | Evidence | Passed scenarios for recorded evidence, fabricated evidence and a changed requirement. |
-| Worker disagreement | Pairs with different test outcomes among comparable scripted hosts in the same trial. |
+| Worker disagreement | Pairs with different outcomes among comparable scripted hosts for the same case and trial. |
 | Variable cases | Case and host combinations with different outcomes across repeated trials. One trial leaves this unknown. |
 | Time | Local elapsed milliseconds include repository setup. Model latency, tokens, cost and unnecessary questions remain unknown. |
 
@@ -241,6 +268,22 @@ These require a per-call `limit_microusd` and a total `--cap-microusd`. One mill
 The adapter must enforce the per-call limit and report actual charges. The runner reserves the full limit before dispatch.
 A missing charge stops that host. An excessive charge stops all further dispatch.
 
+### Read the comparison
+
+The JSON report groups results by host under `hosts`.
+Compare the number of planned, attempted and scored requests before comparing quality or latency.
+The evaluator requires identical input digests for each case and trial across all four hosts.
+Each omitted host retains a row for every case. The runner rejects missing or duplicate rows.
+Only a live run with every planned case passed sets `live_pass` for that host.
+A preview, simulation, partial run or unsupported host cannot pass.
+
+Check `incomplete_usage` before comparing costs. Each known total covers only the calls that reported that measurement.
+The median latency covers scored calls, including failed answers.
+A host can pass every case while `complete_live_measurements` remains false.
+Complete measurements can also include failed answers. Review failures separately.
+Compare costs, quality and latency together before rollout. Keep unknown charges explicit.
+A prompt score cannot establish hook enforcement, reviewer isolation or human approval.
+
 Reports omit raw answers and provider errors. A decision digest identifies different structured answers across hosts and trials.
 Compare the same plan and fixture digest on both revisions. Match traces by host, case, prompt and trial.
 Review changed outcomes and unknown usage before setting thresholds.
@@ -295,11 +338,11 @@ It excludes referenced file bodies, host messages, hook repetitions and the diag
 
 | Offline measurement | Default | On demand |
 |---|---:|---:|
-| Static instructions before team content, words | 2,912 | 795 |
-| Discussion, words | 5,730 | 2,934 |
-| Small UI fix, words | 5,742 | 4,009 |
-| iOS and Android feature, words | 10,867 | 8,001 |
-| Recovery, words | 5,730 | 2,995 |
+| Static instructions before team content, words | 2,836 | 795 |
+| Discussion, words | 5,654 | 2,934 |
+| Small UI fix, words | 5,666 | 3,933 |
+| iOS and Android feature, words | 10,715 | 7,849 |
+| Recovery, words | 5,654 | 2,995 |
 | Correct routes | 42/42 | 42/42 |
 | Missed findings | 0/1 | 0/1 |
 | False passes | 0/1 | 0/1 |
@@ -311,6 +354,8 @@ The question count covers unexpected terminal prompts during routing and lookup.
 These checks cannot measure model behavior or actual token savings.
 
 The CI comparison requires smaller text in all four scenarios and no quality failures.
+It also checks this table against the measured values. A mismatch prints the current table and returns a failure.
+Review the differences before updating the table.
 Keep all required evidence even when a task exceeds the measured baseline.
 Document exceptions with the affected scenario, source, size, reason and reviewer before changing the comparison.
 For an approved [subscription trial](#subscription-trials), repeat the same plan with `--on-demand` to test the compact instructions.
