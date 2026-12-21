@@ -116,6 +116,7 @@ class IntentTests(StartCase):
             self.assertEqual(self.tug(self.ios, "task", "report", KEY, "--run", record["id"])[0], 0)
         self.assertEqual(prompthistory.snapshot(self.ios, record, None), snapshot)
         page = (folder / "selected.html").read_text()
+        self.assertIn(f"Installed instructions: {snapshot['instructions']['words']} words", page)
         self.assertIn(review["rendered_sha256"], page)
         self.assertIn(review["contract"]["sha256"], page)
         self.assertIn("does not establish use or grant approval", page)

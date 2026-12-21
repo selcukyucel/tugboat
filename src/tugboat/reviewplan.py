@@ -15,6 +15,7 @@ from tugboat.validate import require_exact_fields, require_list, validate_glob
 
 FILE = "permissions/security-review.json"
 SCHEMA = "tug.security-review/1"
+POLICY_GAP = "Team policy is missing or invalid. Check the team repository and run tug sync."
 # Team rules can extend these checks, but cannot remove them.
 RULES = {
     "authentication": r"auth(?!ori[sz])|login|sign[-_ ]?in|session|identity|password|passkey",
@@ -87,7 +88,7 @@ def evaluate(address, files: tuple[str, ...], *, candidate: tuple[Path, str, str
         if policy["always"]:
             reasons.append("Team policy requires review for every change.")
     except TugError:
-        reasons.append("Team policy is missing or invalid. Check the team repository and run tug sync.")
+        reasons.append(POLICY_GAP)
 
     changes = [""] * len(files)
     if candidate:

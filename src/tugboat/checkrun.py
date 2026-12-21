@@ -584,7 +584,7 @@ def next_action(outcomes: list[Outcome]) -> str:
     return "Run the code analysis."
 
 
-def held_task(repo: Path, address, key: str | None):  # noqa: ANN001, ANN201
+def held_task(repo: Path, address, key: str | None, *, exclusive_branch: bool = False):  # noqa: ANN001, ANN201
     """The task this machine holds in this repo: the one named, or the one the brief shows first. None when there is none."""
     from tugboat import brief, recordverify, recordstore, taskstart, taskstate
 
@@ -602,6 +602,8 @@ def held_task(repo: Path, address, key: str | None):  # noqa: ANN001, ANN201
               if (state := taskstate.compute(stored, stored[0].record["task"], now.repo, evidence_cutoff=cutoff)) is not None]
     if key is not None:
         wanted = taskstart._task_of(key, address, repo)
+        if exclusive_branch and any(s.task != wanted and s.branch == now.branch and s.claims for s in states):
+            raise DataError("Multiple tasks share this branch. Use explicit paths without --key or --changes.")
         states = [state for state in states if state.task == wanted]
     mine = [shown for shown in brief.choose(states, now) if shown.mine]
     return (mine[0].state, now) if mine else None

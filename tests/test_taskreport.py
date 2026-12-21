@@ -22,8 +22,13 @@ class CostTests(unittest.TestCase):
             costs.add("analysis", [CHARGE | {"scope": scope}])
         self.assertEqual(costs.summary()[1].rows[-1][-1], "0.021")
 
+    def test_context_metrics_are_optional_and_separate_from_host_input(self):
+        entry = CHARGE | {"repeated_input": 7, "cache_hits": 2, "latency_ms": 120}
+        rows = taskusage.validate({"schema": taskusage.SCHEMA, "entries": [entry]})
+        self.assertEqual(taskusage.Costs().add("review", rows).rows[0][4:11], ("40", "12", "10", "Unknown", "7", "2", "120"))
+
     def test_invalid_or_sensitive_fields_rejected(self):
-        for entry in ({"prompt": "private"}, {"model": GITHUB_TOKEN}, {"input": -1}, {"amount": "nan"}, {"date": "bad"}):
+        for entry in ({"cache_hits": -1}, {"latency_ms": True}, {"prompt": "private"}, {"model": GITHUB_TOKEN}, {"input": -1}, {"amount": "nan"}, {"date": "bad"}):
             with self.assertRaises(DataError):
                 taskusage.validate({"schema": taskusage.SCHEMA, "entries": [CHARGE | entry]})
 

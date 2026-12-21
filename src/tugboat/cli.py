@@ -347,6 +347,45 @@ def _update(args: argparse.Namespace) -> int:
     return update.run(check_only=args.check)
 
 
+def _configure_context(parser: argparse.ArgumentParser) -> None:
+    from tugboat import observed, workflows
+
+    parser.allow_abbrev = False
+    parser.add_argument("paths", nargs="*", metavar="PATH", help="affected file or folder, including dependencies")
+    parser.add_argument("--manifest", action="store_true", help="show source selection and guidance size as JSON")
+    parser.add_argument("--surface", choices=observed.SURFACES, help="check the installed prompt layout for this host")
+    parser.add_argument("--changes", action="store_true", help="include all uncommitted files in a dedicated checkout")
+    parser.add_argument("--key", help="include committed changes for this held task on its branch")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--workflow", choices=workflows.PROCEDURES, help="show one bundled procedure")
+    action.add_argument("--intent", help="look up the installed skill for a prompt contract intent")
+    action.add_argument("--role", choices=formats.REVIEW_ROLES, help="look up one independent review role")
+
+
+def _context(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, guidance, workflows
+    from tugboat.strict_json import pretty_json
+
+    if args.workflow:
+        if args.paths or args.manifest or args.surface or args.changes or args.key:
+            raise TugError("Use --workflow by itself.")
+        print(workflows.PROCEDURES[args.workflow], end="")
+        return EXIT_OK
+    try:
+        if not (args.paths or args.changes or args.key or args.intent or args.role):
+            raise TugError("Give a path, --key, --changes, --intent, --role or --workflow.")
+        result = guidance.select(apprepo.find_app_repo("."), args.paths, surface=args.surface,
+                                 changes=args.changes, key=args.key, intent=args.intent, role=args.role)
+    except TugError as error:
+        if not args.manifest:
+            raise
+        print(pretty_json({"schema": guidance.SCHEMA, "gaps": [str(error)], "guidance": "",
+                           "sources": [{"source": "lookup", "status": "unavailable", "reason": str(error)}]}), end="")
+        return EXIT_ERROR
+    print(pretty_json(result) if args.manifest else result["guidance"], end="")
+    return EXIT_ERROR if result["gaps"] else EXIT_OK
+
+
 def _configure_owner(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("paths", nargs="+", metavar="PATH", help="a file or a folder in this app repo. It need not exist yet.")
 
@@ -1841,6 +1880,7 @@ def _task(args: argparse.Namespace) -> int:
             print(taskstart.set_up_worktree(done.workspace, address))
             print(f"Open the new worktree in your agent tool to work there: {done.workspace}")
         _capture_task_prompts(done, address)
+        _refresh_guidance(done.workspace, args)
         _print_reassessment(done.workspace, address, args.key)
         return _offer_publish(address, "the claim" if len(done.written) == 2 else "the resume event") if done.written else EXIT_OK
     started = taskstart.start(repo, address, args.key, login=args.login, branch=args.branch, worktree=args.worktree, base=args.base, session=args.session, surface=args.surface)
@@ -1852,7 +1892,15 @@ def _task(args: argparse.Namespace) -> int:
     if not started.written:
         return EXIT_OK
     _capture_task_prompts(started, address)
+    _refresh_guidance(started.workspace, args)
     return _offer_publish(address, "the claim" if len(started.written) == 2 else "the resume event")
+
+
+def _refresh_guidance(repo, args):
+    from tugboat import guidance, hostfiles
+
+    if hostfiles.on_demand():
+        print(guidance.refresh(repo, surface=args.surface, key=args.key))
 
 
 def _capture_task_prompts(result, address):
@@ -2198,6 +2246,10 @@ def _analysis(args: argparse.Namespace) -> int:
 
         print("Preliminary plan. Preparation checks the committed diff.")
         print(*reviewplan.evaluate(address, tuple(args.paths)).lines(), sep="\n")
+        if hostfiles.on_demand() and args.paths:
+            from tugboat import guidance
+
+            print(guidance.refresh(repo, files=args.paths))
         return EXIT_OK
     if args.action == "delegation":
         from tugboat import checkpoint, delegation, taskreport
@@ -2698,6 +2750,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("sync", "Bring the team repo clone, this repo's copy, and the agent tool files up to date", _sync, _configure_sync),
     Command("profile", "Show the project profile, or save where acceptance criteria are kept: `tug profile show`, `set-criteria`", _profile, _configure_profile),
     Command("owner", "Name the owner of a file or folder in this app repo, from the estate map", _owner, _configure_owner),
+    Command("context", "Find task guidance for affected paths", _context, _configure_context),
     Command("notes", "Name the knowledge notes that cover a file or folder in this app repo", _notes, _configure_notes),
     Command("capture", "Keep, accept, drop, and propose the notes an agent drafted: `tug capture status`, `accept`, `drop`, `propose`", _capture, _configure_capture),
     Command("decision", "List and propose the decision records an agent drafted: `tug decision status`, `propose`", _decision, _configure_decision),

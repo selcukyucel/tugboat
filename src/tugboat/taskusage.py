@@ -14,7 +14,8 @@ SCHEMA = "tug.task-usage/1"
 TOKENS = ("input", "output", "cached", "other")
 REQUIRED = frozenset({"id", "actor", "model", "scope"})
 PRICE = frozenset({"amount", "currency", "basis", "source", "date"})
-OPTIONAL = PRICE | frozenset(TOKENS) | {"parent"}
+METRICS = ("repeated_input", "cache_hits", "latency_ms")
+OPTIONAL = PRICE | frozenset(TOKENS + METRICS) | {"parent"}
 
 
 def validate(data):
@@ -28,7 +29,7 @@ def validate(data):
         require_object(entry, "usage entry")
         require_exact_fields(entry, required=REQUIRED, optional=OPTIONAL, label="usage entry")
         for name in entry:
-            if name in TOKENS:
+            if name in TOKENS + METRICS:
                 require_int(entry[name], name, minimum=0, maximum=10**15)
             else:
                 value = require_text(entry[name], name, 160)
@@ -78,8 +79,8 @@ class Costs:
                         self.totals[stage, item["currency"], item["basis"]] += Decimal(item["amount"])
             price = f"{item['source']} · {item['date']}" if "source" in item else "Unavailable"
             rows.append((item["actor"], item["model"], item["id"], item.get("parent", "Unknown"),
-                         *(str(item.get(k, "Unknown")) for k in TOKENS), amount, scope, price))
-        return Table(("Actor", "Model", "Usage ID", "Parent", "Input", "Output", "Cached", "Other", "Cost", "Scope", "Price source"), tuple(rows))
+                         *(str(item.get(k, "Unknown")) for k in TOKENS + METRICS), amount, scope, price))
+        return Table(("Actor", "Model", "Usage ID", "Parent", "Input", "Output", "Cached", "Other", "Repeated input", "Cache hits", "Latency (ms)", "Cost", "Scope", "Price source"), tuple(rows))
 
     def summary(self):
         if not self.totals:

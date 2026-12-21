@@ -78,8 +78,14 @@ def snapshot(repo: Path, record: dict, surface: str | None) -> dict:
         if origin == "team-extension":
             entry["base_sha256"] = spec["sha256"]
         entries[name] = entry
-    return {"schema": SCHEMA, "record": identity(record), "team_revision": state["revision"],
+    data = {"schema": SCHEMA, "record": identity(record), "team_revision": state["revision"],
             "surface": surface, "layout": skills, "prompts": entries}
+    path = hostfiles.RULES_FILE
+    if hostfiles.safe_target(repo, path) and (repo / path).is_file():
+        raw = (repo / path).read_bytes()
+        if _sha(raw) == installed.get(path):
+            data["instructions"] = {"words": len(raw.decode().split()), "bytes": len(raw), "sha256": _sha(raw)}
+    return data
 
 
 def capture(repo: Path, address, record: dict, surface: str | None = None) -> None:
@@ -106,6 +112,10 @@ def replay(folder: Path, record: dict) -> dict | None:
                 or data.get("team_revision") != record.get("team_repo_revision")
                 or saved.get("sha256") != identity(data) or not isinstance(data.get("prompts"), dict)):
             return None
+        if "instructions" in data:
+            sizes = data["instructions"]
+            if not isinstance(sizes, dict) or any(type(sizes.get(key)) is not int or sizes[key] < 0 for key in ("words", "bytes")):
+                return None
         for name, entry in data["prompts"].items():
             if not re.fullmatch(r"[a-z][a-z0-9-]{0,59}", name) or not isinstance(entry, dict):
                 return None

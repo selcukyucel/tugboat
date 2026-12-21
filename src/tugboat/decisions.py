@@ -117,12 +117,14 @@ def _affects(record: Record) -> str:
     return ", ".join(f"`{path}`" for path in record.paths) if record.paths else "no one place"
 
 
-def render(loaded: Records, github: str | None) -> str:
+def render(loaded: Records, github: str | None, *, on_demand: bool = False) -> str:
     """The part of the instruction file that names the decisions in force, and says when to draft one."""
     lines = ["## Decision records", ""]
     mine = records_of(loaded.records, github)
     accepted = [record for record in mine if record.status == "accepted"]
-    if accepted:
+    if accepted and on_demand:
+        lines.append(f"Use `tug context PATH...` to find applicable decisions among {len(accepted)} accepted records.")
+    elif accepted:
         count = "1 accepted decision record holds" if len(accepted) == 1 else f"{len(accepted)} accepted decision records hold"
         lines += [f"{count} in this repo. Each is a technology or architecture choice the team made, with its reason.", ""]
         for record in accepted[:MAX_LISTED]:
