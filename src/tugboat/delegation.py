@@ -137,6 +137,8 @@ def _host_key(address, revision, surface):
     tools = formats.validate_ai_tools(parse_json(blob(aitools.FILE)))["agent_tools"]
     if surface not in hosts or not any(tool["id"] == surface for tool in tools):
         raise DataError(f"No approved delegation signer and tool approval for {surface}.")
+    if surface == observed.COPILOT_CLI and not any(tool["id"] == observed.COPILOT_VSCODE for tool in tools):
+        raise DataError("The Copilot CLI bridge also requires team approval for copilot-vscode. " + analysis.MANUAL_REVIEW)
     key = signing.parse_public_key(hosts[surface])
     signers = git("ls-tree", "--name-only", revision, "--", signing.SIGNERS_FILE, cwd=clone)
     if signers and any(signer.key == key for signer in signing.parse_signers(blob(signing.SIGNERS_FILE))):

@@ -1,6 +1,6 @@
 ---
 name: tug-feedback
-description: Draft Tugboat feedback or help the user finish a submission, including after a GitHub integration returns HTTP 403. Use for requests to draft, send or submit Tugboat feedback, or when the user accepts an offer to draft it.
+description: Draft product feedback about Tugboat or help recover a failed feedback submission, including GitHub HTTP 403. Use only on request or after the user accepts an offer. For app issues or story comments, follow the project reporting process.
 ---
 
 # Help the user submit Tugboat feedback

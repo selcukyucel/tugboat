@@ -6,17 +6,16 @@ Run this worker separately from the publisher. It needs no signing key.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import tempfile
 import uuid
 
-from tugboat import analysis, observed, reviewworker
+from tugboat import analysis, observed, reviewworker, subscriptions
 from tugboat.errors import DataError
 from tugboat.strict_json import parse_json
 from tugboat.validate import require_object
 
-_OPTIONS = ("-p", "--bare", "--restricted", "--disable-slash-commands", "--strict-mcp-config",
+_OPTIONS = ("-p", "--safe-mode", "--restricted", "--disable-slash-commands", "--strict-mcp-config",
             "--tools", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose")
 
 
@@ -32,6 +31,8 @@ def _result(stream, session, *, interrupted=False):
         if kind == "system" and subtype == "ui_invalidate":
             continue
         if kind == "system" and subtype == "init" and not initialized:
+            if event.get("apiKeySource") not in (None, "none"):
+                raise DataError("Claude Code reported a non-subscription credential.")
             if event.get("tools") != [] or event.get("mcp_servers") != []:
                 raise DataError("The review worker did not confirm an empty tool inventory.")
             initialized = True
@@ -59,12 +60,13 @@ def _result(stream, session, *, interrupted=False):
     return final
 
 
-def _launch(binary, api_key, session, instructions, packet):
-    if not binary.is_absolute() or not api_key:
+def _launch(binary, session, instructions, packet):
+    if not binary.is_absolute():
         raise DataError("The host must configure a Claude Code executable and authentication.")
     with tempfile.TemporaryDirectory() as folder:
-        env = {"HOME": folder, "CLAUDE_CONFIG_DIR": folder, "PATH": os.defpath,
-               "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "ANTHROPIC_API_KEY": api_key}
+        env = subscriptions.session_env(folder)
+        env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+        subscriptions.check_session(binary, observed.CLAUDE, env, folder)
         try:
             proc = subprocess.run(
                 [str(binary), *_OPTIONS, "--session-id", session, "--system-prompt", instructions],
@@ -91,8 +93,8 @@ def _launch(binary, api_key, session, instructions, packet):
 class Supervisor(reviewworker.ReviewWorker):
     surface = observed.CLAUDE
 
-    def _execute(self, api_key, instructions, packet):
+    def _execute(self, instructions, packet):
         session = str(uuid.uuid4())
-        stream = _launch(self.binary, api_key, session, instructions, packet)
+        stream = _launch(self.binary, session, instructions, packet)
         invocation, result = _result(stream, session)
         return session, invocation, result

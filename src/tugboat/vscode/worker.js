@@ -42,20 +42,35 @@ async function review(vendor) {
         const response = await model.sendRequest([message], { tools: [] }, source.token);
         let text = "";
         let size = 0;
+        const envelope = () => ({
+            digest: crypto.createHash("sha256").update(raw).digest("hex"),
+            session: vscode.env.sessionId, invocation: request.invocation,
+            vendor: model.vendor, model: model.id, text
+        });
         for await (const part of response.stream) {
             if (!(part instanceof vscode.LanguageModelTextPart)) throw new Error("unexpected response part");
             size += Buffer.byteLength(part.value);
             if (size > 1000000) throw new Error("size");
             text += part.value;
+            // A timeout may kill the editor before it can confirm the turn.
+            // Only a complete JSON message can be recovered as unsigned evidence.
+            if (request.role === "reviewer" && text.trimEnd().endsWith("}") && isolated()) {
+                try { JSON.parse(text); } catch { continue; }
+                const staged = path.join(root, "partial.tmp");
+                fs.writeFileSync(staged, JSON.stringify(envelope()), { flag: "wx", mode: 0o600 });
+                fs.renameSync(staged, path.join(root, "partial.json"));
+            }
         }
         if (source.token.isCancellationRequested || Date.now() >= request.expiresAt || !text.trim() || !isolated()) {
             throw new Error("incomplete");
         }
-        save({
-            digest: crypto.createHash("sha256").update(raw).digest("hex"),
-            session: vscode.env.sessionId, invocation: request.invocation,
-            vendor: model.vendor, model: model.id, text
-        });
+        save(envelope());
+    } catch (error) {
+        if (Date.now() >= request.expiresAt && isolated() && fs.existsSync(path.join(root, "partial.json"))) {
+            save({ error: "timeout" });
+        } else {
+            throw error;
+        }
     } finally {
         clearTimeout(timer);
         source.dispose();

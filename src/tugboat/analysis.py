@@ -403,11 +403,16 @@ def read_pending(repo: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) and data.get("schema") == "tug.analysis-pending/1" else None
 
 
+MANUAL_REVIEW = "Ask another reviewer for a manual review of this commit. Keep automated verification blocked."
+
+
 def next_action(status: str, reason: str | None) -> str:
     if status == records.FAILED:
         return "Show the findings to the developer, and let them choose what happens next."
     if status == records.PASSED:
         return "Write the acceptance report."
+    if status == records.BLOCKED:
+        return MANUAL_REVIEW
     return f"Run the code analysis again: {reason}."[:500]
 
 
@@ -499,6 +504,8 @@ def record(
             pass
     saved = f"Recorded the analysis of {state.task['key']} at commit {commit[:12]}: {verdict.status}{f', {summary}' if summary else ''}. On this machine until it is published."
     lines = [saved]
+    if verdict.status == records.BLOCKED and not verdict.feature_flag_blocked:
+        lines.append(event["next_action"])
     if "review" in report:
         from tugboat.reviewcontract import provenance
 

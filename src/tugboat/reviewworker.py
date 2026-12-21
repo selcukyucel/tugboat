@@ -36,6 +36,13 @@ _OUTPUT = {
 }
 
 
+class ManualReviewRequired(DataError):
+    """No automated receipt is available. Never count a manual review as a worker pass."""
+
+    def __init__(self, surface, reason):
+        super().__init__(f"{surface} cannot confirm an independent subscription review. {reason} {analysis.MANUAL_REVIEW}")
+
+
 class Interrupted(DataError):
     """A complete JSON message arrived, but the worker never confirmed completion."""
 
@@ -117,7 +124,7 @@ class ReviewWorker:
     def _instructions(self, role, definition):
         return definition
 
-    def _execute(self, api_key, instructions, packet):
+    def _execute(self, instructions, packet):
         raise NotImplementedError
 
     def __init__(self, binary: Path, repo: Path, implementer: dict, actors: dict[str, str]):
@@ -129,12 +136,14 @@ class ReviewWorker:
         if not all(isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,160}", value) for value in identities):
             raise DataError("The host must authenticate every actor before dispatch.")
         if len(set(identities)) != len(identities):
-            raise DataError("Each role requires an independent host actor.")
+            raise ManualReviewRequired(self.surface, "Each role requires an independent host actor.")
         self._executions = {}
         self._attempted = set()
 
-    def run(self, scope, role, definition, material, *, api_key=None):
+    def run(self, scope, role, definition, material):
         """Capture the exact inputs before dispatch. Return a detached result for Tugboat."""
+        if role in formats.REVIEW_ROLES and role in scope.get("roles", ()) and role not in self.actors:
+            raise ManualReviewRequired(self.surface, f"No authenticated actor for {role}.")
         if role in self._attempted or role not in self.actors:
             raise DataError("Unexpected or repeated review role.")
         material = _material(self.repo, self.surface, scope, role, definition, material)
@@ -164,16 +173,22 @@ class ReviewWorker:
         started = _now()
         self._attempted.add(role)
         try:
-            session, invocation, result = self._execute(api_key, instructions, packet)
+            session, invocation, result = self._execute(instructions, packet)
         except Interrupted as error:
             # No proof of completion. Never create a signable execution for this role.
             if role != "reviewer":
-                raise DataError("Worker stopped before confirmation.") from None
+                raise ManualReviewRequired(self.surface, "Worker stopped before confirmation.") from None
             result = error.response
             reviewcontract.validate_response(request, result)
             if any(row["source"] == "file" for row in result["coverage"]):
                 raise DataError("Cannot confirm review completion or tool reads.") from None
             return parse_json(canonical_json(result))
+        except ManualReviewRequired:
+            raise
+        except DataError as error:
+            raise ManualReviewRequired(self.surface, str(error)) from error
+        except (OSError, UnicodeError) as error:
+            raise ManualReviewRequired(self.surface, "The worker could not start or return valid output.") from error
         finished = _now()
         _claim(("invocation", invocation), ("context", session))
         run = {"context": session, "invocation": invocation, "actor": self.actors[role],

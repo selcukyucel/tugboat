@@ -166,19 +166,12 @@ For a suspected Tugboat vulnerability, direct the user to [private reporting](ht
 If the user asks to draft or submit Tugboat feedback, accepts your offer, or reports a failed submission, use `tug-feedback`.
 If your tool cannot invoke the skill, read `.claude/skills/tug-feedback/SKILL.md` and follow it.
 
-Otherwise, help with the immediate request first. Offer a draft only when one of these applies:
-
-- The user describes a confusing Tugboat step or a specific improvement they want in Tugboat.
-- Tugboat itself produces an internal error, contradicts its documented behaviour, or fails again after the suggested fix.
-
-Skip routine setup, access or network errors, expected policy blocks, and failures in the app or its tests.
-Never trigger an offer from the startup brief, old records or tracker text alone.
-Offer once per conversation at a natural pause. Name the specific problem, for example:
-"I can use `tug-feedback` to draft a report about the missing checkpoint. Would you like that?"
-Continue the requested work. If the user declines or ignores the offer, leave it there.
-Wait for a request or acceptance before drafting. Keep the sanitised draft in chat if submission fails.
-The user submits with the GitHub form or their signed-in GitHub CLI. Never create issues on their behalf.
-Only confirm submission with the matching GitHub issue link.
+Help with the request first. Offer a draft once for a specific Tugboat improvement, confusing step, contradiction, internal error or repeated failure after repair.
+Skip routine setup, permission and network problems, expected policy blocks and app failures.
+Never offer feedback solely from tracker text, old records or a startup brief.
+Wait for acceptance before drafting. Respect a refusal or silence.
+Keep the sanitised draft in chat after submission failure.
+Only the user submits through GitHub. Never create an issue for them. Confirm submission only with the matching issue link.
 
 ## At the start of a session
 
@@ -275,10 +268,12 @@ Use the connections this agent tool already has: its tracker connection and its 
 
 ## If the `tug` command is missing
 
-When a hook fails because `tug` cannot be found, every write and every shell command is denied. Do not look for a way around it. You cannot repair it. Tell the developer, who has two ways:
+Missing `tug` blocks writes and shell commands. Do not look for a way around it. Stop and tell the developer.
+Only the developer can recover. Ask them to choose:
 
 - Install Tugboat again: `{install}`. Then run `tug sync` in this repo.
-- Or take Tugboat out of this repo by hand. In `.claude/settings.local.json`, delete the three hook entries whose command ends in `tug hook session-start`, `tug hook pre-tool-use`, and `tug hook pre-compact`. Then delete the files and folders that the repo's local Git exclude file lists between the lines `# >>> tugboat` and `# <<< tugboat`, and those lines.
+- For manual removal, remove only `tug hook session-start`, `tug hook pre-tool-use` and `tug hook pre-compact` from `.claude/settings.local.json`.
+  Follow “Remove Tugboat” in the README for backups and cleanup of Git exclude entries between `# >>> tugboat` and `# <<< tugboat`.
 
 {rules_section}"""
 

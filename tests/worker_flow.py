@@ -13,7 +13,6 @@ from test_signing import make_key
 
 
 class WorkerCase(ReceiptCase):
-    api_key = "fixture"
 
     def command(self, *args):
         return self.tug(self.ios, "analysis", "delegation", "--surface", self.surface, *args)
@@ -23,7 +22,10 @@ class WorkerCase(ReceiptCase):
             self.commit_change("let authorised = true\n")
         self.key = make_key(self.tmp, "review-host")
         self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
-        self.push(aitools.FILE, json.dumps({"schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry(self.surface)],
+        tools = [aitools.agent_entry(self.surface)]
+        if self.surface == "copilot-cli":
+            tools.append(aitools.agent_entry("copilot-vscode"))
+        self.push(aitools.FILE, json.dumps({"schema": "tug.ai-tools/1", "agent_tools": tools,
                                           "models": [], "mcp_servers": []}))
         self.push(delegation.FILE, json.dumps({"schema": "tug.review-hosts/1",
                                              "hosts": {self.surface: self.key.with_suffix(".pub").read_text().strip()}}))
@@ -57,7 +59,7 @@ class WorkerCase(ReceiptCase):
             self.answer(answer)
             definition = (self.ios / self.definition.format(role=role)).read_text()
             with patch.dict(os.environ, TUG_PUBLISHER_TEST="publisher-canary", SSH_AUTH_SOCK="publisher-canary"):
-                return worker.run(scope, role, definition, material, api_key=self.api_key)
+                return worker.run(scope, role, definition, material)
 
         from test_analysis import AnalysisCase
         given = run("reviewer", AnalysisCase.review(self, source="diff"))

@@ -123,6 +123,8 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
             proof = [f"Delegation unverified. {error}"]
         if not proof:
             proof = [f"{role}: delegation unverified." for role in plan.roles]
+        if verification is None or (securityreview.ROLE in plan.roles and security is None):
+            proof = [*proof, analysis.MANUAL_REVIEW]
         for module, label in ((analysis, "code analysis"), (acceptance, "acceptance report")):
             pending = module.read_pending(repo)
             if pending and pending.get("task") == state.task and pending.get("commit") == commit:

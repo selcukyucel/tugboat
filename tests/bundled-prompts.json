@@ -147,11 +147,11 @@
     "tug-feedback": {
       "contract": {
         "handoffs": [],
-        "sha256": "239406ddf3c5c817c0f11459d2e2186d6b301f0a32440c967f0fdd2afc1266de",
-        "version": 1
+        "sha256": "220c7ab1e32c7c91b790d96ce425ab856bb30c795738e2e23a9a30c20d48a74a",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "70d1b33e8624bd978efb28128083a612d82ba95405d68379f5e10a2ef9785c84",
+      "sha256": "2375daefc02e5660278256d9808e2bad234fb8cea83981991b4c16d0f133ec7c",
       "source": "skills/tug-feedback/SKILL.md"
     },
     "tug-inversion-report": {

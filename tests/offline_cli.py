@@ -3,7 +3,6 @@
 import json
 import os
 import sys
-import tomllib
 import uuid
 from http.client import HTTPConnection
 from pathlib import Path
@@ -32,20 +31,22 @@ def check_packet(packet):
 
 
 def codex(answer):
-    folder = os.environ["CODEX_HOME"]
-    assert Path(folder) == Path.cwd()
-    assert os.environ["TUGBOAT_WORKER_KEY"] == "fixture"
-    config = tomllib.loads(Path("config.toml").read_text())
-    assert config["web_search"] == "disabled"
+    folder = str(Path.cwd())
+    assert Path(os.environ["CODEX_HOME"]) != Path.cwd()
+    assert "TUGBOAT_WORKER_KEY" not in os.environ and "OPENAI_API_KEY" not in os.environ
+    assert 'web_search="disabled"' in sys.argv
     receive("initialize")
     emit(id=1, result={})
     receive("initialized")
+    assert receive("account/read") == {"refreshToken": False}
+    emit(id=4, result={"account": {"type": "chatgpt"}})
     start = receive("thread/start")
+    assert start["modelProvider"] == "openai" and start["model"] == "fixture"
     assert start["ephemeral"] and start["sandbox"] == "read-only" and start["approvalPolicy"] == "never"
     assert start["cwd"] == folder and start["developerInstructions"]
     thread = str(uuid.uuid4())
     emit(id=2, result=dict(sandbox={"type": "readOnly", "networkAccess": False}, approvalPolicy="never",
-                           instructionSources=[], modelProvider="tugboat", model=config["model"], cwd=folder,
+                           instructionSources=[], modelProvider="openai", model=start["model"], cwd=folder,
                            thread=dict(id=thread, cwd=folder, ephemeral=True, turns=[])))
     request = receive("turn/start")
     assert request["threadId"] == thread and len(request["input"]) == 1
@@ -95,7 +96,12 @@ def copilot(rows, packet):
 def main():
     assert "publisher-canary" not in str((os.environ, sys.argv))
     assert "SSH_AUTH_SOCK" not in os.environ
-    assert Path.cwd().is_relative_to(Path.home().resolve())
+    if "--safe-mode" not in sys.argv:
+        assert Path.cwd().is_relative_to(Path.home().resolve())
+    assert "ANTHROPIC_API_KEY" not in os.environ
+    if "auth" in sys.argv:
+        emit(loggedIn=True, authMethod="claude.ai", apiProvider="firstParty", subscriptionType="pro")
+        return
     fixture = json.loads(Path(__file__).with_suffix(".json").read_text())
     if sys.argv[1] == "app-server":
         codex(fixture)
@@ -105,7 +111,7 @@ def main():
     if "--agent" in sys.argv:
         copilot(fixture, packet)
     else:
-        assert os.environ["ANTHROPIC_API_KEY"] == "fixture"
+        assert "--safe-mode" in sys.argv and "--bare" not in sys.argv
         assert option("--tools") == "" and "--no-session-persistence" in sys.argv
         assert option("--system-prompt")
         for event in fixture:

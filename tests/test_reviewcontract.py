@@ -65,12 +65,44 @@ else:
         self.assertEqual(reserve(None), "duplicate")
         reviewworker._claim(("attempt", "reviewer", "fresh-run"))
 
+    def test_unrelated_path_is_not_evidence(self):
+        self.response["findings"][0]["path"] = "unrelated.swift"
+        with self.assertRaisesRegex(DataError, "outside inspected paths"):
+            reviewcontract.validate_response(self.request, self.response)
+
     def test_deleted_location_and_rule_mode(self):
         self.assertEqual(reviewcontract.validate_response(self.request, self.response), [])
         for change in ({"revision": self.request["candidate"]}, {"mode": "advisory"}, {"severity": "low"},
                        {"path": "new.swift"}, {"confidence": "guaranteed"}, {"severity": "high "}):
             with self.subTest(change=change), self.assertRaises(DataError):
                 reviewcontract.validate_response(self.request, self.response | {"findings": [self.response["findings"][0] | change]})
+
+    def test_missing_or_shared_actor_requires_manual_review(self):
+        identity = {"context": "dev-c", "invocation": "dev-i", "actor": "dev"}
+        with self.assertRaisesRegex(reviewworker.ManualReviewRequired, "manual review"):
+            claudereview.Supervisor(Path("/opt/claude"), Path("."), identity, {"reviewer": "dev"})
+        worker = claudereview.Supervisor(Path("/opt/claude"), Path("."), identity, {})
+        with self.assertRaisesRegex(reviewworker.ManualReviewRequired, "manual review"):
+            worker.run({"roles": ["reviewer"]}, "reviewer", "role", {})
+
+    def test_subscription_failure_offers_manual_review_without_receipt(self):
+        request = self.request
+        scope = {key: request[key] for key in ("task", "base", "candidate", "revision")}
+        scope.update(review_request=request, definitions={"reviewer": request["prompt"]}, checks=["check"])
+        worker = claudereview.Supervisor(Path("/opt/claude"), Path("."),
+                                         {"context": "dev-c", "invocation": "dev-i", "actor": "dev"},
+                                         {"reviewer": "other"})
+        with patch.object(reviewworker, "_material", return_value={"paths": request["paths"]}), \
+                patch.object(reviewworker.reviewhost, "inputs", return_value="fixture"), \
+                patch.object(claudereview.subscriptions, "check_session", side_effect=DataError("No subscription.")), \
+                patch("subprocess.run") as launch:
+            with self.assertRaisesRegex(reviewworker.ManualReviewRequired, "manual review"):
+                worker.run(scope, "reviewer", "instructions", {})
+            launch.assert_not_called()
+            with self.assertRaisesRegex(DataError, "Missing confirmed"):
+                worker.confirmation()
+            with self.assertRaisesRegex(DataError, "repeated"):
+                worker.run(scope, "reviewer", "instructions", {})
 
     def test_timeout_preserves_complete_message_without_confirming_execution(self):
         self.response.update(complete=True, reason=None)
@@ -95,13 +127,14 @@ else:
             raise subprocess.TimeoutExpired("claude", 1200, output=encode(events(session, self.response)[:-1]).encode())
 
         with patch.object(reviewworker, "_material", return_value={"paths": request["paths"]}), \
-                patch.object(reviewworker.reviewhost, "inputs", return_value="fixture"), patch("subprocess.run", side_effect=timeout):
-            self.assertEqual(worker.run(scope, "reviewer", "instructions", {}, api_key="fixture"), self.response)
+                patch.object(reviewworker.reviewhost, "inputs", return_value="fixture"), patch("subprocess.run", side_effect=timeout), \
+                patch.object(claudereview.subscriptions, "check_session"):
+            self.assertEqual(worker.run(scope, "reviewer", "instructions", {}), self.response)
             with self.assertRaisesRegex(DataError, "repeated"):
-                worker.run(scope, "reviewer", "instructions", {}, api_key="fixture")
+                worker.run(scope, "reviewer", "instructions", {})
             replacement = claudereview.Supervisor(worker.binary, worker.repo, worker.implementer, worker.actors)
             with self.assertRaisesRegex(DataError, "repeated"):
-                replacement.run(scope, "reviewer", "instructions", {}, api_key="fixture")
+                replacement.run(scope, "reviewer", "instructions", {})
             with self.assertRaisesRegex(DataError, "Missing confirmed"):
                 worker.confirmation()
             with self.assertRaisesRegex(DataError, "Missing required executions"):

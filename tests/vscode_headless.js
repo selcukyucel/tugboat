@@ -25,6 +25,14 @@ const model = {
         if (scenario === "cancelled") token.isCancellationRequested = true;
         if (scenario === "changed") workspace.workspaceFolders = [];
         const text = JSON.stringify(answer);
+        if (scenario === "deadline") {
+            async function* delayed() {
+                yield new TextPart(text);
+                Date.now = () => request.expiresAt + 1;
+                throw new Error("timed out");
+            }
+            return { stream: delayed() };
+        }
         return { stream: [new TextPart(text.slice(0, 4)), new TextPart(text.slice(4))] };
     }
 };

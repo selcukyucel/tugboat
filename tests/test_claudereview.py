@@ -36,6 +36,7 @@ class StreamTests(unittest.TestCase):
     def test_tool_access_session_switch_or_missing_completion_is_not_proof(self):
         base = events("fresh", {"findings": []})
         for index, change in (
+            (0, {"apiKeySource": "user"}),
             (0, {"tools": ["Read"]}), (0, {"mcp_servers": ["external"]}), (0, {"tools": None}),
             (1, {"session_id": "old"}), (1, {"parent_tool_use_id": "parent"}),
             (1, {"message": {"content": [{"type": "tool_use"}]}}),
@@ -52,12 +53,14 @@ class StreamTests(unittest.TestCase):
 
     def test_launch_limits_and_environment(self):
         with patch.dict(os.environ, {"TUG_PRIVATE": "do not copy"}), patch("subprocess.run") as launch:
-            launch.side_effect = subprocess.TimeoutExpired("claude", 1)
+            launch.side_effect = [subprocess.CompletedProcess([], 0, stdout=json.dumps(
+                dict(loggedIn=True, authMethod="claude.ai", apiProvider="firstParty", subscriptionType="pro")).encode()),
+                subprocess.TimeoutExpired("claude", 1)]
             with self.assertRaisesRegex(DataError, "timed out"):
-                claudereview._launch(Path("/opt/claude"), "test", "session", "definition", "packet")
+                claudereview._launch(Path("/opt/claude"), "session", "definition", "packet")
             args, kwargs = launch.call_args
             self.assertEqual(args[0][args[0].index("--tools") + 1], "")
-            for option in ("--restricted", "--strict-mcp-config", "--no-session-persistence", "--bare"):
+            for option in ("--restricted", "--strict-mcp-config", "--no-session-persistence", "--safe-mode"):
                 self.assertIn(option, args[0])
             self.assertNotIn("TUG_PRIVATE", kwargs["env"])
             self.assertEqual(kwargs["input"], b"packet")
@@ -115,7 +118,7 @@ class SupervisorTests(ReceiptCase):
             stamp = snapshot["evidence"][snapshot[stage]]["at"]
             definition = (self.ios / f".claude/agents/{role}.md").read_text()
 
-            def stream(binary, api_key, session, instructions, packet, role=role, definition=definition, material=material):
+            def stream(binary, session, instructions, packet, role=role, definition=definition, material=material):
                 self.assertNotIn(session, sessions)
                 sessions.add(session)
                 self.assertIn(definition, instructions)
@@ -131,29 +134,29 @@ class SupervisorTests(ReceiptCase):
 
             with patch.object(claudereview, "_launch", side_effect=stream) as worker, patch.object(claudereview.reviewworker, "_now", return_value=stamp):
                 with self.assertRaisesRegex(DataError, "definition"):
-                    supervisor.run(scope, role, "replaced", material, api_key="fixture")
+                    supervisor.run(scope, role, "replaced", material)
                 with self.assertRaisesRegex(DataError, "check evidence"):
-                    supervisor.run(scope, role, definition, dict(material, checks={snapshot["checks"][0]: {}}), api_key="fixture")
+                    supervisor.run(scope, role, definition, dict(material, checks={snapshot["checks"][0]: {}}))
                 if role == "acceptance-verifier":
                     with self.assertRaisesRegex(DataError, "passing test names"):
-                        supervisor.run(scope, role, definition, dict(material, tests=["unrelated"]), api_key="fixture")
+                        supervisor.run(scope, role, definition, dict(material, tests=["unrelated"]))
                 if role == "reviewer":
                     from test_knowledge import GITHUB_TOKEN
 
                     with self.assertRaisesRegex(DataError, "possible secret"):
-                        supervisor.run(scope, role, definition, dict(material, rules=[GITHUB_TOKEN]), api_key="fixture")
+                        supervisor.run(scope, role, definition, dict(material, rules=[GITHUB_TOKEN]))
                     with self.assertRaisesRegex(DataError, "all changed paths"):
-                        supervisor.run(dict(scope, security={"paths": []}), role, definition, material, api_key="fixture")
+                        supervisor.run(dict(scope, security={"paths": []}), role, definition, material)
                 worker.assert_not_called()
                 if role == "reviewer":
                     with patch.object(uuid, "uuid4", return_value=identity["context"]):
-                        answer = supervisor.run(scope, role, definition, material, api_key="fixture")
+                        answer = supervisor.run(scope, role, definition, material)
                 else:
-                    answer = supervisor.run(scope, role, definition, material, api_key="fixture")
+                    answer = supervisor.run(scope, role, definition, material)
                 self.assertEqual(answer, answers[role])
                 answer.clear()
                 with self.assertRaisesRegex(DataError, "repeated"):
-                    supervisor.run(scope, role, definition, material, api_key="fixture")
+                    supervisor.run(scope, role, definition, material)
                 worker.assert_called_once()
         analysis = records[snapshot["analysis"]]
         with self.assertRaisesRegex(DataError, "observed review"):

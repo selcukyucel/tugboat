@@ -8,10 +8,12 @@ from pathlib import Path
 from tugboat import claudereview, codexreview, copilotreview
 import test_claudereview
 import test_copilotreview
+import test_vscodereview
 from worker_flow import WorkerCase
 
 
 class OfflineWorkers(WorkerCase):
+    scenario = "success"
     definition = ".claude/agents/{role}.md"
 
     def worker(self, implementer, actors):
@@ -23,16 +25,13 @@ class OfflineWorkers(WorkerCase):
         self.binary.chmod(0o700)
         args = self.binary, self.ios, implementer, actors
         if self.surface == "codex":
-            return codexreview.Supervisor(*args, model="fixture")
+            profile = self.tmp / "codex-profile"
+            profile.mkdir()
+            return codexreview.Supervisor(*args, model="fixture", profile=profile)
         if self.surface == "claude-code":
             return claudereview.Supervisor(*args)
-        return copilotreview.Supervisor(*args, model="fixture", complete=self.complete)
-
-    def complete(self, **request):
-        self.assertEqual(request["model"], "fixture")
-        self.assertEqual(request["api_key"], self.api_key)
-        self.assertIn("+let authorised = true", request["packet"])
-        return self.response
+        test_vscodereview.HeadlessTests.install_fixture(self)
+        return copilotreview.Supervisor(*args, model="fixture", editor=Path("/unused/code"))
 
     def answer(self, answer):
         if self.surface == "claude-code":

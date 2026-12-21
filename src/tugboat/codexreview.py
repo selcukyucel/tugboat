@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import tempfile
@@ -15,7 +14,6 @@ from tugboat.errors import DataError
 from tugboat.strict_json import canonical_json, parse_json
 from tugboat.validate import require_object
 
-_ENDPOINT = "https://api.openai.com/v1"
 _DISABLED = ("shell_tool", "multi_agent", "multi_agent_v2", "hooks", "goals", "view_image", "image_generation")
 _INFO = {"thread/status/changed", "thread/tokenUsage/updated", "account/rateLimits/updated",
          "item/agentMessage/delta", "item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded",
@@ -27,7 +25,7 @@ def _thread(response, folder, model):
     sandbox = require_object(response.get("sandbox"), "Codex sandbox")
     if (sandbox.get("type") != "readOnly" or sandbox.get("networkAccess") is not False
             or response.get("approvalPolicy") != "never" or response.get("instructionSources") != []
-            or response.get("modelProvider") != "tugboat" or response.get("model") != model
+            or response.get("modelProvider") != "openai" or response.get("model") != model
             or response.get("cwd") != folder or thread.get("cwd") != folder
             or thread.get("ephemeral") is not True or thread.get("turns") != []
             or any(thread.get(k) is not None for k in ("parentThreadId", "forkedFromId", "attachedToThreadId", "path"))
@@ -142,8 +140,12 @@ def _exchange(server, folder, model, instructions, packet):
     send("initialize", {"clientInfo": {"name": "tug_review", "version": "1"}}, 1)
     receive(1)
     send("initialized", {})
+    send("account/read", {"refreshToken": False}, 4)
+    account = receive(4).get("account")
+    if not isinstance(account, dict) or account.get("type") != "chatgpt":
+        raise DataError("Sign in to Codex with ChatGPT in the isolated review profile.")
     send("thread/start", {"cwd": folder, "ephemeral": True, "approvalPolicy": "never", "sandbox": "read-only",
-                          "developerInstructions": instructions}, 2)
+                          "model": model, "modelProvider": "openai", "developerInstructions": instructions}, 2)
     thread = _thread(receive(2), folder, model)
     send("turn/start", {"threadId": thread, "input": [{"type": "text", "text": packet}]}, 3)
     reply = require_object(receive(3, thread).get("turn"), "Codex turn")
@@ -157,11 +159,12 @@ def _exchange(server, folder, model, instructions, packet):
 class Supervisor(reviewworker.ReviewWorker):
     surface = observed.CODEX
 
-    def __init__(self, binary: Path, repo: Path, implementer: dict, actors: dict[str, str], *, model: str):
+    def __init__(self, binary: Path, repo: Path, implementer: dict, actors: dict[str, str], *, model: str, profile: Path | None = None):
         super().__init__(binary, repo, implementer, actors)
         if not binary.is_absolute() or not model:
             raise DataError("Configure the approved Codex executable and model.")
         self.model = model
+        self.profile = profile or Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 
     def _instructions(self, role, definition):
         try:
@@ -172,17 +175,21 @@ class Supervisor(reviewworker.ReviewWorker):
             raise DataError("Expected a read-only Codex role.")
         return agent["developer_instructions"]
 
-    def _execute(self, api_key, instructions, packet):
-        if not api_key:
-            raise DataError("The host must authenticate the Codex worker.")
+    def _execute(self, instructions, packet):
+        # The app server cannot ignore user configuration. Require a clean sign-in profile.
+        skills = self.profile / "skills"
+        if (not self.profile.is_absolute() or not self.profile.is_dir()
+                or (skills.exists() and (skills.is_symlink() or any(p.name != ".system" for p in skills.iterdir())))
+                or any(path.name in {"config.toml", "AGENTS.md", "AGENTS.override.md", "hooks.json",
+                                     "plugins", "rules", "agents", "memories"}
+                       or path.name.endswith(".config.toml") for path in self.profile.iterdir())):
+            raise DataError("Use an isolated Codex sign-in profile without custom settings or instructions.")
         with tempfile.TemporaryDirectory() as home:
             folder = str(Path(home).resolve())
-            env = {"PATH": os.defpath, "HOME": folder, "CODEX_HOME": folder, "TUGBOAT_WORKER_KEY": api_key}
-            Path(folder, "config.toml").write_text(
-                f'model_provider="tugboat"\nmodel={json.dumps(self.model)}\nweb_search="disabled"\n'
-                '[model_providers.tugboat]\nname="Tugboat"\nwire_api="responses"\n'
-                f'base_url={json.dumps(_ENDPOINT)}\nenv_key="TUGBOAT_WORKER_KEY"\n', encoding="utf-8")
-            command = [str(self.binary), "app-server", "--strict-config", "--listen", "stdio://"]
+            env = {"PATH": os.defpath, "HOME": folder, "CODEX_HOME": str(self.profile)}
+            command = [str(self.binary), "app-server", "--strict-config", "--listen", "stdio://",
+                       "-c", 'web_search="disabled"',
+                       "-c", "project_doc_max_bytes=0"]
             for feature in _DISABLED:
                 command.extend(("--disable", feature))
             try:

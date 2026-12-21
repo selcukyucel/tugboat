@@ -17,6 +17,16 @@ Run `tug task report KEY --run RECORD_ID` to inspect the installed prompt versio
 Team maintainers must migrate overrides for analysis, acceptance, checkpoint and comment drafting before updating.
 See the [migration and rollback instructions](docs/prompt-contracts.md#migrate-a-team-skill).
 
+Run `uv run python tests/prompt_eval.py --workers` to check prompt behaviour offline.
+Optional [live trials](docs/prompt-evaluation.md#subscription-trials) use Claude, ChatGPT or GitHub Copilot sign-in by default.
+They require explicit approval and can consume subscription allowances.
+
+[Independent review workers](docs/review-delegation.md#supervised-review-workers) use signed-in accounts without provider API keys.
+Copilot CLI reviews require team approval for both Copilot CLI and VS Code.
+Both workers can reuse a [dedicated Copilot sign-in](docs/review-delegation.md#prepare-a-copilot-sign-in-profile) for each role.
+If the host cannot verify independent access, ask another reviewer for a manual review.
+Automated verification stays blocked until the host supplies valid evidence.
+
 ## Join a team
 
 Version 0.73.0 adds the [Start here guide](src/tugboat/starter/onboarding/README.md), an activity menu and resumable onboarding.

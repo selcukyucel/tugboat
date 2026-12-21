@@ -4,7 +4,9 @@ import copy
 import json
 import os
 import shutil
+import subprocess
 import unittest
+import uuid
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,6 +43,63 @@ def observe(rows):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_cli_approval_alone_cannot_dispatch_or_validate_the_bridge(self):
+        from tugboat import aitools, delegation
+        from tugboat.address import parse_team_repo_address
+
+        team = parse_team_repo_address("git@github.com:acme/team.git")
+        revision = "f" * 40
+        register = {"schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry("copilot-cli")],
+                    "models": [], "mcp_servers": []}
+        worker = copilotreview.Supervisor(Path("/opt/copilot"), Path.cwd(),
+            dict(actor="dev", context="ctx", invocation="id"), {"reviewer": "review"},
+            model="fixture", editor=Path("/opt/code"))
+        with patch.object(delegation, "validate_hosts", return_value={"hosts": {"copilot-cli": "key"}}), \
+                patch.object(delegation, "git", return_value=json.dumps(register)), \
+                patch.object(copilotreview.teamcopy, "approved_revision", return_value=revision), \
+                patch("subprocess.run") as launch:
+            with self.assertRaisesRegex(DataError, "copilot-vscode"):
+                delegation._host_key(team, revision, "copilot-cli")
+            for value in (revision, "a" * 40):
+                with self.assertRaisesRegex(copilotreview.reviewworker.ManualReviewRequired, "manual review"):
+                    worker.run({"team": team.url, "revision": value}, "reviewer", "role", {})
+            launch.assert_not_called()
+
+    def test_cli_and_editor_timeout_keeps_unsigned_findings(self):
+        partial = {"findings": [{"id": "F1"}]}
+        body = {"model": "fixture", "messages": [{"role": "system", "content": "review"},
+                                                  {"role": "user", "content": "packet"}]}
+
+        def launch(command, *, env, **kwargs):
+            endpoint = urlsplit(env["COPILOT_PROVIDER_BASE_URL"])
+            connection = HTTPConnection(endpoint.hostname, endpoint.port, timeout=5)
+            try:
+                connection.request("POST", endpoint.path + "/chat/completions", json.dumps(body))
+                self.assertEqual(connection.getresponse().status, 400)
+            finally:
+                connection.close()
+            raise subprocess.TimeoutExpired("copilot", 1)
+
+        interrupted = copilotreview.reviewworker.Interrupted
+        with patch("subprocess.run", side_effect=launch), \
+                patch("tugboat.vscodereview.subscription_request", side_effect=interrupted(partial)) as editor, \
+                patch("tugboat.reviewworker._claim") as claim, self.assertRaises(interrupted) as caught:
+            copilotreview.subscription_request(Path("/cli"), Path("/editor"), "fixture", "reviewer",
+                "---\nname: reviewer\ntools: Read\n---\nreview", "packet", 5)
+        self.assertEqual(caught.exception.response, partial)
+        editor.assert_called_once()
+        claim.assert_not_called()
+
+    def test_missing_editor_offers_manual_review_without_launch(self):
+        worker = copilotreview.Supervisor(
+            Path("/opt/copilot"), Path.cwd(), dict(actor="dev", context="ctx", invocation="id"),
+            {"reviewer": "review"}, model="fixture")
+        with patch("subprocess.run") as launch, self.assertRaisesRegex(DataError, "manual review"):
+            worker._execute("---\nname: reviewer\ntools: Read\n---\nreview", "packet")
+        launch.assert_not_called()
+        with self.assertRaisesRegex(DataError, "Missing confirmed"):
+            worker.confirmation()
+
     def test_bound_tool_free_request(self):
         messages = [{"role": "system", "content": "approved role"}, {"role": "user", "content": "packet"}]
         request = dict(model="fixture", messages=messages)
@@ -53,10 +112,10 @@ class ProtocolTests(unittest.TestCase):
 
     def test_repeated_or_tool_bearing_request_cannot_invoke_provider_twice(self):
         credential = "worker-only-credential"
-        complete = Mock(return_value={"ok": True})
+        complete = Mock(return_value=(str(uuid.uuid4()), str(uuid.uuid4()), {"ok": True}))
         worker = copilotreview.Supervisor(
             Path("/opt/copilot"), Path.cwd(), dict(actor="dev", context="ctx", invocation="id"),
-            {"reviewer": "review"}, model="fixture", complete=complete)
+            {"reviewer": "review"}, model="fixture", editor=Path("/opt/code"))
         instructions = "---\nname: reviewer\ntools: Read\n---\nreview"
         request = {"model": "fixture", "messages": [{"role": "system", "content": "review"},
                                                     {"role": "user", "content": "packet"}]}
@@ -79,8 +138,9 @@ class ProtocolTests(unittest.TestCase):
 
         for first, expected, calls in ((request, 200, 1), (dict(request, tools=["view"]), 400, 0)):
             complete.reset_mock()
-            with patch("subprocess.run", side_effect=launch), self.assertRaisesRegex(DataError, "one verified"):
-                worker._execute(credential, instructions, "packet")
+            with patch("tugboat.vscodereview.subscription_request", complete), \
+                    patch("tugboat.reviewworker._claim"), patch("subprocess.run", side_effect=launch), self.assertRaisesRegex(DataError, "one verified"):
+                worker._execute(instructions, "packet")
             self.assertEqual(complete.call_count, calls)
 
     def test_provider_result_and_interaction_must_match(self):
@@ -113,12 +173,14 @@ class CopilotTests(WorkerCase):
     def worker(self, implementer, actors):
         self.calls = []
 
-        def complete(**request):
-            self.calls.append(request)
-            return self.response
+        def complete(editor, model, role, instructions, packet, timeout):
+            self.calls.append(dict(model=model, instructions=instructions, packet=packet))
+            return str(uuid.uuid4()), str(uuid.uuid4()), self.response
+
+        self.enterContext(patch("tugboat.vscodereview.subscription_request", complete))
 
         return copilotreview.Supervisor(Path(shutil.which("copilot")), self.ios, implementer, actors,
-                                        model="fixture", complete=complete)
+                                        model="fixture", editor=Path("/opt/code"))
 
     def answer(self, answer):
         self.response = answer

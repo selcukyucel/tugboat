@@ -188,6 +188,8 @@ class RecordTests(AnalysisCase):
     def test_the_agent_can_record_that_the_review_could_not_run(self):
         code, out, _ = self.analysis_cli("record", "--blocked", "this agent tool cannot run the reviewer in a context of its own")
         self.assertEqual(code, 0)
+        self.assertIn("manual review", out)
+        self.assertIn("Keep automated verification blocked", out)
         self.assertEqual(self.result(), "- analysis: blocked. this agent tool cannot run the reviewer in a context of its own")
 
 

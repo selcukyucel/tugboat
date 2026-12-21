@@ -1,29 +1,26 @@
-"""Real Codex app server with a loopback provider. No model requests leave the machine."""
+"""Codex subscription, isolation and event checks without model calls."""
 
 import io
 import json
 import os
 import shutil
-import threading
-import tomllib
+import tempfile
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from tugboat import codexreview
 from tugboat.errors import DataError
-from worker_flow import WorkerCase
 
 
 class ProtocolTests(unittest.TestCase):
     def test_require_fresh_read_only_thread(self):
         response = {"sandbox": {"type": "readOnly", "networkAccess": False}, "approvalPolicy": "never",
-                    "instructionSources": [], "modelProvider": "tugboat", "model": "fixture", "cwd": "/tmp",
+                    "instructionSources": [], "modelProvider": "openai", "model": "fixture", "cwd": "/tmp",
                     "thread": {"id": "abc", "ephemeral": True, "turns": [], "cwd": "/tmp"}}
         self.assertEqual(codexreview._thread(response, "/tmp", "fixture"), "abc")
-        for change in ({"sandbox": {"type": "workspaceWrite"}}, {"sandbox": {"type": "readOnly", "networkAccess": True}},
+        for change in ({"modelProvider": "other"}, {"sandbox": {"type": "workspaceWrite"}}, {"sandbox": {"type": "readOnly", "networkAccess": True}},
                        {"approvalPolicy": "on-request"}, {"instructionSources": ["/local"]}, {"model": "other"},
                        *({"thread": response["thread"] | item} for item in (
                            {"turns": [{}]}, {"ephemeral": False}, {"forkedFromId": "old"}, {"parentThreadId": "old"}))):
@@ -59,48 +56,30 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(DataError):
                 observe([], (end[0], end[1] | change))
 
+    def test_refuse_unsigned_or_api_session_before_sending_evidence(self):
+        for account in (None, {"type": "apiKey"}, {"type": "unknown"}):
+            replies = [{"id": 1, "result": {}}, {"id": 4, "result": {"account": account}}]
+            server = SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO("\n".join(map(json.dumps, replies)).encode()))
+            with self.assertRaises(DataError):
+                codexreview._exchange(server, "/tmp", "fixture", "role", "packet")
+            self.assertNotIn(b"packet", server.stdin.getvalue())
+            self.assertNotIn(b"thread/start", server.stdin.getvalue())
 
-class Provider(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
+    def test_custom_profile_cannot_start_a_worker(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder)
+            (profile / "config.toml").write_text('model_provider="other"')
+            worker = codexreview.Supervisor(Path("/opt/codex"), profile,
+                dict(actor="dev", context="ctx", invocation="id"), {"reviewer": "other"}, model="fixture", profile=profile)
+            with patch("subprocess.Popen") as launch, self.assertRaisesRegex(DataError, "isolated"):
+                worker._execute("role", "packet")
+            launch.assert_not_called()
 
-    def do_POST(self):
-        self.server.calls.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.end_headers()
-        item = {"type": "message", "id": "msg_1", "role": "assistant", "phase": "final_answer",
-                "content": [{"type": "output_text", "text": json.dumps(self.server.answer)}]}
-        for event in ({"type": "response.created", "response": {"id": "resp_1"}},
-                      {"type": "response.output_item.done", "item": item},
-                      {"type": "response.completed", "response": {"id": "resp_1", "output": [item]}}):
-            self.wfile.write(("data: " + json.dumps(event) + "\n\n").encode())
-
-
-@unittest.skipUnless(os.getenv("TUG_TEST_HOST_DISCOVERY") == "1" and shutil.which("codex"), "requires installed Codex")
-class CodexTests(WorkerCase):
-    surface = "codex"
-    definition = ".codex/agents/{role}.toml"
-
-    def worker(self, implementer, actors):
-        server = HTTPServer(("127.0.0.1", 0), Provider)
-        server.calls = []
-        self.addCleanup(server.server_close)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.shutdown)
-        self.enterContext(patch.object(codexreview, "_ENDPOINT", f"http://127.0.0.1:{server.server_port}/v1"))
-
-        self.server = server
-        return codexreview.Supervisor(Path(shutil.which("codex")), self.ios, implementer, actors, model="fixture")
-
-    def answer(self, answer):
-        self.server.answer = answer
-
-    def test_three_live_threads_with_scripted_answers_and_signed_checkpoint(self):
-        self.check_signed_reviews()
-        self.assertEqual(len(self.server.calls), 3)
-        for role, call in zip(("reviewer", "security-reviewer", "acceptance-verifier"), self.server.calls, strict=True):
-            spec = tomllib.loads((self.ios / f".codex/agents/{role}.toml").read_text())
-            self.assertIn(json.dumps(spec["developer_instructions"])[1:-1], json.dumps(call["input"]))
-            self.assertIn("+let authorised = true", json.dumps(call["input"]))
-            self.assertLessEqual({tool.get("name", tool["type"]) for tool in call["tools"]}, {"message_user"})
+    @unittest.skipUnless(os.getenv("TUG_TEST_HOST_DISCOVERY") == "1" and shutil.which("codex"), "requires installed Codex")
+    def test_installed_server_rejects_empty_profile_before_dispatch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder)
+            worker = codexreview.Supervisor(Path(shutil.which("codex")), profile,
+                dict(actor="dev", context="ctx", invocation="id"), {"reviewer": "other"}, model="fixture", profile=profile)
+            with patch.object(codexreview.analysis, "LIMIT_MINUTES", 0.25), self.assertRaisesRegex(DataError, "ChatGPT"):
+                worker._execute("role", "packet")

@@ -36,3 +36,26 @@ jobs:
           python -m unittest test_reviewplan test_securityreview test_acceptanceverify test_acceptance_evidence test_checkrun_android \
             test_delegation test_reviewhost test_checkpoint test_codexreview \
             test_claudereview test_copilotreview test_vscodereview test_offline_workers
+
+  prompt-behaviour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install .
+      - name: Check evaluation gates
+        working-directory: tests
+        run: python -m unittest test_prompt_eval test_prompt_live
+      - name: Evaluate disposable tasks and scripted host adapters
+        run: python tests/prompt_eval.py --workers --previous docs/prompt-baseline.json > prompt-evaluation.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-prompt-evaluation
+          path: prompt-evaluation.json
+          if-no-files-found: warn
