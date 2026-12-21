@@ -17,6 +17,7 @@ ROLE = "acceptance-verifier"
 class Result(NamedTuple):
     status: str
     lines: tuple[str, ...]
+    outcomes: tuple[str, ...] = ()
 
 
 def scope(repo, address, report, checks, history):
@@ -170,4 +171,4 @@ def evaluate(run, scope, folder, criteria):
         lines.append("All criteria excluded. No applicable criterion was verified.")
     if status != records.PASSED:
         lines.append("Inspect the affected criteria. Request additional tests through tug checks run.")
-    return Result(status, (f"Acceptance verification: {status}.", *lines))
+    return Result(status, (f"Acceptance verification: {status}.", *lines), tuple(statuses))

@@ -17,7 +17,12 @@ JUDGED = {"criteria": [
 PACK = {
     "changes": ["The checkout total shows the delivery fee on its own line."],
     "risks": ["The checkout total is shared with the order summary screen."],
-    "exploratory_tests": ["Change the delivery address and watch the fee line update."],
+    "exploratory_tests": [{
+        "preconditions": "Open checkout with a delivery address and one item.",
+        "steps": ["Change the delivery address.", "Return to the order summary."],
+        "expected": "The fee row shows the price for the new address.",
+        "failure_path": "Disconnect before changing the address. Check for a retry message.",
+    }],
     "build": "TestFlight 2.9.0 (412)",
     "feature_flags": [{"name": "delivery_fee_line", "state": "off in production, on for QA"}],
 }
@@ -43,6 +48,7 @@ class PackCase(ReportCase):
         return self.tug(root, *argv)
 
     def pack(self, root=None, given=PACK):
+        self.tug_in(root or self.ios, "acceptance", "compare", "--key", KEY if root in (None, self.ios) else ANDROID_KEY, text=getattr(self, "source_text", STORY))
         path = self.tmp / "pack.json"
         path.write_text(json.dumps(given), encoding="utf-8")
         return self.tug(root or self.ios, "qa-pack", "record", "--file", str(path))
@@ -103,7 +109,8 @@ class PackTests(PackCase):
         self.assertEqual(self.packs(), [])
 
     def test_a_story_without_criteria_gives_a_pack_that_says_so(self):
-        code, out, err = self.tug_in(self.ios, "acceptance", "criteria", text="## Story\nOnly text.")
+        self.source_text = "## Story\nOnly text."
+        code, out, err = self.tug_in(self.ios, "acceptance", "criteria", text=self.source_text)
         self.assertEqual((code, err), (0, ""), out)
         code, out, err = self.pack(given={**PACK, "build": None, "feature_flags": []})
         self.assertEqual((code, err), (0, ""), out)

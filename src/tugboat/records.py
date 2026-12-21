@@ -71,8 +71,10 @@ WATCHED_VERSION = {1: 12, 2: 13}
 EXCEPTION_VERSION = {1: 14, 2: 15}
 EVIDENCE_VERSION = {1: 16, 2: 17}
 REVIEW_VERSION = {1: 18, 2: 19}
+HANDOFF_VERSION = {1: 20, 2: 21}
+DETAILED_REPORTS = set(EVIDENCE_VERSION.values()) | set(HANDOFF_VERSION.values())
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(REVIEW_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(HANDOFF_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -127,7 +129,9 @@ class NewerSchema(DataError):
 
 def write_schema(kind: str, contract: int, report: str | None = None) -> str:
     """The schema a record of this kind is written with, in a team repo of this contract version."""
-    if kind == REPORT and report in (ACCEPTANCE, QA_PACK):
+    if kind == REPORT and report == QA_PACK:
+        return schema_name(kind, HANDOFF_VERSION[contract])
+    if kind == REPORT and report == ACCEPTANCE:
         return schema_name(kind, EVIDENCE_VERSION[contract])
     if kind == REPORT and report == ASSUMPTION:
         return schema_name(kind, ASSUMPTION_VERSION[contract])
@@ -219,7 +223,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1], REVIEW_VERSION[1]):
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1], REVIEW_VERSION[1], HANDOFF_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -592,7 +596,7 @@ def _line_number(value: object, label: str) -> int:
 def _acceptance_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     source = require_object(record["source"], f"{label} source")
     require_exact_fields(source, required=frozenset({"kind", "name"}), label=f"{label} source")
-    detailed = schema_of(record)[1] in EVIDENCE_VERSION.values()
+    detailed = schema_of(record)[1] in DETAILED_REPORTS
     criteria = _criteria(record["criteria"], f"{label} criteria", detailed=detailed)
     if detailed:
         from tugboat import acceptance_evidence
@@ -614,6 +618,32 @@ def _acceptance_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     }
 
 
+def qa_status(item: Mapping[str, Any], verification: Mapping[str, str]) -> str:
+    """Preserve adverse outcomes on either side of the independent review."""
+    status = item["status"]
+    result = verification.get(item["id"], UNTESTED)
+    if status == NOT_MET or result == FAILED:
+        return NOT_MET
+    if status == BLOCKED or result == BLOCKED:
+        return BLOCKED
+    if result != PASSED or not item.get("reference") or item.get("gap"):
+        return UNVERIFIED
+    return status
+
+
+def _procedures(value: object) -> list[dict[str, Any]]:
+    cases = []
+    for index, raw in enumerate(require_list(value, "exploratory_tests", minimum=1, maximum=30), 1):
+        label = f"QA test {index}"
+        case = require_object(raw, label)
+        fields = ("preconditions", "expected", "failure_path")
+        require_exact_fields(case, required=frozenset((*fields, "steps")), label=label)
+        checked = {key: _line(case[key], f"{label} {key}", 500) for key in fields}
+        checked["steps"] = _lines(case["steps"], f"{label} steps", minimum=1, maximum=20, length=300)
+        cases.append(checked)
+    return cases
+
+
 def _qa_pack(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     flags = []
     for index, raw in enumerate(require_list(record["feature_flags"], f"{label} feature_flags", maximum=50)):
@@ -621,12 +651,23 @@ def _qa_pack(record: Mapping[str, Any], label: str) -> dict[str, Any]:
         item = require_object(raw, item_label)
         require_exact_fields(item, required=frozenset({"name", "state"}), label=item_label)
         flags.append({"name": _line(item["name"], f"{item_label} name", 100), "state": _line(item["state"], f"{item_label} state", 100)})
+    version = schema_of(record)[1]
+    source = (_acceptance_report(record, label) if version in DETAILED_REPORTS
+              else {"criteria": _criteria(record["criteria"], f"{label} criteria")})
+    if version in HANDOFF_VERSION.values():
+        results = require_object(record["verification"], "criterion verification")
+        require_exact_fields(results, required=frozenset(item["id"] for item in source["criteria"]), label="criterion verification")
+        source["verification"] = {key: require_choice(value, "verification status", RESULT_STATUSES)
+                                  for key, value in results.items()}
+        source["acceptance_id"] = _record_id(record["acceptance_id"], "acceptance report ID")
+        tests = _procedures(record["exploratory_tests"])
+    else:
+        tests = _lines(record["exploratory_tests"], f"{label} exploratory_tests", maximum=30, length=300)
     return {
         "changes": _lines(record["changes"], f"{label} changes", maximum=50, length=300, minimum=1),
-        **(_acceptance_report(record, label) if schema_of(record)[1] in EVIDENCE_VERSION.values()
-           else {"criteria": _criteria(record["criteria"], f"{label} criteria")}),
+        **source,
         "risks": _lines(record["risks"], f"{label} risks", maximum=30, length=300),
-        "exploratory_tests": _lines(record["exploratory_tests"], f"{label} exploratory_tests", maximum=30, length=300),
+        "exploratory_tests": tests,
         "build": _optional(record["build"], _line, f"{label} build", 200),
         "feature_flags": flags,
     }
@@ -779,7 +820,11 @@ def validate_report(data: object) -> dict[str, Any]:
     has_ownership = has_review or version in OWNERSHIP_REPORT_VERSION.values()
     if has_review:
         fields |= {"review"}
-    if version in EVIDENCE_VERSION.values():
+    if version in HANDOFF_VERSION.values():
+        if kind != QA_PACK:
+            raise DataError("Only QA packs can use the handoff schema.")
+        fields |= {"verification", "acceptance_id"}
+    if version in DETAILED_REPORTS:
         if kind == QA_PACK:
             fields |= {"source", "blocked_reason"}
         elif kind != ACCEPTANCE:

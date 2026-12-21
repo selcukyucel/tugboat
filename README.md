@@ -2962,19 +2962,24 @@ tug acceptance record --file .tugboat/acceptance/review.json   # each criterion'
 
 ### The human checkpoint
 
-After the acceptance report, the agent runs the built-in skill `tug-checkpoint`. The developer decides what happens next.
+Run the first command to see the candidate and its evidence. Replace `ID` with the displayed checkpoint ID.
+Use only the command that matches your decision. Supply the developer’s exact words with `--said`.
+Use direct replies such as “Pause”, “Switch task”, “Inspect the findings”, “Leave unchanged” or “Fix finding 1”.
+A new commit, changed evidence, file changes or a prior answer invalidates the ID.
+Tugboat includes untracked files unless Git ignores them.
+Reopen the checkpoint after a change. Use `tug task report KEY` to inspect earlier findings.
 
 ```sh
 tug checkpoint show                                            # the reports, one recommendation, the other choices
-tug checkpoint choose fix-findings --finding 1 --said "Fix the division by zero."
-tug checkpoint choose leave-unchanged --said "Leave it as it is for now."
+tug checkpoint choose fix-findings --snapshot ID --finding 1 --said "Fix finding 1."
+tug checkpoint choose leave-unchanged --snapshot ID --said "Leave it as it is for now."
 ```
 
 - **`tug checkpoint show`** puts the checks, the code analysis, and the acceptance report of the current commit side by side, numbers the findings, lists the open criteria, and gives one recommendation with its reason and the other choices: inspect the findings, fix one finding, leave the code unchanged, pause, switch task. It lists the records waiting to be published and the notes and decision records waiting to be proposed.
 - **The recommendation** is to fix a finding after a failure. Blocked results, untested results and unverified delegation require inspection. You can inspect findings or request one repair while reports are missing or stale. Other choices require current reports.
 - **The question stays open** in a checkpoint record, so that the brief of a later session, or of another machine, shows that the developer has not answered.
 - **Only the developer's explicit choice counts.** `tug checkpoint choose` takes their own words with `--said`; nothing at all, a greeting, thanks, or a bare yes or ok is refused, and the question stays open. A timeout writes nothing.
-- **One repair covers one correction:** one finding (`--finding N`) or one named problem (`--detail`). Then the checks, the analysis, and the acceptance report run again for the new commit before the next checkpoint.
+- **One repair covers one correction:** one finding (`--finding ID` or `--finding N`) or one named problem (`--detail`). Then the checks, the analysis, and the acceptance report run again for the new commit before the next checkpoint.
 - **Leaving the code unchanged keeps the findings visible** in the reports and the brief.
 - **Publishing and proposals are separate questions.** The skill asks about each, and runs `tug records publish`, `tug capture propose`, or `tug decision propose` only on a yes.
 
@@ -3007,15 +3012,20 @@ These are instructions: a model can still fail them. The checks before each acti
 
 ### The QA handoff pack
 
-When the work is ready for QA, the built-in skill `tug-qa-pack` makes the pack a tester needs for the story at this commit.
+Read the configured tracker source after the acceptance report and before each QA handoff.
+Replace `KEY` with the story key. If access fails, run `tug acceptance compare --key KEY --unavailable`.
+Stop until you can compare the original wording. Review scope changes before repeating acceptance.
+The QA page distinguishes the installation build from observed test runs and their environments.
 
 ```sh
+tug acceptance compare --key KEY --file -  # supply fresh tracker text on standard input
 tug qa-pack prepare   # the commit, the changed files, the judged criteria, the results
 tug qa-pack record    # the pack, as JSON on standard input
 ```
 
 - **What is in it:** what changed, in a tester's words; each acceptance criterion with its status and evidence; risk areas; suggested exploratory tests; the build to install; and the state of each feature flag the change uses.
-- **The criteria come from the acceptance report** recorded for this commit, as it judged them. The agent cannot restate them. Without a current acceptance report there is no pack: the skill runs `tug-acceptance-report` first.
+- **Criterion status** includes the independent verifier’s result. A failure from either assessment appears in the failed paths. Missing independent support leaves a positive claim unverified.
+- **Test cases** require at least one object in `exploratory_tests`. Give each case `preconditions`, an ordered list of `steps`, an `expected` outcome and a `failure_path`. See the [input example](src/tugboat/skills/tug-qa-pack/SKILL.md).
 - **A pack never reads better than the task stands.** Tugboat adds a risk line of its own for each result that is not passed or no longer counts, and for each criterion that is not met, blocked, or unverified. A story with no criteria gives a pack that says so.
 - **The agent names a build or a flag only when one exists.** No build gives "None named."; no flag gives an empty list.
 - **It is bound to the commit**, like the other reports: uncommitted changes to tracked files stop it.
@@ -3265,6 +3275,8 @@ tug visual open
 Use `--key` to select a held task. The packaged `tug-visual-record` skill guides agents
 through updates as they implement, verify, and review the change.
 
+Each note identifies the author, time and commit. Add `--evidence REPORT_ID` for each supporting report.
+A note cannot change a result or approve a task. The automatic audit history remains separate.
 The page stays under `.tugboat/visual/`. Opening it or running a task checkpoint
 refreshes recorded check status, including stale results.
 

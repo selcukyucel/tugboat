@@ -183,7 +183,7 @@ class PageTests(unittest.TestCase):
         for report, title, words in (
             (CHECKS_REPORT, "Check results", ["Result: failed.", "| ui-tests | blocked |   | No simulator named iPhone 17. |", "| build | passed | 95 s |   |"]),
             (ANALYSIS_REPORT, "Code analysis", ["Result: failed. 1 finding.", "| high | Force unwrap of the session token | Shop/Auth/Session.swift:88 | IOS-004 | The token can be nil after sign-out. |"]),
-            (ACCEPTANCE_REPORT, "Acceptance report", ["1 of 2 criteria met.", "| It works offline. | unverified |   |", '- **Criteria read from:** task-list "Acceptance criteria"']),
+            (ACCEPTANCE_REPORT, "Acceptance report", ["0 of 2 criteria met.", "| It works offline. | unverified |   |", '- **Criteria read from:** task-list "Acceptance criteria"']),
             (QA_PACK, "QA handoff pack", ["## What changed", "## Risk areas", "## Suggested exploratory tests", "## Build", "## Feature flags", "| delivery\\_fee\\_line | on for the test group |"]),
         ):
             with self.subTest(title=title):

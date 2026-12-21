@@ -2478,6 +2478,7 @@ def _acceptance(args: argparse.Namespace) -> int:
         try:
             text = sys.stdin.read(acceptance.MAX_TEXT + 1) if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:
+            acceptance.unavailable(repo, task_state.task)
             raise TugError(f"the story's text could not be read: {error}") from error
         if args.action == "compare":
             if source is None:
@@ -2559,8 +2560,9 @@ def _configure_checkpoint(parser: argparse.ArgumentParser) -> None:
     show.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
     choose = actions.add_parser("choose", help="record the developer's choice", description="Record the choice the developer made, in their own words. Silence, a greeting, or a bare yes chooses nothing and is refused. A repair covers one correction: one finding, or one named problem.")
     choose.add_argument("choice", choices=("inspect-findings", "fix-findings", "leave-unchanged", "pause", "switch-task"))
+    choose.add_argument("--snapshot", required=True, help="checkpoint ID printed by show")
     choose.add_argument("--said", required=True, metavar="TEXT", help="what the developer said, in their words")
-    choose.add_argument("--finding", type=int, metavar="N", help="for fix-findings: the number of the one finding to fix, as `tug checkpoint show` lists it")
+    choose.add_argument("--finding", metavar="ID_OR_NUMBER", help="for fix-findings: the stable ID or number of the one finding to fix, as `tug checkpoint show` lists it")
     choose.add_argument("--detail", metavar="TEXT", help="for fix-findings without a finding: the one problem to fix; else a note")
     choose.add_argument("--key", metavar="KEY")
     choose.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
@@ -2568,7 +2570,7 @@ def _configure_checkpoint(parser: argparse.ArgumentParser) -> None:
 
 
 def _checkpoint(args: argparse.Namespace) -> int:
-    from tugboat import apprepo, checkpoint, checkrun, teamcopy
+    from tugboat import apprepo, paths, sync, teamcopy
     from tugboat.address import parse_team_repo_address
 
     repo = apprepo.find_app_repo(".")
@@ -2576,6 +2578,16 @@ def _checkpoint(args: argparse.Namespace) -> int:
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
     address = parse_team_repo_address(state["team_repo"])
+    # Serialize reading and answering a pending question, including retries from other sessions.
+    with sync.hold_lock(paths.records_lock_file(address).with_suffix(".checkpoint.lock"), 5) as held:
+        if not held:
+            raise TugError("Another checkpoint is active. Reopen it after that command finishes.")
+        return _checkpoint_action(repo, address, args)
+
+
+def _checkpoint_action(repo, address, args):
+    from tugboat import checkpoint, checkrun
+
     found = checkrun.held_task(repo, address, args.key)
     if found is None:
         raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
@@ -2584,18 +2596,19 @@ def _checkpoint(args: argparse.Namespace) -> int:
     if args.action == "show":
         for line in checkpoint.render(view):
             print(line)
-        checkpoint.save_question(address, task_state, now, view, repo)
+        identifier = checkpoint.save_question(address, task_state, now, view, repo)
+        print(f"Checkpoint ID: {identifier}")
         from tugboat import visual
 
         if visual.folder(repo, task_state).is_dir():
             try:
-                visual.refresh(repo, visual.current(repo, address, task_state, now))
+                visual.refresh(repo, view)
             except (OSError, TugError) as error:
                 print(f"Visual record could not refresh: {error}", file=sys.stderr)
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
-    print(checkpoint.choose(repo, address, task_state, now, view, args.choice, said=args.said, finding=args.finding, detail=args.detail, session=args.session, surface=args.surface))
+    print(checkpoint.choose(repo, address, task_state, now, view, args.choice, snapshot=args.snapshot, said=args.said, finding=args.finding, detail=args.detail, session=args.session, surface=args.surface))
     return EXIT_OK
 
 
@@ -2603,7 +2616,10 @@ def _configure_qa_pack(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="print what Tugboat knows for the pack: the changed files, the judged criteria, the results", description="Print the facts of the task's candidate for its QA pack: the commit, the changed files, each acceptance criterion as the acceptance report for this commit judged it, and the results of the checks and the analysis. Refuses without a current acceptance report. Run by the skill `tug-qa-pack`.")
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
-    record = actions.add_parser("record", help="record the pack and write its page, from JSON", description="Record the QA pack from JSON: {\"changes\": [...], \"risks\": [...], \"exploratory_tests\": [...], \"build\": null, \"feature_flags\": [{\"name\": \"...\", \"state\": \"...\"}]}. The criteria come from the acceptance report, and a risk line for each result that is not passed is added by Tugboat. Writes a readable page in the repo's local folder. Posts nothing.")
+    record = actions.add_parser("record", help="record the pack and write its page, from JSON",
+                                description="Supply changes, risks, exploratory_tests, build and feature_flags as JSON. "
+                                "Give at least one test with preconditions, a list of steps, expected and failure_path. "
+                                "Tugboat adds criterion evidence and verification. Nothing is posted.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
     record.add_argument("--key", metavar="KEY")
     record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
@@ -2624,8 +2640,9 @@ def _qa_pack(args: argparse.Namespace) -> int:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
     address = parse_team_repo_address(state["team_repo"])
     entry = hostfiles.repo_entry(repo, address)
-    found = qapack.facts(repo, address, args.key, entry.get("default_branch") if entry else None)
+    default_branch = entry.get("default_branch") if entry else None
     if args.action == "prepare":
+        found = qapack.facts(repo, address, args.key, default_branch)
         print(qapack.render_facts(found))
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
@@ -2637,9 +2654,15 @@ def _qa_pack(args: argparse.Namespace) -> int:
         raise TugError(f"the pack could not be read: {error}") from error
     except DataError as error:
         raise TugError(f"the pack was not recorded: {error}") from error
-    said, page = qapack.record(repo, address, found, given, session=args.session, surface=args.surface)
+    from tugboat import paths, sync
+
+    with sync.hold_lock(paths.records_lock_file(address).with_suffix(".handoff.lock"), 5) as held:
+        if not held:
+            raise TugError("Another QA handoff is active. Check the latest pack before retrying.")
+        found = qapack.facts(repo, address, args.key, default_branch)
+        said, page = qapack.record(repo, address, found, given, session=args.session, surface=args.surface)
     print(said)
-    print(f"The page: {page.relative_to(repo).as_posix()} (and the same as HTML beside it). Its Markdown is what is posted, when the developer confirms.")
+    print(f"The page: {page.relative_to(repo).as_posix()} (and the same as HTML beside it). Use tug-post-comment to preview the manual draft. Nothing was posted.")
     return EXIT_OK
 
 
@@ -2715,6 +2738,7 @@ def _configure_visual(parser: argparse.ArgumentParser) -> None:
         command.add_argument("--key", help="select a held task by key")
         if action in {"start", "update"}:
             command.add_argument("--note", required=True)
+            command.add_argument("--evidence", action="append", default=[], help="report ID for this task and commit")
         if action == "update":
             command.add_argument("--stage", choices=STAGES, required=True)
         if action in {"export", "publish"}:
@@ -2768,15 +2792,23 @@ def _visual(args: argparse.Namespace) -> int:
             changes={target: content.encode("utf-8")}, create_at=setup["revision"],
         )))
         return EXIT_OK
-    current = visual.current(repo, address, state, now)
+    from tugboat import checkpoint
+
+    view = checkpoint.build(repo, address, state, now)
+    if args.action in {"start", "update"}:
+        allowed = {item.record["id"] for item in state.history
+                   if item.record.get("report") and item.record.get("commit") == view.commit}
+        if set(args.evidence) - allowed:
+            raise TugError("Use evidence IDs from reports for this task and commit.")
+        metadata = dict(author=now.login or state.claims[0].author, candidate=view.commit, evidence=args.evidence)
     if args.action == "start":
         apprepo.ensure_excluded(repo, "/.tugboat/")
-        visual.start(directory, args.note)
+        visual.start(directory, args.note, **metadata)
     elif args.action == "update":
-        visual.update(directory, args.stage, args.note)
+        visual.update(directory, args.stage, args.note, **metadata)
     else:
         visual.require_started(directory)
-    page = visual.refresh(repo, current)
+    page = visual.refresh(repo, view)
     if page is None:
         raise TugError("the visual record folder is missing.")
     print(page)

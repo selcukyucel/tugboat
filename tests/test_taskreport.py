@@ -138,7 +138,9 @@ class RepairedReviewTests(AnalysisCase):
         self.assertEqual(self.analysis_cli("record", review=self.review(findings=[FINDING]))[0], 0)
         first = next(item for item in self.mine() if item.get("report") == "analysis")
         self.assertEqual(first["status"], "failed")
-        code, _, err = self.tug(self.ios, "checkpoint", "choose", "fix-findings", "--finding", "1",
+        shown = self.tug(self.ios, "checkpoint", "show")[1]
+        identifier = shown.split("Checkpoint ID: ")[1].splitlines()[0]
+        code, _, err = self.tug(self.ios, "checkpoint", "choose", "fix-findings", "--finding", "1", "--snapshot", identifier,
                                 "--said", "Fix the fee unwrap, please.")
         self.assertEqual(code, 0, err)
         (self.ios / "Shop/Fee.swift").write_text('let fees: [String: Int] = [:]\nlet fee = fees["cart"] ?? 0\n')

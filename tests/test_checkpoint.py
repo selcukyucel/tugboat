@@ -40,7 +40,12 @@ class CheckpointCase(StartCase):
         time.sleep(0.01)
 
     def cli(self, *argv):
-        return self.tug(self.ios, "checkpoint", *argv)
+        if argv[0] == "choose" and "--snapshot" not in argv:
+            argv = (*argv, "--snapshot", self.checkpoint_id)
+        result = self.tug(self.ios, "checkpoint", *argv)
+        if argv[0] == "show" and result[0] == 0:
+            self.checkpoint_id = result[1].split("Checkpoint ID: ")[-1].splitlines()[0]
+        return result
 
     def text(self):
         return brief.build(self.ios, self.address)
@@ -91,7 +96,9 @@ class ShowTests(CheckpointCase):
         self.assertIn("Recommended: inspect the findings, because a result is blocked or untested", self.cli("show")[1])
 
     def test_missing_reports_allow_inspection_and_named_repairs(self):
+        self.cli("show")
         self.assertEqual(self.cli("choose", "inspect-findings", "--said", "Inspect the blockers.")[0], 0)
+        self.cli("show")
         self.assertEqual(self.cli("choose", "fix-findings", "--detail", "Repair the build", "--said", "Repair the build.")[0], 0)
         self.assertEqual(self.cli("choose", "leave-unchanged", "--said", "Keep it unchanged.")[0], 1)
 
@@ -111,7 +118,7 @@ class ChooseTests(CheckpointCase):
 
     def test_silence_or_a_greeting_changes_nothing(self):
         before = len(recordstore.read_all(self.address).records)
-        for said in ("", "hi", "Hello!", "ok", "thanks", "yes"):
+        for said in ("", "hi", "Hello!", "ok", "OK, thanks!", "sounds good", "thanks", "yes"):
             with self.subTest(said=said):
                 code, _, err = self.cli("choose", "leave-unchanged", "--said", said)
                 self.assertEqual(code, 1)

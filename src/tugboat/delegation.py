@@ -65,9 +65,29 @@ def initial(repo, address, state, now, view, surface):
     return {**request(repo, address, scope, surface), "review_request": pending["request"]}
 
 
+def validate_result(record, result, task, repo, commit):
+    """Reject an event that claims a different outcome from the underlying report."""
+    from tugboat import acceptance, records
+
+    if not record or record.get("commit") != commit or not result.current:
+        raise DataError("Run the checks and reports again for this exact commit.")
+    if record["task"] != task or record["repo"] != repo or result.commit != commit:
+        raise DataError("The report belongs to a different task, repository or commit.")
+    if result.name == "analysis" and record.get("report") == records.ANALYSIS:
+        status = record["status"]
+    elif result.name == "acceptance" and record.get("report") == records.ACCEPTANCE:
+        status = acceptance.overall(acceptance.Judged(record["criteria"], record["blocked_reason"], ()))
+    elif record.get("report") == records.CHECKS:
+        status = next((item["status"] for item in record["checks"] if item["name"] == result.name), None)
+    else:
+        status = None
+    if status != result.status:
+        raise DataError(f"The {result.name} result disagrees with its report. Repeat the step.")
+
+
 def snapshot(repo, address, state, now, commit, base, plan, reports, files, *, initial_host=None):
     """Bind all three reports, including their contents, to the same task and commit."""
-    from tugboat import acceptance, checksprofile, records
+    from tugboat import acceptance, checksprofile
 
     checks = reports["checks"]
     profile = checksprofile.load(repo)
@@ -81,20 +101,7 @@ def snapshot(repo, address, state, now, commit, base, plan, reports, files, *, i
     evidence = {}
     for result in selected:
         record = history.get(result.report)
-        if not record or record.get("commit") != commit or not result.current:
-            raise DataError("Run the checks and reports again for this exact commit.")
-        if record["task"] != state.task or record["repo"] != now.repo or result.commit != commit:
-            raise DataError("The report belongs to a different task, repository or commit.")
-        if result.name == "analysis" and record.get("report") == records.ANALYSIS:
-            status = record["status"]
-        elif result.name == "acceptance" and record.get("report") == records.ACCEPTANCE:
-            status = acceptance.overall(acceptance.Judged(record["criteria"], record["blocked_reason"], ()))
-        elif record.get("report") == records.CHECKS:
-            status = next((item["status"] for item in record["checks"] if item["name"] == result.name), None)
-        else:
-            status = None
-        if status != result.status:
-            raise DataError(f"The {result.name} result disagrees with its report. Repeat the step.")
+        validate_result(record, result, state.task, now.repo, commit)
         if record.get("team_repo_revision") != plan.revision or result.team_repo_revision != plan.revision:
             raise DataError("The team revision changed. Repeat the checks and reviews.")
         evidence[result.report] = {"digest": taskreport.identity(record), "at": record["at"]}
