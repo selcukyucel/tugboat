@@ -484,6 +484,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug store check` | Lists what a branch does to what the App Store and Google Play see: permissions, usage descriptions, entitlements, privacy manifests, cleartext traffic, data SDKs. Advisory. | Works. Tried on the Sportio iOS and Android repos. |
 | `tug deps inventory` | Prints resolved packages from local SwiftPM, CocoaPods, and Gradle lockfiles as JSON | Works |
 | `tug deps verify` | Checks each dependency a change adds: an exact version, in its registry, and its ring on the radar. Advisory. | Works. Tested with stand-ins for the registries. Not yet run in CI on the pilot. |
+| `tug context [--manifest] PATH...` | Finds applicable notes, accepted decisions and file owners. Checks the installed rules. | Experimental |
 | `tug notes [path...]` | Names the knowledge notes that cover a file or folder in an app repo | Works |
 | `tug capture status`, `accept`, `drop`, `propose` | Keeps the notes an agent drafted, records the developer's decision on each, and proposes the accepted ones in one pull request | Works. Not yet run in an agent session. |
 | `tug decision status`, `propose` | Lists the decision records an agent drafted, and proposes them as a pull request | Works. Not yet run in an agent session. |
@@ -824,6 +825,27 @@ tug owner Sources/Checkout/Payments/Card.swift
 | `**` | Any number of folders, also none. It must stand alone between slashes. |
 
 Everything else matches itself, and letter case counts. A pattern covers what it matches and everything beneath it, so `Sources/Auth` and `Sources/Auth/**` cover the same files.
+
+## Task guidance
+
+Run `tug context Sources/Cart/Load.swift` in a synced app with an approved profile.
+Supply dependency paths too. End folder names with a slash.
+Read the listed decisions and notes before you change the code.
+Stop affected work if the command reports a gap. The lookup grants no permissions.
+
+| Option | Purpose |
+|---|---|
+| `--key SHOP-123` | Include committed changes since the named task started on this branch. |
+| `--changes` | Include staged, unstaged and untracked files in a dedicated checkout. |
+| `--surface codex` | Check the native Codex files. Other hosts use the shared Markdown files. |
+| `--intent review-change` | Find the installed procedure for a contract intent. |
+| `--role security-reviewer` | Find the installed role for an independent reviewer. |
+| `--manifest` | Show selection reasons, gaps, source paths, prompt versions and size in JSON. |
+
+Use explicit paths in a shared checkout. Include both names of renamed files.
+Repeat the lookup after a scope change, sync, handover or compaction.
+Use the [on-demand guidance experiment](docs/prompt-evaluation.md#on-demand-guidance) to shorten the generated instructions.
+The default settings retain the full workflow and indexes.
 
 ## Knowledge base
 
@@ -2391,6 +2413,8 @@ Expiration invalidates affected pages and removes local observations for expired
 #### Optional usage import
 
 Import only itemized usage that the host provides. Omit unavailable token counts.
+Optional fields include `repeated_input` in tokens, `cache_hits` in requests and `latency_ms` in milliseconds.
+The `cached` field counts tokens. The report shows installed instruction size separately in words and bytes.
 Use one stable usage ID for each charge. Do not include prompts, credentials or conversation text.
 The following example uses fictional amounts.
 

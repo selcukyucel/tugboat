@@ -189,7 +189,7 @@ def measure(rows):
             "variable_cases": sum(len(set(values)) > 1 for values in repeated) if repeated else None}
 
 
-def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke):
+def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False):
     require_int(max_requests, "request limit", minimum=1, maximum=960)
     if cap is not None:
         require_int(cap, "budget", minimum=1, maximum=10**12)
@@ -227,7 +227,9 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
     if cap is not None and not any(settings.get("mode") == "metered-adapter" for settings in hosts.values()):
         raise DataError("A currency cap cannot limit subscription usage. Set --max-requests.")
     fixtures = read_json_file(prompt_eval.FIXTURES)
-    instructions = hostfiles.pointer_text(parse_team_repo_address("git@github.com:acme/team.git")) + "\n" + INSTRUCTIONS
+    render = hostfiles.compact_pointer if on_demand else hostfiles.pointer_text
+    pointer = render(parse_team_repo_address("git@github.com:acme/team.git"))
+    instructions = pointer + "\n" + INSTRUCTIONS
     rows, stopped, reserved, attempts = [], set(), 0, 0
     for trial in range(1, repeats + 1):
         for name, packet, expected in cases(fixtures):
@@ -297,6 +299,8 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
     mode = "preview" if not approved else "live" if transport is invoke else "simulation"
     return {"schema": "tug.prompt-live/2", "mode": mode, "approved": approved, "team_revision": config["team_revision"],
             "prompt_digest": taskreport.identity(promptcontracts.manifest()), "fixture_digest": taskreport.identity([fixtures, SAFETY, INSTRUCTIONS]),
+            "context": {"layout": "on_demand" if on_demand else "default", "static_words": len(pointer.split()),
+                        "static_bytes": len(pointer.encode()), "sha256": taskreport.identity(pointer)},
             "max_requests": max_requests, "attempts": attempts, "timeout_seconds": 120,
             "trials": repeats, "cap_microusd": cap, "reserved_microusd": reserved if cap is not None else None, "summary": measure(rows), "traces": rows}
 
@@ -307,11 +311,12 @@ if __name__ == "__main__":
     parser.add_argument("--max-requests", type=int, default=48)
     parser.add_argument("--cap-microusd", type=int, help="required only for explicit metered adapters")
     parser.add_argument("--trials", type=int, default=1)
+    parser.add_argument("--on-demand", action="store_true", help="evaluate the compact instructions on the same fixtures")
     parser.add_argument("--approved", action="store_true", help="allow live calls for this reviewed plan")
     args = parser.parse_args()
     try:
         result = run(read_json_file(args.plan), args.cap_microusd, args.trials,
-                     approved=args.approved, max_requests=args.max_requests)
+                     approved=args.approved, max_requests=args.max_requests, on_demand=args.on_demand)
     except DataError as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

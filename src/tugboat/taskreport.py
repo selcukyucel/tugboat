@@ -230,6 +230,10 @@ def page(folder, items, run=None, *, address=None):
             if snapshot is None:
                 blocks.append(Text("Prompt manifest unavailable or invalid. Historical versions unknown."))
             else:
+                sizes = snapshot.get("instructions")
+                if sizes:
+                    blocks.append(Text(f"Installed instructions: {sizes['words']} words, {sizes['bytes']} bytes. "
+                                       "Host token counts appear separately in usage."))
                 prompts = snapshot["prompts"]
                 matched = sum(entry["status"] == "matched" for entry in prompts.values())
                 blocks.append(Text(f"Prompt manifest {identity(snapshot)} · {matched}/{len(prompts)} installed files matched. "

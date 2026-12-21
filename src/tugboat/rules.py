@@ -39,6 +39,7 @@ class Rule(NamedTuple):
     change_size_limit: int | None = None
     forbidden_added_paths: tuple[str, ...] = ()
     feature_flag_paths: tuple[str, ...] = ()
+    statement_truncated: bool = False
 
 
 ORIGIN = re.compile(r"^## Origin\s*\n+\s*Suggested in the task `([^`\n]{1,200})`", re.M)
@@ -57,7 +58,7 @@ class RuleSet(NamedTuple):
     problems: tuple[str, ...]  # rule files that could not be read, so they are not applied
 
 
-def statement(text: str) -> str:
+def _summary(text: str) -> tuple[str, bool]:
     """The rule itself: the text above the first `## ` heading, as one paragraph."""
     lines = []
     for line in text.splitlines():
@@ -65,7 +66,13 @@ def statement(text: str) -> str:
             break
         lines.append(line)
     words = " ".join(" ".join(lines).split())
-    return words if len(words) <= MAX_STATEMENT else words[: MAX_STATEMENT - 1].rstrip() + "…"
+    if len(words) > MAX_STATEMENT:
+        return words[: MAX_STATEMENT - 1].rstrip() + "…", True
+    return words, False
+
+
+def statement(text: str) -> str:
+    return _summary(text)[0]
 
 
 def _read(file: Path, scope: str, path: str) -> Rule:
@@ -78,9 +85,11 @@ def _read(file: Path, scope: str, path: str) -> Rule:
         raise DataError(f"has scope '{rule['scope']}' and is in the folder of '{scope}'")
     if file.name != f"{rule['id']}.md":
         raise DataError(f"must be named {rule['id']}.md, after its id")
+    summary, truncated = _summary(rule["text"])
     return Rule(
-        rule["id"], rule["title"], scope, rule["mode"], rule["status"], statement(rule["text"]), path,
+        rule["id"], rule["title"], scope, rule["mode"], rule["status"], summary, path,
         origin_of(rule["text"]), rule["change_size_limit"], tuple(rule["forbidden_added_paths"]), tuple(rule["feature_flag_paths"]),
+        truncated,
     )
 
 

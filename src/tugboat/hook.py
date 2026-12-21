@@ -203,9 +203,9 @@ def after_compaction(payload: dict) -> str:
     except TugError:
         return ""
     try:
-        from tugboat import brief
+        from tugboat import guidance
 
-        task_brief = brief.build(repo, parse_team_repo_address(state["team_repo"])) or ""
+        task_brief = guidance.session_brief(repo, parse_team_repo_address(state["team_repo"]), payload)
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         task_brief = f"Tugboat could not work out the task brief: {type(error).__name__}: {error}. `tug status` shows more."
     if not task_brief:
@@ -250,9 +250,9 @@ def session_start(raw: str) -> str:
         report = f"Tugboat could not sync at session start: {type(error).__name__}: {error}\nWork continues. Run `tug sync` to see more."
     observed.record_hook(repo, surface, "session_start", payload.get("session_id"), started, sync_ok=sync_ok)
     try:
-        from tugboat import brief
+        from tugboat import guidance
 
-        task_brief = brief.build(repo, parse_team_repo_address(state["team_repo"])) or ""
+        task_brief = guidance.session_brief(repo, parse_team_repo_address(state["team_repo"]), payload)
     except Exception as error:  # noqa: BLE001 - a hook must not break the session
         task_brief = f"Tugboat could not work out the task brief: {type(error).__name__}: {error}. `tug status` shows more."
     identity = session_context(payload)
@@ -355,10 +355,25 @@ def pre_tool_use(raw: str) -> str:
             observed.record_hook(repo, observed.surface_of(payload), "comment_denied", None)
         return decision_output(decision.action, decision.reason)
     if pretool.kind_of(payload.get("tool_name")) == "write":
-        from tugboat import agentlines
+        from tugboat import agentlines, hostfiles
 
         # Counted only once the write is allowed. A denied or asked-about write is not the agent's code.
         agentlines.note(repo, start, observed.surface_of(payload), payload.get("session_id"), payload.get("tool_input"))
+        if hostfiles.on_demand():
+            # Advice only. The permission decision above is final, including on Codex.
+            from tugboat import guidance
+
+            try:
+                files, _ = pretool.write_parts(payload.get("tool_input"))
+                targets = [os.path.join(start, path) for path in files if pretool.repo_relative(repo, start, path)]
+                if targets:
+                    message = guidance.refresh(repo, files=targets, surface=observed.surface_of(payload))
+                    if len(message) > MAX_CONTEXT:
+                        message = "Guidance exceeds the hook limit. Stop and run `tug context PATH...` for all affected paths."
+                    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": message}})
+            except Exception:  # A failed guidance lookup must never make an authorisation decision.
+                return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                   "additionalContext": "Guidance unavailable. Stop and run `tug context PATH...`."}})
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else tool_input
     if isinstance(command, str) and is_check_command(command, ("stories", "comment-draft")):
@@ -407,7 +422,8 @@ def main(event: str, *, codex: bool = False) -> int:
             if codex and output:
                 decision = json.loads(output)["hookSpecificOutput"]
                 # Codex treats "ask" as an error and can continue the action.
-                decision["permissionDecision"] = "deny"
+                if "permissionDecision" in decision:
+                    decision["permissionDecision"] = "deny"
                 output = json.dumps({"hookSpecificOutput": decision})
         except BaseException as error:  # noqa: BLE001 - a check that failed has not passed
             if isinstance(error, KeyboardInterrupt | SystemExit):

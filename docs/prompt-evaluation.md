@@ -228,3 +228,76 @@ A missing charge stops that host. An excessive charge stops all further dispatch
 Reports omit raw answers and provider errors. A decision digest identifies different structured answers across hosts and trials.
 Compare the same plan and fixture digest on both revisions. Match traces by host, case, prompt and trial.
 Review changed outcomes and unknown usage before setting thresholds.
+
+## On-demand guidance
+
+Use a synced app with an approved profile. Keep the same setting in the shell and the host that runs sync.
+
+1. Run `export TUG_CONTEXT_ON_DEMAND=1`.
+2. Run `tug sync`.
+3. Start a fresh host session from that shell.
+4. Run `tug context UI/View.swift` with your actual file paths.
+
+To restore the default instructions, follow these steps.
+
+1. Run `unset TUG_CONTEXT_ON_DEMAND`.
+2. Run `tug sync`.
+3. Restart the host from that shell.
+
+### What changes
+
+The compact instructions retain routing, trust, permission, stopping and reporting rules.
+Company rules and applicable platform rules remain in the host instructions.
+A lookup identifies shortened rule statements and gives the full file paths.
+It selects accepted decisions and matching notes. Decisions without path restrictions cover the whole applicable repository.
+For protected notes, use the printed `tug notes --show` command to check evidence again.
+
+Load each procedure separately with `tug context --workflow development`, `recovery`, `governance` or `feedback`.
+Use `tug context --intent review-change --surface claude-code` to check the installed analysis procedure.
+Use `tug context --role reviewer --surface codex` to check a Codex role.
+A lookup returns the selected file reference. Only an independent host review can provide review evidence.
+
+Task start, resume and analysis planning refresh guidance. The write hook supplies guidance for permitted file edits.
+Shell commands can change files outside the write hook. Supply planned paths and dependency paths before editing.
+Use `--changes` only for a dedicated checkout. Git supplies both names of a rename.
+Use `--key KEY` to include committed paths and check the diff for sensitive changes.
+For ambiguous branch history, supply explicit paths instead.
+A session start or compaction can restore only the task bound to that session, host, account, machine and branch.
+The command builds each selection again. It stores no shared task context cache.
+
+Run `tug context --manifest UI/View.swift` to inspect selection reasons, gaps, contract versions, lookup time and guidance size.
+Missing mandatory sources cause a nonzero exit. The manifest withholds unverified note names.
+Review the reported gap before proceeding. Run `tug sync --force` to restore a missing team copy.
+
+### Offline comparison
+
+Run `uv run python tests/context_eval.py` for the paired comparison.
+Run `uv run python -m unittest discover -s tests -p test_guidance.py` for the integration checks.
+The fixture adds 100 required rules, 150 notes, 50 decisions and 40 team skills.
+The comparison counts the installed instructions and each requested procedure or lookup once per repository.
+It excludes referenced file bodies, host messages, hook repetitions and the diagnostic manifest.
+
+| Offline measurement | Default | On demand |
+|---|---:|---:|
+| Static instructions before team content, words | 2,912 | 795 |
+| Discussion, words | 5,730 | 2,934 |
+| Small UI fix, words | 5,742 | 4,009 |
+| iOS and Android feature, words | 10,867 | 8,001 |
+| Recovery, words | 5,730 | 2,995 |
+| Correct routes | 42/42 | 42/42 |
+| Missed findings | 0/1 | 0/1 |
+| False passes | 0/1 | 0/1 |
+| Unexpected CLI questions | 0 | 0 |
+
+The routing check uses installed skill descriptions and contract intents.
+The safety checks use one blocked finding and one fabricated test claim per mode.
+The question count covers unexpected terminal prompts during routing and lookup.
+These checks cannot measure model behavior or actual token savings.
+
+The CI comparison requires smaller text in all four scenarios and no quality failures.
+Keep all required evidence even when a task exceeds the measured baseline.
+Document exceptions with the affected scenario, source, size, reason and reviewer before changing the comparison.
+For an approved [subscription trial](#subscription-trials), repeat the same plan with `--on-demand` to test the compact instructions.
+Each run uses its own request limit and approval. Compare the same hosts, models, cases and trial counts.
+The summaries separate model questions, token usage, latency and known costs from static instruction size.
+Use `tug task usage` to import actual host observations for a task record.

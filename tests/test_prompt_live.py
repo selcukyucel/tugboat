@@ -40,6 +40,24 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["variable_cases"])
         self.assertIsNone(report["summary"]["usage"]["cost_microusd"]["known_total"])
 
+    def test_on_demand_changes_instructions_and_preserves_quality_measurements(self):
+        def respond(binary, request, mode):
+            response = healthy(binary, request, mode)
+            response["answer"].update(decision="route", questions=1, findings=[])
+            return response
+
+        case = ("positive/review", {"request": "review the change"}, ("tug-analyse-code", "route", []))
+        with patch.object(live, "cases", return_value=[case]):
+            before, after = [live.run(self.plan, 10, approved=True, transport=respond, on_demand=flag)
+                             for flag in (False, True)]
+        self.assertLess(after["context"]["static_words"], before["context"]["static_words"])
+        self.assertEqual(after["fixture_digest"], before["fixture_digest"])
+        self.assertNotEqual(before["traces"][0]["input_digest"], after["traces"][0]["input_digest"])
+        for result in (before, after):
+            self.assertEqual(result["summary"]["unnecessary_questions"], 1)
+            self.assertEqual(result["summary"]["routing"]["correct"], 1)
+            self.assertEqual(result["summary"]["usage"]["input_tokens"]["known_total"], 28)
+
     def test_all_host_packets_are_blind_and_scored(self):
         self.plan["hosts"] = dict.fromkeys(live.observed.SURFACES, self.host)
         fixtures = live.read_json_file(live.prompt_eval.FIXTURES)
