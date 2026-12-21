@@ -203,6 +203,9 @@ def render(view: View) -> list[str]:
         for row in view.review["response"]["coverage"]:
             if row["status"] != "inspected":
                 lines.append(f"  {row['status']} {row['path']}: {one_line(row['reason'], 500)}")
+        for item in view.review["response"].get("questions", []):
+            lines.append(f"  Open question ({item['path']}): {one_line(item['question'], 500)}")
+            lines.append(f"  Next check: {one_line(item['next_check'], 500)}")
         for flag in view.review["response"]["feature_flags"]:
             lines.append(f"  Flag {flag['name']} (remote={flag['remote']}), {flag['owner']}, {flag['gate']}: {', '.join(flag['paths'])}")
     for number, finding in enumerate(view.findings, start=1):

@@ -115,6 +115,23 @@ class GuidanceTests(RuleCase):
             self.assertNotIn("sensitive.md", out)
             self.assertNotIn("Hidden advice", out)
 
+    def test_risk_guides_follow_review_scope_on_every_host(self):
+        self.adopt((aitools.FILE, json.dumps({
+            "schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry(tool) for tool in observed.SURFACES],
+            "models": [], "mcp_servers": [],
+        })))
+        self.instructions(self.ios)
+        for surface in observed.SURFACES:
+            data = json.loads(self.lookup("--surface", surface, "--role", "reviewer", "--manifest", "CheckoutView.swift"))
+            included = {row["source"].split("#")[-1] for row in data["sources"]
+                        if "investigation-v1.md#" in row["source"] and row["status"] == "included"}
+            self.assertEqual(included, {"investigation", "payments", "ui"})
+            self.assertIn("reconciliation", data["guidance"])
+            self.assertIn("accessibility", data["guidance"])
+        copy = self.lookup("--role", "acceptance-verifier", "Payments/Copy.strings")
+        self.assertEqual(copy.count("Review guide v1"), 1)
+        self.assertNotIn("Review guide v1", self.lookup("CheckoutView.swift"))
+
     def test_missing_and_changed_host_prompts(self):
         self.adopt((aitools.FILE, json.dumps({
             "schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry(tool) for tool in observed.SURFACES],

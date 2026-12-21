@@ -236,8 +236,27 @@ The following material fields contain the evidence for each role. The optional `
 | Role | Material |
 | --- | --- |
 | All roles | `checks` maps each current check report ID to its complete record. |
-| Reviewer and security reviewer | `rules` contains adopted rules and applicable decisions. |
+| Reviewer and security reviewer | `rules` contains adopted rules, applicable accepted decisions and verified note evidence with revisions. |
 | Acceptance verifier | `acceptance` contains the complete report. `originals` lists the ordered tracker criteria. `tests` lists the recorded passing test names. |
+
+The supervisor adds `material.review_guides` from packaged guidance for all three roles.
+Use `tug context --role reviewer --surface HOST PATH...` to identify applicable sources before dispatch.
+Include affected dependency paths. Supply evidence for relevant callers and consumers through `observations`.
+
+For each required source outside the diff, add `--dependency PATH` to `tug analysis prepare`.
+Use up to 100 distinct paths relative to the repository root.
+Each file must match the candidate commit and fit the 2 MiB evidence limit.
+The optional `dependencies` list in the review request identifies these files.
+The list affects review reuse and the signed request digest. Older requests can omit it.
+A missing file blocks preparation. Losing access during review prevents a pass and preserves available findings.
+
+For a request with declared dependencies, supply `material.dependencies` to the reviewer.
+Map each requested path to a nonempty excerpt from the candidate.
+The trusted host must verify the excerpts. The worker checks the keys and rejects missing excerpts before dispatch.
+The worker never sends complete dependency files automatically.
+Use `observations` for external service evidence and report any remaining gap.
+Report withheld notes as gaps. Never copy their contents into the packet.
+The worker has no file access. It must identify missing evidence and the next check.
 
 The adapters reject incomplete text diffs, binary changes and mismatched evidence.
 Use the original invocation ID for task usage records.
@@ -655,5 +674,13 @@ A truncated diff alone cannot support full coverage. A tool-free worker cannot c
 Reports 18 and 19 support team contracts 1 and 2 respectively.
 The `review` field stores the request, accepted response, SHA-256 digest and any signed confirmation.
 The validator rejects possible secrets. Never put secret values in evidence.
+The optional `questions` array in `tug.review-response/1` preserves unresolved questions separately from findings.
+Each entry requires a requested `path`, a `question` and a `next_check`.
+The response digest covers the entire array. Earlier responses without this field remain valid.
+Set `complete` to false when missing evidence prevents verification.
+For example, identify the inaccessible provider contract and request a check of retry keys.
+Cite applicable rule IDs, accepted decisions and note references in each coverage reason.
+For a knowledge conflict, cite the note at the team revision and the conflicting code at the reviewed revision.
+
 The ordered reviewer findings precede additional findings from local checks.
 Legacy reports retain their original fields. Missing confirmation prevents automatic reuse.

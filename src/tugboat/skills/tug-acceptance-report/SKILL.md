@@ -63,6 +63,8 @@ Tugboat takes the criteria out of the story, with the tracker's own words. You j
 7. Verify that the host can enforce a separate read-only context for `acceptance-verifier`.
    Replace HOST with the current host ID.
    Run `tug analysis delegation --surface HOST` to obtain the criterion fingerprints and test report ID.
+   Run `tug context --role acceptance-verifier --surface HOST PATH...` for the changed paths and affected dependencies.
+   Supply the selected investigation and risk guides. Report missing evidence as a gap.
    Give the verifier the original criteria, candidate, snapshot, report and named test results.
    Request an independent observation for each criterion. Require exact test names for runtime claims.
    Require the host to include the verifier's result in its signed receipt.

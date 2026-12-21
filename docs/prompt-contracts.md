@@ -113,7 +113,7 @@ The following example assumes that the team adopted COM-001.
 ---
 name: tug-analyse-code
 description: Apply the team review rule.
-contract_version: 1
+contract_version: 2
 rules: ["COM-001"]
 ---
 ```
@@ -125,6 +125,13 @@ rules: ["COM-001"]
 7. Inspect the sync output for rejected permissions, version conflicts and missing rules.
 
 The analysis, acceptance, checkpoint and manual comment skills require a versioned extension for replacements.
+The analysis and acceptance skills now require `contract_version: 2` for extensions.
+Update both extensions and the three team agent definitions together after review.
+Version 2 uses the [investigation guides](../src/tugboat/skills/tug-analyse-code/investigation-v1.md).
+The analysis skill manifest includes the guide digest. A change invalidates cached review inputs.
+Keep section names aligned with the risk terms in `guidance.py`.
+Run the [paired review evaluation](prompt-evaluation.md#review-investigation) after changes.
+
 The feedback contract now distinguishes Tugboat product feedback from app issues and story comments.
 For a versioned `tug-feedback` extension, review this scope and set `contract_version: 2` before sync.
 Other legacy replacements retain their existing behaviour. The team check warns about the missing contract.

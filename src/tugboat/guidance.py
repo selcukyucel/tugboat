@@ -134,6 +134,48 @@ def _prompts(repo, revision, platform, surface, selected, security, source, gaps
     return snapshot
 
 
+REVIEW_GUIDE = "skills/tug-analyse-code/investigation-v1.md"
+_RISK_TERMS = {
+    "migrations": "migration migrations migrate schema rollback database sqlite sql",
+    "payments": "payment payments purchase purchases charge checkout billing refund receipt transaction",
+    "authentication": "auth authentication authorization authorisation authorized authorised login session token permission permissions oauth role",
+    "ui": "ui view views screen activity fragment swiftui compose accessibility controller widget storyboard",
+    "async": "async await task coroutine suspend cancellation cancel race concurrent concurrency promise dispatch",
+    "models": "shared model models dto entity entities serialization codable",
+    "api": "api client endpoint response request http rest graphql openapi retrofit",
+    "analytics": "analytics telemetry consent tracking track event events metrics",
+    "dependencies": "dependencies dependency lock gradle package podfile resolved requirements",
+}
+
+
+def review_guides(paths, diff=""):
+    """Select only bundled text. Untrusted paths and changed lines can select multiple topics."""
+    def is_copy(path):
+        name = path.rsplit("/", 1)[-1].lower()
+        return name == "strings.xml" or name.endswith((".strings", ".stringsdict", ".xcstrings", ".po", ".md"))
+
+    # Ignore directory names and translated text, including copy hunks in a mixed change.
+    signals = [path for path in paths if not is_copy(path)]
+    include = bool(signals) or not paths
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            include = not is_copy(line.rstrip('"'))
+        elif include and line.startswith(("+", "-")) and not line.startswith(("+++", "---")):
+            signals.append(line[1:])
+    text = " ".join(signals)
+    words = re.findall(r"[A-Z]+(?=[A-Z][a-z]|[^a-zA-Z]|$)|[A-Z]?[a-z]+", text)
+    terms = {word.lower() for word in words}
+    try:
+        sections = (promptcontracts.ROOT / REVIEW_GUIDE).read_text(encoding="utf-8").split("## ")[1:]
+        guides = dict(section.strip().split("\n", 1) for section in sections)
+        if len(guides) != len(sections) or guides.keys() != {"investigation", *_RISK_TERMS} or not all(guides.values()):
+            raise ValueError
+    except (OSError, ValueError) as error:
+        raise TugError("Missing or invalid review guidance. Check the Tugboat installation.") from error
+    return {name: body for name, body in guides.items()
+            if name == "investigation" or not terms.isdisjoint(_RISK_TERMS[name].split())}
+
+
 def select(repo: Path, given: list[str], *, surface=None, changes=False, key=None, intent=None, role=None) -> dict:
     start = time.monotonic()
     state = teamcopy.read_state(repo)
@@ -192,6 +234,14 @@ def select(repo: Path, given: list[str], *, surface=None, changes=False, key=Non
         snapshot = _prompts(repo, state["revision"], platform, surface, selected_prompt, security, source, gaps, lines)
     except (OSError, UnicodeError) as error:
         raise TugError("Cannot verify installed prompts. Check the host files and run `tug sync`.") from error
+    if selected_prompt in (*formats.REVIEW_ROLES, "tug-analyse-code", "tug-acceptance-report"):
+        guides = review_guides([path for path, _ in asked])
+        for name in ("investigation", *_RISK_TERMS):
+            if name not in guides:
+                source(f"{REVIEW_GUIDE}#{name}", "excluded", "no path match")
+                continue
+            source(f"{REVIEW_GUIDE}#{name}", "included", "review method" if name == "investigation" else "path terms")
+            lines.append(f"Review guide v1 ({name}): {guides[name]}")
     if surface:
         lines.append(f"Host: {surface}. Prompt layout: {snapshot['layout']}.")
     # The generated host policy remains mandatory. Avoid repeating rule prose.

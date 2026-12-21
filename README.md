@@ -285,9 +285,31 @@ TUG_TEST_HOST_DISCOVERY=1 python -m unittest discover -s tests -p test_host_disc
 The tests use temporary projects. They skip missing executables and do not start a review.
 See [host discovery checks](docs/review-delegation.md#host-discovery-checks) for the authenticated Copilot agent selector and VS Code tests.
 
+### Investigate a change
+
+Run `tug context --role reviewer --manifest CheckoutView.swift` in a synced app to preview the payment and user interface guides.
+Replace the example path with all changed paths and affected dependencies.
+The command selects guides by path. Supervised workers also check added and removed lines.
+Tugboat ignores copy files such as `Payments/Copy.strings` when selecting risk guides.
+Names can miss risks or suggest irrelevant checks. Review the applicable behaviour with the selected evidence.
+
+For a required file outside the diff, run `tug analysis prepare --surface codex --dependency Shop/App.swift`.
+Replace the host and path with the values for your review.
+Repeat `--dependency PATH` for each required source file.
+Tugboat checks the declared files before reuse and during recording. It cannot discover every dependency automatically.
+
+The reviewer compares the old and new behaviour and checks whether the tests can detect a failure.
+Severity describes impact and reach. Confidence describes the strength of the evidence.
+A likely double charge can have high severity. A certain display defect can have low severity.
+Required rule violations always have high severity.
+
+Run `tug checkpoint show` to see findings, open questions and suggested checks.
+An open question alone does not fail a review. Missing evidence for a required check leaves the review incomplete.
+Only a person can approve the change.
+
 ### Incomplete code reviews
 
-Run `tug checkpoint show` to see current findings and coverage gaps.
+Check the coverage gaps before you use the result.
 A blocked or untested review can contain serious findings. A completed review with findings fails.
 Tugboat keeps findings from valid partial responses, including responses received after the time limit.
 Tugboat requires a signed host confirmation to complete or reuse a review.

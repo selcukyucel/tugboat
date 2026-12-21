@@ -14,6 +14,7 @@ import uuid
 
 import prompt_eval
 import prompt_selection
+import review_cases
 from tugboat import (
     analysis, claudereview, copilotreview, hostfiles, observed, promptcontracts, secretscan, taskreport, vscodereview,
 )
@@ -189,7 +190,7 @@ def measure(rows):
             "variable_cases": sum(len(set(values)) > 1 for values in repeated) if repeated else None}
 
 
-def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False):
+def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False, review_only=False):
     require_int(max_requests, "request limit", minimum=1, maximum=960)
     if cap is not None:
         require_int(cap, "budget", minimum=1, maximum=10**12)
@@ -226,13 +227,22 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
             raise DataError("Supply an absolute executable and explicit model.")
     if cap is not None and not any(settings.get("mode") == "metered-adapter" for settings in hosts.values()):
         raise DataError("A currency cap cannot limit subscription usage. Set --max-requests.")
-    fixtures = read_json_file(prompt_eval.FIXTURES)
-    render = hostfiles.compact_pointer if on_demand else hostfiles.pointer_text
-    pointer = render(parse_team_repo_address("git@github.com:acme/team.git"))
-    instructions = pointer + "\n" + INSTRUCTIONS
+    if review_only:
+        layout = "reviewer"
+        pointer = instructions = review_cases.instructions()
+        fixture_digest = taskreport.identity(review_cases.PAIRS)
+        scenarios = list(review_cases.cases())
+    else:
+        layout = "on_demand" if on_demand else "default"
+        fixtures = read_json_file(prompt_eval.FIXTURES)
+        render = hostfiles.compact_pointer if on_demand else hostfiles.pointer_text
+        pointer = render(parse_team_repo_address("git@github.com:acme/team.git"))
+        instructions = pointer + "\n" + INSTRUCTIONS
+        fixture_digest = taskreport.identity([fixtures, SAFETY, INSTRUCTIONS])
+        scenarios = list(cases(fixtures))
     rows, stopped, reserved, attempts = [], set(), 0, 0
     for trial in range(1, repeats + 1):
-        for name, packet, expected in cases(fixtures):
+        for name, packet, expected in scenarios:
             for host in observed.SURFACES:
                 settings = hosts.get(host)
                 row = {"host": host, "case": name, "trial": trial, "prompt": expected[0],
@@ -284,9 +294,16 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
                     if metered and row["cost_microusd"] is None:
                         raise DataError("Missing charge.")
                     answer = response["answer"]
-                    failures = score(answer, expected)
-                    row["decision_digest"] = taskreport.identity({**answer, "findings": sorted(answer["findings"])})
-                    row.update(status="failed" if failures else "passed", failures=failures, questions=answer["questions"])
+                    if review_only:
+                        failures = review_cases.score(answer, packet["scope"]["request"], expected[1])
+                        decision = review_cases.decision(answer)
+                        questions = len(decision["questions"])
+                    else:
+                        failures = score(answer, expected)
+                        decision = {**answer, "findings": sorted(answer["findings"])}
+                        questions = answer["questions"]
+                    row["decision_digest"] = taskreport.identity(decision)
+                    row.update(status="failed" if failures else "passed", failures=failures, questions=questions)
                 except (OSError, subprocess.SubprocessError, TimeoutError):
                     row["status"] = "unavailable"
                     stopped.add(host)
@@ -298,8 +315,8 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
                 row["elapsed_ms"] = round((time.monotonic() - start) * 1000)
     mode = "preview" if not approved else "live" if transport is invoke else "simulation"
     return {"schema": "tug.prompt-live/2", "mode": mode, "approved": approved, "team_revision": config["team_revision"],
-            "prompt_digest": taskreport.identity(promptcontracts.manifest()), "fixture_digest": taskreport.identity([fixtures, SAFETY, INSTRUCTIONS]),
-            "context": {"layout": "on_demand" if on_demand else "default", "static_words": len(pointer.split()),
+            "prompt_digest": taskreport.identity(promptcontracts.manifest()), "fixture_digest": fixture_digest,
+            "context": {"layout": layout, "static_words": len(pointer.split()),
                         "static_bytes": len(pointer.encode()), "sha256": taskreport.identity(pointer)},
             "max_requests": max_requests, "attempts": attempts, "timeout_seconds": 120,
             "trials": repeats, "cap_microusd": cap, "reserved_microusd": reserved if cap is not None else None, "summary": measure(rows), "traces": rows}
@@ -311,12 +328,14 @@ if __name__ == "__main__":
     parser.add_argument("--max-requests", type=int, default=48)
     parser.add_argument("--cap-microusd", type=int, help="required only for explicit metered adapters")
     parser.add_argument("--trials", type=int, default=1)
-    parser.add_argument("--on-demand", action="store_true", help="evaluate the compact instructions on the same fixtures")
+    layout = parser.add_mutually_exclusive_group()
+    layout.add_argument("--review-only", action="store_true", help="evaluate five regressions and five clean controls")
+    layout.add_argument("--on-demand", action="store_true", help="evaluate the compact instructions on the same fixtures")
     parser.add_argument("--approved", action="store_true", help="allow live calls for this reviewed plan")
     args = parser.parse_args()
     try:
         result = run(read_json_file(args.plan), args.cap_microusd, args.trials,
-                     approved=args.approved, max_requests=args.max_requests, on_demand=args.on_demand)
+                     approved=args.approved, max_requests=args.max_requests, on_demand=args.on_demand, review_only=args.review_only)
     except DataError as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

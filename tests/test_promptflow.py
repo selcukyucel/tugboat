@@ -11,7 +11,7 @@ from test_taskstart import KEY, LISTED, StartCase
 OVERRIDE = """---
 name: tug-analyse-code
 description: Use the team review rule.
-contract_version: 1
+contract_version: 2
 rules: ["COM-001"]
 ---
 """
@@ -71,10 +71,10 @@ class OverrideTests(HostCase):
                 folder = hostfiles.CODEX_SKILLS if surface == observed.CODEX else hostfiles.SKILLS_FOLDER
                 installed = self.app / folder / "tug-analyse-code/SKILL.md"
                 self.assertEqual(installed.read_bytes(), original + b"\nTeam rule references: COM-001.\n")
-        self.push("skills/tug-analyse-code/SKILL.md", OVERRIDE.replace("version: 1", "version: 9"))
+        self.push("skills/tug-analyse-code/SKILL.md", OVERRIDE.replace("version: 2", "version: 9"))
         problem = " ".join(self.apply().problems)
         self.assertIn("skills/tug-analyse-code/SKILL.md", problem)
-        self.assertIn("set contract_version to 1", problem)
+        self.assertIn("set contract_version to 2", problem)
         for folder in (hostfiles.CODEX_SKILLS, hostfiles.SKILLS_FOLDER):
             self.assertFalse((self.app / folder / "tug-analyse-code/SKILL.md").exists())
 

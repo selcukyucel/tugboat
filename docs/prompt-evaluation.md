@@ -301,3 +301,27 @@ For an approved [subscription trial](#subscription-trials), repeat the same plan
 Each run uses its own request limit and approval. Compare the same hosts, models, cases and trial counts.
 The summaries separate model questions, token usage, latency and known costs from static instruction size.
 Use `tug task usage` to import actual host observations for a task record.
+
+## Review investigation
+
+Run `uv run python tests/prompt_live.py plan.json --review-only` to preview ten cases per host.
+Use the same host plan and approval controls as the other live trials.
+The preview makes no model calls. It returns a nonzero exit code because no case passed.
+Add `--approved` only for an authorised live trial.
+
+The [paired cases](../tests/review_cases.py) cover duplicate charges, cancellation, stale profiles, API compatibility and an assertion that compares a value with itself.
+Each regression has a clean control. The host receives the requirement and diff. The evaluator keeps the expected result private.
+
+The evaluator validates each response against its request.
+It checks the finding kind and path. The evidence must identify the changed code or mechanism.
+The concern or impact must also describe the expected failure. A matching field name alone cannot establish a regression.
+It counts missed regressions as `lost-finding` and unexpected or duplicate findings as `extra-finding`.
+Incomplete coverage counts separately. Invalid responses remain unverified.
+Host comparison checks completion, coverage, findings, flags, evidence, questions and next checks.
+It ignores local finding IDs and the order of entries. Different wording can cause a disagreement.
+Traces store a digest of the comparison data. They omit raw evidence and question text.
+It excludes private reasoning. Pattern matches can misclassify equivalent wording or unrelated concerns.
+Inspect disputed results before drawing conclusions about review quality.
+
+Run `uv run python -m unittest discover -s tests -p test_investigation.py` for the offline checks.
+These checks inject known mistakes to test the scorer. They do not measure live model accuracy.

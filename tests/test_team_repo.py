@@ -211,7 +211,7 @@ class CheckTests(TeamRepoCase):
 
         self.write(*rule("COM-023", "Review changes"))
         path = "skills/tug-analyse-code/SKILL.md"
-        fields = {"name": "tug-analyse-code", "description": "Review changes.", "contract_version": "1", "rules": ["COM-023"]}
+        fields = {"name": "tug-analyse-code", "description": "Review changes.", "contract_version": "2", "rules": ["COM-023"]}
         self.write_md(path, fields, body="")
         self.assertEqual(self.problems(), [])
         self.write_md(path, fields | {"permissions": ["Write"]}, body="")

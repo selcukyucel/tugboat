@@ -17,7 +17,7 @@ class WorkerCase(ReceiptCase):
     def command(self, *args):
         return self.tug(self.ios, "analysis", "delegation", "--surface", self.surface, *args)
 
-    def check_signed_reviews(self, *, routine=False, always=False):
+    def check_signed_reviews(self, *, routine=False, always=False, with_findings=False):
         if not routine:
             self.commit_change("let authorised = true\n")
         self.key = make_key(self.tmp, "review-host")
@@ -39,7 +39,8 @@ class WorkerCase(ReceiptCase):
         checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 1, None),
                         checkrun.Outcome("test", "passed", "1 of 1 tests passed", 1, None, passed_tests=(TEST,), assertions=(executed_test(),), complete=True)])
         self.assertEqual(self.command("--initial")[0], 1)
-        code, _, err = self.tug(self.ios, "analysis", "prepare", "--surface", self.surface)
+        dependency = "Shop/App.swift"
+        code, _, err = self.tug(self.ios, "analysis", "prepare", "--surface", self.surface, "--dependency", dependency)
         self.assertEqual(code, 0, err)
         code, out, err = self.command("--initial")
         self.assertEqual(code, 0, err)
@@ -62,7 +63,27 @@ class WorkerCase(ReceiptCase):
                 return worker.run(scope, role, definition, material)
 
         from test_analysis import AnalysisCase
-        given = run("reviewer", AnalysisCase.review(self, source="diff"))
+        findings = []
+        if with_findings:
+            findings = [dict(path="Shop/Fee.swift", line=1, rule=None, severity="high",
+                             title="Permission check bypassed", detail="The flag is always true."),
+                        dict(path="Shop/Fee.swift", line=1, rule=None, severity="low",
+                             title="Fee value removed", detail="The change replaces the fee declaration.")]
+        answer = AnalysisCase.review(self, source="diff", findings=findings)
+        if with_findings:
+            answer["findings"][0].update(confidence="likely", evidence="let authorised = true",
+                                         impact="Unauthorised action", next_check="Try a revoked role.")
+            answer["findings"][1].update(evidence="No fee declaration", impact="Missing display value",
+                                         next_check="Inspect the fee label.")
+        answer["questions"] = [{"path": answer["coverage"][0]["path"], "question": "Is an offline mode planned?",
+                                "next_check": "Check the next release plan."}]
+        with self.assertRaisesRegex(DataError, "Missing evidence for Shop/App.swift"), patch.object(worker, "_execute") as execute:
+            run("reviewer", answer)
+        execute.assert_not_called()
+        material["dependencies"] = {dependency: (self.ios / dependency).read_text()}
+        given = run("reviewer", answer)
+        del material["dependencies"]
+        self.assertEqual(given, answer)
         if requires_security:
             run("security-reviewer", result(scope["checks"][0]))
         pending = analysis.read_pending(self.ios)
@@ -71,8 +92,13 @@ class WorkerCase(ReceiptCase):
         self.key.rename(root / "host-key")
         proof = json.loads(reviewhost.confirm_review(root, scope["team"], self.surface, worker.confirmation()))
         verdict = analysis.judge(self.ios, {"response": given, "proof": proof}, pending)
-        self.assertEqual(verdict.status, "passed")
+        self.assertEqual(verdict.status, "failed" if with_findings else "passed")
         analysis.record(self.ios, self.address, verdict, pending=pending)
+        if with_findings:
+            saved = next(row for row in self.mine() if row.get("report") == "analysis")
+            self.assertEqual(saved["review"]["response"], answer)
+            self.assertEqual(saved["findings"], answer["findings"])
+            return
         state, _ = checkrun.held_task(self.ios, self.address, None)
         criteria = acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.")
         acceptance.compare(self.ios, state, criteria, source=source)

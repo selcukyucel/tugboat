@@ -14,6 +14,7 @@ from tugboat import (
     analysis,
     delegation,
     formats,
+    guidance,
     paths,
     records,
     reviewcontract,
@@ -26,11 +27,11 @@ from tugboat import (
 from tugboat.errors import DataError
 from tugboat.gitrun import git
 from tugboat.strict_json import canonical_json, parse_json
-from tugboat.validate import require_exact_fields
+from tugboat.validate import require_exact_fields, require_object
 
 _OUTPUT = {
     "reviewer": "Return tug.review-response/1 for scope.request. Copy scope.request_digest exactly. "
-                "You have only a diff. Use source diff or none for each path. Report missing evidence.",
+                "Use source diff or none for changed paths. Check supplied dependency excerpts. Report missing evidence.",
     securityreview.ROLE: "Return the security result object described in the definition.",
     acceptanceverify.ROLE: "Return the criteria result object described in the definition.",
 }
@@ -92,7 +93,21 @@ def _material(repo, surface, scope, role, definition, material):
     if hashlib.sha256(definition.encode()).hexdigest() != scope["definitions"][role]:
         raise DataError("The supplied definition does not match the host plan.")
     fields = {"checks", "acceptance", "originals", "tests"} if role == acceptanceverify.ROLE else {"checks", "rules"}
-    require_exact_fields(material, required=frozenset(fields), optional=frozenset({"observations"}), label="worker material")
+    dependencies = []
+    if role == "reviewer":
+        request = require_object(scope.get("review_request"), "review request")
+        dependencies = reviewcontract.dependency_paths(request.get("dependencies", []))
+    optional = {"observations"}
+    if dependencies:
+        optional.add("dependencies")
+    require_exact_fields(material, required=frozenset(fields), optional=frozenset(optional), label="worker material")
+    if dependencies:
+        evidence = material.get("dependencies", {})
+        for path in dependencies:
+            if not isinstance(evidence, dict) or not isinstance(evidence.get(path), str) or not evidence[path].strip():
+                raise ManualReviewRequired(surface, f"Missing evidence for {path}. Supply the relevant candidate excerpt.")
+        if set(evidence) != set(dependencies):
+            raise DataError("Unexpected dependency outside the review request.")
     checks = material.get("checks")
     if not isinstance(checks, dict) or set(checks) != set(scope["checks"]) or not checks:
         raise DataError("Supply all observed check reports.")
@@ -113,7 +128,8 @@ def _material(repo, surface, scope, role, definition, material):
             raise DataError("Supply only the recorded passing test names.")
     elif not material.get("rules"):
         raise DataError("Supply the adopted rules.")
-    return {**material, **_change(repo, scope)}
+    change = _change(repo, scope)
+    return {**material, **change, "review_guides": guidance.review_guides(change["paths"] + dependencies, change["diff"])}
 
 
 class ReviewWorker:

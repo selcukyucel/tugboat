@@ -41,6 +41,19 @@ class OfflineWorkers(WorkerCase):
             answer = test_copilotreview.events()
         self.binary.with_suffix(".json").write_text(json.dumps(answer))
 
+    def test_codex_findings(self):
+        self.surface = "codex"
+        self.definition = ".codex/agents/{role}.toml"
+        self.check_signed_reviews(with_findings=True)
+
+    def test_claude_findings(self):
+        self.surface = "claude-code"
+        self.check_signed_reviews(with_findings=True)
+
+    def test_copilot_findings(self):
+        self.surface = "copilot-cli"
+        self.check_signed_reviews(with_findings=True)
+
     def test_codex(self):
         self.surface = "codex"
         self.definition = ".codex/agents/{role}.toml"

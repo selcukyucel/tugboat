@@ -126,6 +126,9 @@ class SupervisorTests(ReceiptCase):
                 received = json.loads(packet)["material"]
                 self.assertIn("+let authorised = true", received.pop("diff"))
                 self.assertEqual(received.pop("paths"), snapshot["security"]["paths"])
+                guides = received.pop("review_guides")
+                self.assertIn("counterexample", guides["investigation"])
+                self.assertIn("permission checks", guides["authentication"])
                 self.assertEqual(received, material)
                 rows = events(session, answers[role])
                 if role == "reviewer":

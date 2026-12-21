@@ -164,7 +164,8 @@ def override(fields: dict, body: str, *, adopted: set[str] | None = None) -> byt
     name = formats.validate_skill_header(fields)["name"]
     if "contract_version" not in fields:
         if name in REQUIRED_HANDOFFS or name in {"tug-checkpoint", "tug-post-comment"}:
-            raise DataError("protected skill: use contract_version: 1 with rule IDs or remove the override")
+            version = _contracts(ROOT, _inventory(ROOT))[name]["version"]
+            raise DataError(f"protected skill: use contract_version: {version} with rule IDs or remove the override")
         return None
     contract = _contracts(ROOT, _inventory(ROOT)).get(name)
     if not contract or "intent" not in contract:

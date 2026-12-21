@@ -260,6 +260,9 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
                                   ("Candidate", response["candidate"]), ("Reviewer reason", response["reason"] or ""))),
                            Table(("Path", "Coverage", "Source", "Reason"),
                                  tuple((row["path"], row["status"], row["source"], row["reason"]) for row in response["coverage"]))])
+            if questions := response.get("questions"):
+                blocks.append(Table(("Path", "Open question", "Next check"),
+                                    tuple((q["path"], q["question"], q["next_check"]) for q in questions)))
             for finding in response["findings"]:
                 blocks.append(Heading(3, f"{finding['id']} · {finding['title']}"))
                 blocks.append(Facts(tuple((key.replace("_", " ").capitalize(), str(finding[key]))

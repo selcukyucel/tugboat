@@ -10,7 +10,14 @@ The reviewer agent reads the change and reports. You set the review up, hand it 
 ## Steps
 
 1. Run `tug analysis prepare --surface HOST`. Replace HOST with `codex`, `claude-code`, `copilot-cli` or `copilot-vscode`.
+   - Include `--dependency PATH` for each required source file outside the diff. Use repository-relative paths.
+   - If you discover another dependency, prepare again with the full list before dispatch.
+   - Ask the trusted host to supply verified candidate excerpts for these files in `material.dependencies`.
+   - Stop on a dependency gap. Report the affected path and the next check.
    - Show the security decision, matched rules and paths.
+   - For a new review, run `tug context --role reviewer --surface HOST PATH...` with changed paths and affected dependencies.
+   - Supply applicable rules, accepted decisions, verified notes and selected guides. Repeat for any new scope.
+   - Report missing evidence as a gap. Keep withheld notes private.
    - For a new supervised review, run `tug analysis delegation --surface HOST --initial`.
    - Ask the trusted host to compare the initial scope with its own evidence.
    - Use the host's review results once. Do not start duplicate reviews.
@@ -50,6 +57,7 @@ The reviewer agent reads the change and reports. You set the review up, hand it 
    - Report invalid output. Do not repair it yourself.
 
 5. Show the developer what `tug analysis record` printed, and the findings, most serious first. Do not fix anything: the developer chooses what happens next.
+   Show open questions and their next checks separately.
    Include the owners that Tugboat names. If ownership is unavailable, give the reason Tugboat printed.
    If `tug analysis record` blocks a required feature flag rule, show the reason and stop the review flow.
 

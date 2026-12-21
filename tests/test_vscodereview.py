@@ -215,6 +215,9 @@ class HeadlessTests(WorkerCase):
             with self.assertRaisesRegex(DataError, "could not be verified"):
                 supervisor()._execute(ROLE, "{}")
 
+    def test_signed_findings_without_editor(self):
+        self.check_signed_reviews(with_findings=True)
+
     def test_signed_reviews_without_editor(self):
         self.check_signed_reviews()
 
