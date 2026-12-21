@@ -90,6 +90,29 @@ class PrepareTests(AnalysisCase):
         self.assertIn('+let fee = fees["cart"]!', diff)
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), "")  # Git sees nothing of it
 
+    def test_missing_dependency_blocks_reuse_and_records_the_gap(self):
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        self.assertEqual(self.analysis_cli("record", review=self.review())[0], 0)
+        self.assertIn("analysis: passed", self.result())
+        code, out, err = self.analysis_cli("prepare", "--dependency", "Provider/Retry.swift")
+        self.assertEqual((code, err), (1, ""), out)
+        self.assertIn("Provider/Retry.swift", out)
+        self.assertIn("Check that the file is readable", out)
+        self.assertIn("analysis: blocked", self.result())
+        self.assertIsNone(analysis.read_pending(self.ios))
+
+    def test_dependency_must_remain_readable_through_recording(self):
+        path = "Shop/App.swift"
+        code, out, err = self.analysis_cli("prepare", "--dependency", path)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(analysis.read_pending(self.ios)["request"]["dependencies"], [path])
+        (self.ios / path).unlink()
+        self.analysis_cli("record", review=self.review(findings=[FINDING]))
+        report = next(r for r in self.mine() if r.get("report") == "analysis")
+        self.assertEqual(report["status"], "untested")
+        self.assertIn(path, report["reason"])
+        self.assertEqual(report["findings"][0]["title"], FINDING["title"])
+
     def test_codex_cannot_use_the_claude_reviewer(self):
         self.assertTrue((self.ios / analysis.REVIEWER).is_file())
         code, out, _ = self.analysis_cli("prepare", "--surface", "codex")
@@ -322,7 +345,10 @@ class ReviewEvidenceTests(AnalysisCase):
         self.checks_ran()
         self.assertEqual(self.analysis_cli("prepare")[0], 0)
         response = self.review(findings=[FINDING, FINDING | {"title": "Second problem", "severity": "medium"}])
-        response["findings"][1]["limitations"] = "No device available"
+        response["findings"][0]["confidence"] = "likely"
+        response["findings"][1].update(severity="low", limitations="No device available")
+        response["questions"] = [{"path": "Shop/Other.swift", "question": "Does a retry reuse the key?",
+                                  "next_check": "Inspect retry storage."}]
         self.analysis_cli("record", review=response)
         report = next(r for r in self.mine() if r.get("report") == "analysis")
         self.assertEqual(report["status"], "untested")
@@ -330,7 +356,8 @@ class ReviewEvidenceTests(AnalysisCase):
         view = checkpoint.build(self.ios, self.address, *checkrun.held_task(self.ios, self.address, None))
         self.assertEqual(list(view.findings), response["findings"])
         for text in ("\n".join(checkpoint.render(view)), reportpage.report_html(report)):
-            for value in ("F0", "F1", "No device available", "Test empty cart", "Shop/Other.swift", "omitted"):
+            for value in ("F0", "F1", "Does a retry reuse the key?", "Inspect retry storage.",
+                          "likely", "certain", "Forced unwrap", "No device available", "Test empty cart", "Shop/Other.swift", "omitted"):
                 self.assertIn(value, text)
         for remove in (False, True):
             edited = deepcopy(report)

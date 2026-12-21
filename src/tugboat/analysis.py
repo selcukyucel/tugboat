@@ -95,7 +95,25 @@ def candidate_base(repo: Path, state, default_branch: str | None, *, allow_uncha
     return None
 
 
-def prepare(repo: Path, address, state, now, *, default_branch: str | None, surface: str | None = None, fresh: bool = False) -> Prepared:  # noqa: ANN001
+class DependencyGap(TugError):
+    """A declared dependency cannot support a review of this commit."""
+
+
+def dependency_gap(repo, commit, dependencies):
+    from tugboat import note_evidence
+    from tugboat.brief import one_line
+
+    if dependencies:
+        checkout = note_evidence.Checkout(repo, set(dependencies))
+        for path in dependencies:
+            if checkout.commit != commit or checkout.blob(path) is None:
+                return (f"Review dependency unavailable: {one_line(path, 280)}. "
+                        "Check that the file is readable, unchanged and tracked at the candidate commit.")
+    return None
+
+
+def prepare(repo: Path, address, state, now, *, default_branch: str | None, surface: str | None = None,
+            fresh: bool = False, dependencies=()) -> Prepared:  # noqa: ANN001
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
     from tugboat import (
         acceptance,
@@ -111,9 +129,12 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         taskstate,
     )
 
+    commit = git("rev-parse", "HEAD", cwd=repo)
+    dependencies = reviewcontract.dependency_paths(list(dependencies))
+    if gap := dependency_gap(repo, commit, dependencies):
+        raise DependencyGap(gap)
     if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
         raise TugError("tracked files have changes that are not committed. The analysis is of a commit: commit first, then run it again.")
-    commit = git("rev-parse", "HEAD", cwd=repo)
     current = taskstate.compute(
         state.history, state.task, now.repo, commit=commit, team_repo_revision=now.team_repo_revision,
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, state.task["key"]), same_content=taskstate.same_content_in(repo),
@@ -138,7 +159,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
                     for result in current.results if result.kind == records.CHECKS) if current else []
     prompts = review_prompts(repo, surface)
     inputs = taskreport.identity({
-        "prompts": prompts,
+        "prompts": prompts, "dependencies": dependencies,
         "base": base, "tree": git("rev-parse", f"{commit}^{{tree}}", cwd=repo),
         "contract": reviewcontract.REQUEST, "policy": plan, "definition": definition, "team": now.team_repo_revision,
         "criteria": criteria.digest if criteria else None, "checks": checks,
@@ -203,6 +224,8 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         "binary": [row[4:] for row in stats.split("\0") if row.startswith("-\t-\t")],
         "deleted": [path for path in deleted.split("\0") if path],
     }
+    if dependencies:
+        pending["request"]["dependencies"] = dependencies
     pending["request_digest"] = taskreport.identity(pending["request"])
     (folder / "request.json").write_text(pretty_json({"request": pending["request"], "request_digest": pending["request_digest"]}), encoding="utf-8")
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
@@ -365,6 +388,8 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
     if not check("Review prompts", pending.get("review_prompts"), prompts,
                  bool(prompts and prompts == pending.get("review_prompts")), "The skill and contracts must stay unchanged."):
         return incomplete("review prompts changed or are unavailable. Run tug sync and prepare a fresh review")
+    if gap := dependency_gap(repo, head, request.get("dependencies")):
+        return incomplete(gap)
     tracked = _tracked_state(repo)
     if not check("Tracked files", pending["tracked"], tracked, tracked == pending["tracked"], "Files must stay unchanged during review."):
         return incomplete("files in the repo changed while the review ran")

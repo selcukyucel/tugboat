@@ -50,7 +50,7 @@ jobs:
       - run: python -m pip install .
       - name: Check evaluation gates
         working-directory: tests
-        run: python -m unittest test_prompt_eval test_prompt_live test_guidance
+        run: python -m unittest test_prompt_eval test_prompt_live test_guidance test_investigation test_reviewcontract
       - name: Compare default and on-demand guidance
         run: python tests/context_eval.py > context-evaluation.json
       - name: Evaluate disposable tasks and scripted host adapters

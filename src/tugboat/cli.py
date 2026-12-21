@@ -2218,6 +2218,8 @@ def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
     prepare.add_argument("--surface", choices=sorted(formats.SURFACES), help="check the reviewer for this host")
+    prepare.add_argument("--dependency", action="append", default=[], metavar="PATH",
+                         help="require a readable file at the candidate commit, relative to the repository root. Repeat for each dependency")
     prepare.add_argument("--fresh", action="store_true", help="prepare a new code review even when the previous analysis is current")
     record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Supply JSON on standard input or in a file. For a completed review, supply response and proof from the approved host. A raw tug.review-response/1 preserves findings without confirming completion.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
@@ -2296,7 +2298,12 @@ def _analysis(args: argparse.Namespace) -> int:
             print(f"Blocked: no reviewer agent in this repo. {said}")
             return EXIT_ERROR
         entry = hostfiles.repo_entry(repo, address)
-        prepared = analysis.prepare(repo, address, task_state, now, surface=args.surface, fresh=args.fresh, default_branch=entry.get("default_branch") if entry else None)
+        try:
+            prepared = analysis.prepare(repo, address, task_state, now, surface=args.surface, fresh=args.fresh,
+                                        dependencies=args.dependency, default_branch=entry.get("default_branch") if entry else None)
+        except analysis.DependencyGap as error:
+            print(analysis.record(repo, address, analysis.blocked(str(error)), key=args.key))
+            return EXIT_ERROR
         print(*prepared.plan, sep="\n")
         if prepared.reuse is None:
             from tugboat import checkpoint

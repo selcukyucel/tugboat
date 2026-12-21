@@ -82,9 +82,19 @@ def _paths(value):
                            require_list(value, "paths", minimum=1, maximum=5000)], "review paths")
 
 
+def dependency_paths(paths):
+    from tugboat import note_evidence
+
+    return sorted(require_unique([note_evidence.source_path(path)
+                                  for path in require_list(paths, "dependencies", maximum=100)], "dependencies"))
+
+
 def validate_request(request, task, candidate, revision):
-    _object(request, ("schema", "run", "task", "base", "candidate", "revision", "reviewer", "prompt",
-                      "paths", "rules", "decisions", "feature_flags", "truncated", "binary", "deleted"), "review request")
+    require_exact_fields(require_object(request, "review request"),
+                         required=frozenset({"schema", "run", "task", "base", "candidate", "revision", "reviewer", "prompt",
+                                             "paths", "rules", "decisions", "feature_flags", "truncated", "binary", "deleted"}),
+                         optional=frozenset({"dependencies"}), label="review request")
+    dependency_paths(request.get("dependencies", []))
     if (request["schema"] != REQUEST or request["task"] != task or request["candidate"] != candidate
             or request["revision"] != revision or request["reviewer"] != "reviewer"):
         raise DataError("Review request does not match the task, reviewer or revision.")
@@ -116,8 +126,10 @@ def validate_request(request, task, candidate, revision):
 
 
 def validate_response(request, response):
-    _object(response, ("schema", "request_digest", "run", "candidate", "complete", "reason", "coverage",
-                       "findings", "feature_flags"), "review response")
+    require_exact_fields(require_object(response, "review response"),
+                         required=frozenset({"schema", "request_digest", "run", "candidate", "complete", "reason",
+                                             "coverage", "findings", "feature_flags"}),
+                         optional=frozenset({"questions"}), label="review response")
     if (response["schema"] != RESPONSE or response["request_digest"] != identity(request)
             or any(response[k] != request[k] for k in ("run", "candidate"))):
         raise DataError("Unexpected review request, run or candidate.")
@@ -142,6 +154,12 @@ def validate_response(request, response):
         coverage[path] = status
     if set(coverage) != set(request["paths"]):
         raise DataError("Report coverage once for every requested path.")
+    for question in require_list(response.get("questions", []), "questions", maximum=100):
+        _object(question, ("path", "question", "next_check"), "review question")
+        if validate_relative_path(question["path"], "question path") not in coverage:
+            raise DataError("Question outside review scope.")
+        for key in ("question", "next_check"):
+            require_text(question[key], key, 500)
     ids = []
     for item in require_list(response["findings"], "findings", maximum=200):
         _object(item, DISPLAY + EXTRA, "review finding")

@@ -65,6 +65,13 @@ else:
         self.assertEqual(reserve(None), "duplicate")
         reviewworker._claim(("attempt", "reviewer", "fresh-run"))
 
+    def test_dependency_paths_are_bounded_unique_app_files(self):
+        request = self.request
+        for paths in (["../secrets"], [".git/config"], [".tugboat/team/private"], ["a", "a"], "a", [str(i) for i in range(101)]):
+            with self.subTest(paths=paths), self.assertRaises(DataError):
+                reviewcontract.validate_request(request | {"dependencies": paths}, request["task"],
+                                                request["candidate"], request["revision"])
+
     def test_unrelated_path_is_not_evidence(self):
         self.response["findings"][0]["path"] = "unrelated.swift"
         with self.assertRaisesRegex(DataError, "outside inspected paths"):

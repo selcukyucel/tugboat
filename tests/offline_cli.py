@@ -25,6 +25,7 @@ def receive(method):
 
 def check_packet(packet):
     evidence = json.loads(packet)
+    assert {"investigation", "authentication"} <= evidence["material"]["review_guides"].keys()
     assert "+let authorised = true" in evidence["material"]["diff"]
     assert "team" not in evidence["scope"]
     assert "publisher-canary" not in packet

@@ -3,7 +3,7 @@
   "prompts": [
     {
       "id": "reviewer",
-      "version": 1,
+      "version": 2,
       "objective": "Identify defects and policy violations in one finished change.",
       "scope": "Inspect the requested paths, relevant context and applicable team decisions.",
       "authority": "read-only",
@@ -13,8 +13,8 @@
         "Glob"
       ],
       "inputs": "Review request, changed paths, base and candidate evidence.",
-      "method": "Inspect each changed path. Trace changed behaviour and test coverage.",
-      "evidence": "Give file locations, coverage gaps and finding IDs. Separate confidence from severity.",
+      "method": "Inspect each changed path. Trace changed behaviour and test coverage. Use relevant risk guides. Seek counterexamples and check assertion quality.",
+      "evidence": "Give file locations, coverage gaps and finding IDs. Separate confidence from severity. Report unresolved questions separately with a path and next check.",
       "decision": "Claim completion only with full coverage. Report findings independently of completion.",
       "incomplete": "Keep all findings and explain missing evidence or interruption.",
       "output": "tug.review-response/1",
@@ -24,12 +24,12 @@
     },
     {
       "id": "tug-analyse-code",
-      "version": 1,
+      "version": 2,
       "trigger": "Checks finished or the developer requested task review.",
       "exclude": "Design discussion or a request to fix findings.",
       "preconditions": "Use the candidate and review plan from tug analysis prepare.",
       "inputs": "Task, review request, diff, changed paths and check evidence.",
-      "procedure": "Prepare the review, delegate once and record the original response.",
+      "procedure": "Prepare the review, delegate once and record the original response. Supply applicable investigation guides to independent reviewers.",
       "delegation": "Require independent read-only review. Add security review when policy requires it.",
       "handoffs": [
         "reviewer",
@@ -44,12 +44,12 @@
     },
     {
       "id": "tug-acceptance-report",
-      "version": 1,
+      "version": 2,
       "trigger": "Code analysis finished or the developer requested criterion status.",
       "exclude": "Scope discussion, product approval or tracker edits.",
       "preconditions": "Require a configured criteria source and tracker access.",
       "inputs": "Original criteria, candidate, run IDs, attempts and assertion evidence.",
-      "procedure": "Extract criteria and assess each outcome against current evidence.",
+      "procedure": "Extract criteria and assess each outcome against current evidence. Supply applicable investigation guides to independent reviewers.",
       "delegation": "Request independent verification in a separate read-only context.",
       "handoffs": [
         "acceptance-verifier"
@@ -386,7 +386,7 @@
     },
     {
       "id": "security-reviewer",
-      "version": 1,
+      "version": 2,
       "objective": "Identify changed security boundaries and controls.",
       "scope": "Inspect the requested paths, relevant context and applicable team decisions.",
       "authority": "read-only",
@@ -396,7 +396,7 @@
         "Glob"
       ],
       "inputs": "Base, candidate, diff, security policy and checks.",
-      "method": "Inspect changed paths and trace affected access controls.",
+      "method": "Inspect changed paths and trace affected access controls. Use relevant risk guides. Seek counterexamples and check assertion quality.",
       "evidence": "Cite affected paths, policy rules and recorded check IDs.",
       "decision": "Require complete coverage and verified evidence before passing.",
       "incomplete": "Preserve observations and identify any unsupported claims or missing inputs.",
@@ -407,7 +407,7 @@
     },
     {
       "id": "acceptance-verifier",
-      "version": 1,
+      "version": 2,
       "objective": "Independently verify original acceptance criteria.",
       "scope": "Inspect the requested paths, relevant context and applicable team decisions.",
       "authority": "read-only",
@@ -417,7 +417,7 @@
         "Glob"
       ],
       "inputs": "Original criteria, candidate, acceptance report and check results.",
-      "method": "Compare each claim with observed assertions or static evidence.",
+      "method": "Compare each claim with observed assertions or static evidence. Use relevant risk guides. Seek counterexamples and check assertion quality.",
       "evidence": "Identify criterion, observation, exact test or static reference and evidence gaps.",
       "decision": "Require complete coverage and verified evidence before passing.",
       "incomplete": "Preserve observations and identify any unsupported claims or missing inputs.",

@@ -3,11 +3,11 @@
     "acceptance-verifier": {
       "contract": {
         "handoffs": [],
-        "sha256": "18b48ec42c7be18542815ef7416b8abc283a4bcafe7360694b0827a65496355c",
-        "version": 1
+        "sha256": "734f139015908aaa16a374d45c7a1dd76583ad5b92f2bc9cd8f66a03d0054533",
+        "version": 2
       },
       "kind": "agent",
-      "sha256": "5900dbdbc1822a4f020c25eba4a2d0f2922ec2be9c1e245dc6b2785979931d25",
+      "sha256": "dfbcf768d03b77c489488938c62816f1636b99899875860f8e73fa6869bfe3c5",
       "source": "starter/agents/acceptance-verifier.md",
       "tools": [
         "Read",
@@ -18,11 +18,11 @@
     "reviewer": {
       "contract": {
         "handoffs": [],
-        "sha256": "88bc1e42cd2a14e1ca82336786e730a26301025bb597a6991bf500d5aeb39c66",
-        "version": 1
+        "sha256": "a24ec83180b8715140ea3e7517d9284be2b409eb5a67757e97b0d09856d7c6bc",
+        "version": 2
       },
       "kind": "agent",
-      "sha256": "0c3ffbe4cd07f66b6eb6fa79a40ff362ad8f07285966d9e05483e90c0805a85a",
+      "sha256": "57836b6c505131d42c293f845b671a9801e765fb09628ccbe49dd1ced131bd48",
       "source": "starter/agents/reviewer.md",
       "tools": [
         "Read",
@@ -33,11 +33,11 @@
     "security-reviewer": {
       "contract": {
         "handoffs": [],
-        "sha256": "56f23955de09b56465b005eeddd1c7d706fdcf1be218f4a487af66f6fab9305f",
-        "version": 1
+        "sha256": "d494ed3e86ead4ab73cfd247df61ddfd3bdee29dde1c77750cd365db7f4badb4",
+        "version": 2
       },
       "kind": "agent",
-      "sha256": "ff50c5e2dceb732d4e1e177209515dab9e7d861400ea7d338940135f1b238e4c",
+      "sha256": "fe89f135f114ab8c490ced78e5b51a23e9b71ddadf890af8a55877ad163ee52e",
       "source": "starter/agents/security-reviewer.md",
       "tools": [
         "Read",
@@ -50,24 +50,27 @@
         "handoffs": [
           "acceptance-verifier"
         ],
-        "sha256": "85822cc8768fc3b9f2419f6a29016501861c131aab76ffcd6e03c86eb666e708",
-        "version": 1
+        "sha256": "76c1949c945e6e231899f04868f533523e729bd2da73dafe35951633a316f027",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "2e4c7f5c5bd13fedb330e5b7eceae38f34a559900afefcd62147f3f8df77e61b",
+      "sha256": "ee9a1adffafa3942d36a4dd30d2166edd7189fe103ca642efdf9c24c68c2c763",
       "source": "skills/tug-acceptance-report/SKILL.md"
     },
     "tug-analyse-code": {
+      "assets": {
+        "investigation-v1.md": "d8c4f2391980ef84982ad66cd0e1e1b09c0ba740de646c1a5238812ff297a73c"
+      },
       "contract": {
         "handoffs": [
           "reviewer",
           "security-reviewer"
         ],
-        "sha256": "f666335e670937a4f0958237465c1498d10ca5545f599248088ea17f682e6d41",
-        "version": 1
+        "sha256": "ae7889c76712c013723a9344d2b9ed9e12eae56048c15f7862195ce919930630",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "9c020f801f563918291b0814ddd590669af37b007c4cc8a32e057f02ced1beb9",
+      "sha256": "a9179d114d79d5517361fe30192625e0266d978e6f2c6b54fbf94a07c7511c80",
       "source": "skills/tug-analyse-code/SKILL.md"
     },
     "tug-bootstrap": {
