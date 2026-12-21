@@ -90,7 +90,13 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     analysis_report = _report(current, reports["analysis"]) if reports["analysis"] is not None else None
     findings = tuple(analysis_report["findings"]) if analysis_report and reports["analysis"].current else ()
     acceptance_report = _report(current, reports["acceptance"]) if reports["acceptance"] is not None else None
-    unmet = tuple(f"{item['status']}: {item['text']}" for item in (acceptance_report or {}).get("criteria", []) if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}) if acceptance_report and reports["acceptance"].current else ()
+    if acceptance_report and reports["acceptance"].current:
+        try:
+            acceptance.revalidate(repo, address, current, acceptance_report)
+        except TugError as error:
+            reports["acceptance"] = reports["acceptance"]._replace(stale=(str(error),))
+            missing.append("acceptance")
+    unmet = tuple(f"{item['status']}: {item['text']} {item.get('gap') or ''}".strip() for item in (acceptance_report or {}).get("criteria", []) if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}) if acceptance_report and reports["acceptance"].current else ()
 
     statuses = [result.status for result in checks if result.current] + [reports[name].status for name in ("analysis", "acceptance") if reports[name] is not None and reports[name].current]
     review_plan = ()

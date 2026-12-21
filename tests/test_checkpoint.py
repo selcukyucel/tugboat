@@ -3,6 +3,7 @@ import unittest
 
 from tugboat import acceptance, analysis, brief, checkpoint, checkrun, recordstore
 
+from test_acceptanceverify import executed_test, fee_review
 from test_taskstart import KEY, StartCase
 
 FINDINGS = [
@@ -26,13 +27,16 @@ class CheckpointCase(StartCase):
 
     def reports(self, *, checks="passed", findings=(), acceptance_status="met"):
         """The three reports for the current commit, as the loop records them."""
-        checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 3, None), checkrun.Outcome("test", checks, None, 9, None)])
+        checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 3, None), checkrun.Outcome("test", checks, None, 9, None, passed_tests=(executed_test()["test"],), assertions=(executed_test(),), complete=True)])
         time.sleep(0.01)
         analysis.record(self.ios, self.address, analysis.Verdict("failed" if findings else "passed", None, list(findings)))
         time.sleep(0.01)
-        acceptance.take_criteria(self.ios, {"tracker": "github-projects", "key": KEY}, {"kind": "task-list", "name": "body"}, "- [ ] The fee shows.\n")
-        evidence = "FeeTests.testRow passed." if acceptance_status == "met" else None
-        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, {"criteria": [{"number": 1, "status": acceptance_status, "evidence": evidence}]}, acceptance.read_pending(self.ios)))
+        state, _ = checkrun.held_task(self.ios, self.address, None)
+        source = {"kind": "task-list", "name": "body"}
+        criteria = acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.\n")
+        acceptance.compare(self.ios, state, criteria, source=source)
+        given = fee_review(state) if acceptance_status == "met" else {"criteria": [{"number": 1, "status": acceptance_status, "evidence": None}]}
+        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios), context=(self.address, state)))
         time.sleep(0.01)
 
     def cli(self, *argv):

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from tugboat import delegation, formats, taskreport
 from tugboat.errors import DataError
 from tugboat.strict_json import canonical_json
+from test_acceptanceverify import executed_test, fee_review
 from test_checkpoint import CheckpointCase
 from test_signing import make_key
 
@@ -134,14 +135,14 @@ class ReceiptCase(CheckpointCase):
 
         outcomes = [checkrun.Outcome("build", "passed", None, 1, None)]
         if named:
-            outcomes.append(checkrun.Outcome("test", "passed", "1 of 1 tests passed", 1, None, passed_tests=(TEST,)))
+            outcomes.append(checkrun.Outcome("test", "passed", "1 of 1 tests passed", 1, None, passed_tests=(TEST,), assertions=(executed_test(),), complete=True))
         checkrun.record(self.ios, self.address, outcomes)
         analysis.record(self.ios, self.address, analysis.Verdict("passed", None, []))
         state, _ = checkrun.held_task(self.ios, self.address, None)
         criteria = acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.")
         acceptance.compare(self.ios, state, criteria, source=source)
-        given = {"criteria": [{"number": 1, "status": "met", "evidence": "The fee is visible."}]}
-        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios)))
+        given = fee_review(state)
+        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios), context=(self.address, state)))
         return self.inputs()
 
 
@@ -181,8 +182,8 @@ class ReceiptTests(ReceiptCase):
         state, _ = checkrun.held_task(self.ios, self.address, None)
         source = {"kind": "task-list", "name": "body"}
         acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.")
-        given = {"criteria": [{"number": 1, "status": "met", "evidence": "The fee is visible."}]}
-        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios)))
+        given = fee_review(state)
+        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios), context=(self.address, state)))
         checks = self.inputs()["security"]["checks"]
         self.assertEqual(checks.pop(original), {"build": "passed"})
         self.assertEqual(list(checks.values()), [{"test": "failed"}])
@@ -220,7 +221,7 @@ class ReceiptTests(ReceiptCase):
         for text in ("Acceptance verification: passed", TEST, "The fee appears on a separate row.", "acceptance-verifier-invocation"):
             self.assertIn(text, page)
         (folder / (snapshot["verification"]["test_report"] + ".tests.json")).unlink()
-        self.assertIn("Acceptance verification: untested", self.cli("show")[1])
+        self.assertIn("Missing passing test index", self.cli("show")[1])
 
     def test_verifier_disagreement_and_changed_tracker_criteria(self):
         from test_acceptanceverify import assessment

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from tugboat import acceptance, aitools, analysis, checkrun, delegation, reviewhost, reviewplan
 from tugboat.errors import DataError
-from test_acceptanceverify import TEST, assessment
+from test_acceptanceverify import TEST, assessment, executed_test, fee_review
 from test_delegation import ReceiptCase
 from test_securityreview import result
 from test_signing import make_key
@@ -35,7 +35,7 @@ class WorkerCase(ReceiptCase):
         self.push("profile.json", json.dumps(profile))
         self.assertEqual(self.tug(self.ios, "sync")[0], 0)
         checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 1, None),
-                        checkrun.Outcome("test", "passed", "1 of 1 tests passed", 1, None, passed_tests=(TEST,))])
+                        checkrun.Outcome("test", "passed", "1 of 1 tests passed", 1, None, passed_tests=(TEST,), assertions=(executed_test(),), complete=True)])
         self.assertEqual(self.command("--initial")[0], 1)
         code, _, err = self.tug(self.ios, "analysis", "prepare", "--surface", self.surface)
         self.assertEqual(code, 0, err)
@@ -68,8 +68,8 @@ class WorkerCase(ReceiptCase):
         state, _ = checkrun.held_task(self.ios, self.address, None)
         criteria = acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.")
         acceptance.compare(self.ios, state, criteria, source=source)
-        given = {"criteria": [{"number": 1, "status": "met", "evidence": "The fee is visible."}]}
-        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios)))
+        given = fee_review(state)
+        acceptance.record(self.ios, self.address, acceptance.judge(self.ios, given, acceptance.read_pending(self.ios), context=(self.address, state)))
         self.assertEqual(self.command("--initial")[0], 1)
         scope = self.inputs()
         records = {r["id"]: r for r in self.mine()}

@@ -2275,7 +2275,7 @@ def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
     criteria = actions.add_parser("criteria", help="take the acceptance criteria out of the story's text, as the project keeps them", description="Take the acceptance criteria out of the story's text that the agent read from the tracker, from the source the project profile names, each with its tracker text, numbered. Without --file, says where the criteria are kept. A story with no criteria there gives a blocked report at once. Run by the skill `tug-acceptance-report`.")
     criteria.add_argument("--file", metavar="FILE", help="the story's text: its body for a section or a task list, the field's value for a field")
     criteria.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
-    record = actions.add_parser("record", help="record each criterion's status and evidence, and write the readable page", description="Record the acceptance report from JSON: {\"criteria\": [{\"number\": 1, \"status\": \"met\", \"evidence\": \"...\"}]}. A criterion without a status is unverified, and met needs evidence other than a passing build or a clean analysis.")
+    record = actions.add_parser("record", help="record each criterion's status and evidence, and write the readable page", description="Record the acceptance report from JSON: {\"criteria\": [{\"number\": 1, \"status\": \"met\", \"evidence\": \"...\"}]}. Supply a typed reference for met and not-applicable. Text alone leaves the criterion unverified.")
     record.add_argument("--file", metavar="FILE", required=True, help="the JSON file")
     record.add_argument("--key", metavar="KEY")
     record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
@@ -2285,7 +2285,7 @@ def _configure_acceptance(parser: argparse.ArgumentParser) -> None:
 def _acceptance(args: argparse.Namespace) -> int:
     from pathlib import Path
 
-    from tugboat import acceptance, apprepo, checkrun, knowledge, profile, taskstate, teamcopy
+    from tugboat import acceptance, apprepo, checkrun, knowledge, profile, taskreport, taskstate, teamcopy
     from tugboat.address import parse_team_repo_address
     from tugboat.errors import DataError
     from tugboat.strict_json import parse_json
@@ -2326,7 +2326,11 @@ def _acceptance(args: argparse.Namespace) -> int:
         if args.action == "compare":
             if source is None:
                 raise TugError("choose the acceptance criteria source with tug-criteria-source first")
-            criteria, _ = acceptance.tracker_criteria(task_state.task, source, text)
+            try:
+                criteria, _ = acceptance.tracker_criteria(task_state.task, source, text)
+            except TugError:
+                acceptance.unavailable(repo, task_state.task)
+                raise
             print(acceptance.compare(repo, task_state, criteria, source=source))
             if notice := knowledge.criteria_watch_notice(
                 repo, _now.repo, task_state.task, taskstate.criteria_digest(criteria) if criteria else None,
@@ -2341,7 +2345,11 @@ def _acceptance(args: argparse.Namespace) -> int:
             # The loop's order: the acceptance report follows the checks and the analysis of the same commit.
             step = "the checks" if "checks" in missing else "the code analysis"
             raise TugError(f"{step} {'have' if step == 'the checks' else 'has'} no result for this commit yet. Run {'`tug checks run`' if step == 'the checks' else 'the skill `tug-analyse-code`'} first; the acceptance report follows.")
-        criteria = acceptance.take_criteria(repo, task_state.task, source, text)
+        try:
+            criteria = acceptance.take_criteria(repo, task_state.task, source, text)
+        except DataError:
+            acceptance.unavailable(repo, task_state.task)
+            raise
         if source:
             print(acceptance.compare(repo, task_state, criteria, source=source))
             if notice := knowledge.criteria_watch_notice(
@@ -2358,12 +2366,22 @@ def _acceptance(args: argparse.Namespace) -> int:
         print(f"Acceptance criteria of {task_state.task['key']}, from the {where}, as the tracker has them:")
         for number, text in enumerate(criteria, start=1):
             print(f"  {number}. {text}")
+        for number, criterion in enumerate(criteria, 1):
+            print(f"Criterion {number} ID: {taskreport.identity(criterion)}")
+        for result in task_state.results:
+            if result.name == "test":
+                print(f"Test run: {result.report}")
         print("Judge each one for this commit, with evidence that shows the behaviour, then run `tug acceptance record`.")
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
     try:
-        judged = acceptance.judge(repo, parse_json(Path(args.file).read_text(encoding="utf-8")), acceptance.read_pending(repo))
+        held = checkrun.held_task(repo, address, args.key)
+        pending = acceptance.read_pending(repo)
+        if pending and pending["source"] != source:
+            raise DataError("The tracker source changed. Read the criteria again.")
+        context = (address, held[0]) if held and pending and held[0].task == pending["task"] else None
+        judged = acceptance.judge(repo, parse_json(Path(args.file).read_text(encoding="utf-8")), pending, context=context)
         said, page = acceptance.record(repo, address, judged, key=args.key, session=args.session, surface=args.surface)
     except (OSError, UnicodeDecodeError) as error:
         raise TugError(f"the judgement could not be read: {error}") from error

@@ -40,6 +40,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from tugboat import checksprofile, paths, records
+from tugboat.errors import DataError
+from tugboat.strict_json import parse_json
 
 PASSED, FAILED, BLOCKED, UNTESTED = records.PASSED, records.FAILED, records.BLOCKED, records.UNTESTED
 DEFAULT_MINUTES = {"build": 30, "test": 60, "lint": 15}
@@ -88,6 +90,8 @@ class Outcome(NamedTuple):
     exit_code: int | None = None
     selection: str | None = None
     passed_tests: tuple[str, ...] = ()
+    assertions: tuple[dict, ...] = ()
+    complete: bool = False
 
 
 # ------------------------------------------------------------------ helpers
@@ -186,7 +190,9 @@ def judge(step: str, code: int | None, output: str, repo: Path, *, tests: dict[s
         if code != 0:
             # The tests passed, and the step failed all the same: a build error, or the run itself broke.
             return FAILED, _first_error(output, repo, platform) or f"the test command ended with code {code} although no test failed"
-        if total == 0:
+        if tests.get("inconsistent"):
+            return UNTESTED, "JUnit reports are incomplete or disagree with the recorded cases"
+        if total == 0 or total == tests.get("skippedTests", 0):
             return UNTESTED, "the test command ran no test"
         skipped = tests.get("skippedTests", 0)
         return PASSED, f"{tests.get('passedTests', total)} of {total} tests passed" + (f", {skipped} skipped" if skipped else "")
@@ -350,11 +356,34 @@ def _report_folders(root: Path) -> list[Path]:
     return found
 
 
-def clear_reports(root: Path) -> None:
+def clear_reports(root: Path) -> bool:
     """Delete the test reports of earlier runs, so that what is read afterwards is this run's. Gradle runs a test task again when its reports are gone."""
+    cleared = True
     for folder in _report_folders(root):
-        if folder.is_dir() and not folder.is_symlink():
+        if any(parent.is_symlink() for parent in (folder, *folder.parents) if parent.is_relative_to(root)):
+            cleared = False
+            continue
+        if folder.is_dir():
             shutil.rmtree(folder, ignore_errors=True)
+            if folder.exists():
+                cleared = False
+    return cleared
+
+
+def _case_skipped(case):
+    """Only known execution markers can support a pass."""
+    return (case.find("skipped") is not None or case.find("disabled") is not None
+            or case.get("disabled", "false").lower() not in {"false", "0"}
+            or case.get("status", "run").lower() not in {"run", "passed", "success", "completed"}
+            or case.get("result", "completed").lower() not in {"completed", "passed", "success"})
+
+
+def _observations(values):
+    try:
+        data = parse_json(values.get("tug.assertions") or "{}")
+    except DataError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def junit_summary(root: Path) -> dict[str, Any] | None:
@@ -365,44 +394,89 @@ def junit_summary(root: Path) -> dict[str, Any] | None:
     total = failed = skipped = 0
     failures: list[dict[str, str]] = []
     passed_names = []
+    assertions = []
+    complete = True
+    errors = 0
     read = 0
     for file in files:
-        before = total, failed, skipped, len(failures), len(passed_names)
+        before = total, failed, skipped, errors, len(failures), len(passed_names)
         try:
             if file.stat().st_size > MAX_REPORT_BYTES:
+                complete = False
                 continue
-            for _event, element in ElementTree.iterparse(file, events=("end",)):
-                if element.tag == "testcase":
+            suites = []
+            counted = False
+            for event, element in ElementTree.iterparse(file, events=("start", "end")):
+                if element.tag in {"testsuite", "testsuites"}:
+                    if event == "start":
+                        suites.append((total, failed, skipped, errors))
+                        continue
+                    start, failures_before, skipped_before, errors_before = suites.pop()
+                    case_errors = errors - errors_before
+                    counts = {"tests": total - start, "failures": failed - failures_before - case_errors,
+                              "errors": case_errors, "skipped": skipped - skipped_before, "disabled": 0}
+                    if element.tag == "testsuite":
+                        counted = True
+                        if "tests" not in element.attrib:
+                            complete = False
+                    if any(key in element.attrib and element.get(key) != str(value) for key, value in counts.items()):
+                        complete = False
+                if event == "end" and element.tag == "testcase":
+                    if not suites:
+                        complete = False
                     total += 1
                     problem = element.find("failure")
                     if problem is None:
                         problem = element.find("error")
+                        if problem is not None:
+                            errors += 1
+                    omitted = _case_skipped(element)
                     if problem is not None:
                         failed += 1
                         owner = (element.get("classname") or "").rsplit(".", 1)[-1]
                         name = f"{owner}.{element.get('name')}" if owner else str(element.get("name"))
                         text = problem.get("message") or (problem.text or "").strip().split("\n", 1)[0]
                         failures.append({"testName": name, "failureText": text})
-                    elif element.find("skipped") is not None:
+                    elif omitted:
                         skipped += 1
                     elif element.get("name") and element.get("classname"):
                         passed_names.append(f"{element.get('classname')}.{element.get('name')}")
+                    props = element.findall("./properties/property")
+                    values = {p.get("name"): p.get("value") for p in props}
+                    if len(values) != len(props) or any(element.find(tag) is not None for tag in ("flakyFailure", "flakyError", "rerunFailure", "rerunError")):
+                        complete = False
+                    attempt = values.get("tug.attempt") or ""
+                    assertions.append({
+                        "test": f"{element.get('classname')}.{element.get('name')}",
+                        "attempt": int(attempt) if re.fullmatch(r"[1-9][0-9]{0,3}", attempt) else 0,
+                        "environment": values.get("tug.environment"), "outcome": values.get("tug.outcome"),
+                        "observations": _observations(values),
+                        "result": FAILED if problem is not None else "skipped" if omitted else PASSED,
+                    })
+                    if not element.get("classname") or not element.get("name"):
+                        complete = False
                     element.clear()
+            complete = complete and counted
             read += 1
         except (OSError, ElementTree.ParseError):
             # Do not accept a partial test list from a malformed file.
-            total, failed, skipped, failure_count, pass_count = before
+            total, failed, skipped, errors, failure_count, pass_count = before
             del failures[failure_count:]
             del passed_names[pass_count:]
+            del assertions[total:]
+            complete = False
             continue
     if not read:
         return None
-    return {"totalTestCount": total, "failedTests": failed, "passedTests": total - failed - skipped, "skippedTests": skipped, "testFailures": failures, "passedNames": passed_names}
+    return {"assertions": assertions, "complete": complete and not skipped and not failed,
+            "inconsistent": not complete, "totalTestCount": total, "failedTests": failed,
+            "passedTests": total - failed - skipped, "skippedTests": skipped,
+            "testFailures": failures, "passedNames": passed_names}
 
 
 def passing_tests(summary, output: str) -> tuple[str, ...]:
     """Accept a named list only when it agrees with the platform's pass count."""
-    if not summary or summary.get("failedTests"):
+    if not summary or summary.get("failedTests") or summary.get("inconsistent"):
         return ()
     names = summary.get("passedNames")
     if names is None:
@@ -466,13 +540,12 @@ def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str,
         bundle = folder / f"{stamp}-{step.name}.xcresult"
         argv = _with_bundle(step.argv, step.name, bundle) if platform == "ios" else step.argv
         limit = minutes if minutes is not None else DEFAULT_MINUTES[step.name]
-        if platform == "android" and step.name == "test":
-            clear_reports(root)
+        cleared = platform == "android" and step.name == "test" and clear_reports(root)
         say(f"{step.name}: running `{checksprofile.shell_line(step.argv)}`. The output goes to {log}.")
         code, seconds = _run(argv, repo, log, limit, ready.env)
         output = log.read_text(encoding="utf-8", errors="replace")
         if platform == "android":
-            tests = junit_summary(root) if step.name == "test" else None
+            tests = junit_summary(root) if cleared else None
         else:
             tests = _xcresult_summary(bundle) if step.name == "test" and bundle.exists() else None
             shutil.rmtree(bundle, ignore_errors=True)
@@ -481,7 +554,10 @@ def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str,
         # Free-form arguments may contain credentials or prompt text.
         command = "custom command (arguments withheld)" if step.own else checksprofile.shell_line(step.argv)
         passed = passing_tests(tests, output) if step.name == "test" and status == PASSED else ()
-        outcomes.append(Outcome(step.name, status, summary, round(seconds), log, command, code, selection, passed))
+        rows = tuple((tests or {}).get("assertions", ())) if platform == "android" else ()
+        filtered = any(arg.startswith(("--tests", "-Pandroid.testInstrumentationRunnerArguments")) for arg in argv)
+        complete = bool(rows and tests["complete"] and not filtered)
+        outcomes.append(Outcome(step.name, status, summary, round(seconds), log, command, code, selection, passed, rows, complete))
         say(f"{step.name}: {status}{f'. {summary}' if summary else ''} ({round(seconds)} s)")
         if status == BLOCKED and step.name == "build":
             # A build that cannot run blocks what comes after it, for the same reason.
@@ -572,8 +648,18 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
     names = next((item.passed_tests for item in outcomes if item.name == "test" and item.status == PASSED), ())
     index = sorted({taskreport.identity(name) for name in names})
 
+    test = next((item for item in outcomes if item.name == "test" and item.assertions), None)
+    artifact = None
+    if test:
+        artifact = {k: base[k] for k in ("id", "task", "repo")}
+        artifact.update(commit=commit, assertions=list(test.assertions), complete=test.complete)
+        if len(canonical_json(artifact)) > 8_000_000:
+            artifact = None
+
     def summary(item, with_summaries):
         text = item.summary if with_summaries else None
+        if item.name == "test" and artifact:
+            text = f"{(text or '')[:800]} [assertions {taskreport.identity(artifact)}]".strip()
         if item.name == "test" and index:
             return f"{(text or '')[:900]} [test-index {taskreport.identity(index)}]".strip()
         return text
@@ -593,6 +679,12 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
         }
         recordcheck.write(address, event)
         notes = []
+        if artifact:
+            try:
+                folder = taskreport.directory(address, state.task, now.repo)
+                taskreport.save(folder / (report["id"] + ".assertions.json"), canonical_json(artifact), once=True)
+            except (OSError, TugError):
+                notes.append("Assertion evidence unavailable. Repeat the test step.")
         if index:
             try:
                 folder = taskreport.directory(address, state.task, now.repo)

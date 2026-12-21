@@ -69,8 +69,9 @@ ASSUMPTION = "assumption"
 ASSUMPTION_VERSION = {1: 10, 2: 11}
 WATCHED_VERSION = {1: 12, 2: 13}
 EXCEPTION_VERSION = {1: 14, 2: 15}
+EVIDENCE_VERSION = {1: 16, 2: 17}
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(EXCEPTION_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(EVIDENCE_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -125,6 +126,8 @@ class NewerSchema(DataError):
 
 def write_schema(kind: str, contract: int, report: str | None = None) -> str:
     """The schema a record of this kind is written with, in a team repo of this contract version."""
+    if kind == REPORT and report in (ACCEPTANCE, QA_PACK):
+        return schema_name(kind, EVIDENCE_VERSION[contract])
     if kind == REPORT and report == ASSUMPTION:
         return schema_name(kind, ASSUMPTION_VERSION[contract])
     if kind == REPORT and report == DECISION:
@@ -215,7 +218,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1]):
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -323,19 +326,20 @@ def _results(value: object, label: str) -> list[dict[str, Any]]:
     return results
 
 
-def _criteria(value: object, label: str) -> list[dict[str, Any]]:
+def _criteria(value: object, label: str, *, detailed=False) -> list[dict[str, Any]]:
     """Acceptance criteria, each with the tracker's own text and one status."""
     criteria = []
     for index, raw in enumerate(require_list(value, label, maximum=100)):
         item_label = f"{label}[{index}]"
         item = require_object(raw, item_label)
-        require_exact_fields(item, required=frozenset({"text", "status", "evidence"}), label=item_label)
+        extra = {"original", "id", "reference", "gap"} if detailed else set()
+        require_exact_fields(item, required=frozenset({"text", "status", "evidence"} | extra), label=item_label)
         status = require_choice(item["status"], f"{item_label} status", CRITERION_STATUSES)
         evidence = _optional(item["evidence"], _prose, f"{item_label} evidence", 1000)
         if status == MET and evidence is None:
             # A passing build is not evidence of behaviour. Without evidence a criterion stays unverified.
             raise DataError(f"{item_label} is 'met' and names no evidence. Without evidence a criterion is 'unverified'")
-        criteria.append({"text": _prose(item["text"], f"{item_label} text", 2000), "status": status, "evidence": evidence})
+        criteria.append({**item, "text": _prose(item["text"], f"{item_label} text", 2000), "status": status, "evidence": evidence})
     return criteria
 
 
@@ -581,7 +585,11 @@ def _line_number(value: object, label: str) -> int:
 def _acceptance_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     source = require_object(record["source"], f"{label} source")
     require_exact_fields(source, required=frozenset({"kind", "name"}), label=f"{label} source")
-    criteria = _criteria(record["criteria"], f"{label} criteria")
+    detailed = schema_of(record)[1] in EVIDENCE_VERSION.values()
+    criteria = _criteria(record["criteria"], f"{label} criteria", detailed=detailed)
+    if detailed:
+        from tugboat import acceptance_evidence
+        acceptance_evidence.decisions(record, criteria)
     blocked_reason = _optional(record["blocked_reason"], _line, f"{label} blocked_reason", 500)
     # A story without criteria gives a blocked report, never an empty one that reads as success.
     if not criteria and blocked_reason is None:
@@ -594,6 +602,7 @@ def _acceptance_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
             "name": _line(source["name"], f"{label} source name", 200),
         },
         "criteria": criteria,
+        **({"source_digest": record["source_digest"]} if detailed else {}),
         "blocked_reason": blocked_reason,
     }
 
@@ -607,7 +616,8 @@ def _qa_pack(record: Mapping[str, Any], label: str) -> dict[str, Any]:
         flags.append({"name": _line(item["name"], f"{item_label} name", 100), "state": _line(item["state"], f"{item_label} state", 100)})
     return {
         "changes": _lines(record["changes"], f"{label} changes", maximum=50, length=300, minimum=1),
-        "criteria": _criteria(record["criteria"], f"{label} criteria"),
+        **(_acceptance_report(record, label) if schema_of(record)[1] in EVIDENCE_VERSION.values()
+           else {"criteria": _criteria(record["criteria"], f"{label} criteria")}),
         "risks": _lines(record["risks"], f"{label} risks", maximum=30, length=300),
         "exploratory_tests": _lines(record["exploratory_tests"], f"{label} exploratory_tests", maximum=30, length=300),
         "build": _optional(record["build"], _line, f"{label} build", 200),
@@ -759,7 +769,13 @@ def validate_report(data: object) -> dict[str, Any]:
     label = f"{kind} report"
     _, version = schema_of(record)
     has_ownership = version in OWNERSHIP_REPORT_VERSION.values()
-    if has_ownership:
+    if version in EVIDENCE_VERSION.values():
+        if kind == QA_PACK:
+            fields |= {"source", "blocked_reason"}
+        elif kind != ACCEPTANCE:
+            raise DataError("Only acceptance and QA reports can use the evidence schema.")
+        fields |= {"source_digest"}
+    elif has_ownership:
         if kind != ANALYSIS:
             raise DataError(f"{label} cannot use the analysis ownership schema")
         fields |= {"ownership"}

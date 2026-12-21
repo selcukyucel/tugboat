@@ -111,6 +111,7 @@ def snapshot(repo, address, state, now, commit, base, plan, reports, files, *, i
         inputs["acceptance"] = reports["acceptance"].report
         inputs["review_host"] = history[inputs["analysis"]].get("surface")
         _sequence(inputs)
+        acceptance.revalidate(repo, address, state, history[inputs["acceptance"]])
         inputs["verification"] = acceptanceverify.scope(repo, address, history[inputs["acceptance"]], checks, history)
     if securityreview.ROLE in plan.roles:
         inputs["security"] = {

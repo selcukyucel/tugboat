@@ -85,6 +85,7 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     report = next((item.record for item in state.history if item.record["id"] == accepted.report), None)
     if report is None:
         raise TugError("the acceptance report's record is not on this machine. Run the skill `tug-acceptance-report` again first.")
+    acceptance.revalidate(repo, address, state, report)
     base = analysis.candidate_base(repo, state, default_branch)
     listed = _ask(repo, "diff", "--name-only", "--no-renames", base, "HEAD") if base else None
     files = tuple(path for path in (listed or "").splitlines() if path)
@@ -97,6 +98,8 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
 
 def render_facts(found: Facts) -> str:
     """What `tug qa-pack prepare` prints for the agent."""
+    from tugboat import acceptance
+
     task = found.state.task["key"]
     lines = [f"QA pack for {task}, commit {found.commit[:12]}" + (f", compared with {found.base[:12]}." if found.base else ".")]
     if found.files:
@@ -114,6 +117,8 @@ def render_facts(found: Facts) -> str:
         for number, item in enumerate(report["criteria"], start=1):
             evidence = f" Evidence: {item['evidence']}" if item["evidence"] else ""
             lines.append(f"  {number}. [{item['status']}] {item['text']}{evidence}")
+            if detail := acceptance.citation(item):
+                lines.append(f"     {detail}")
     lines.extend(found.reviews)
     lines.append("Results at this commit:")
     for result in found.results:
@@ -160,9 +165,10 @@ def build_report(found: Facts, given: object, *, branch: str | None, session: st
         "session": session,
         "surface": surface,
         "team_repo_revision": team_repo_revision,
+        "schema": records.write_schema(records.REPORT, now.contract, records.QA_PACK),
         "report": records.QA_PACK,
         "changes": written["changes"],
-        "criteria": [{"text": item["text"], "status": item["status"], "evidence": item["evidence"]} for item in found.acceptance["criteria"]],
+        **{key: found.acceptance[key] for key in ("source", "source_digest", "criteria", "blocked_reason")},
         "risks": risks,
         "exploratory_tests": written["exploratory_tests"],
         "build": written["build"],
@@ -173,7 +179,9 @@ def build_report(found: Facts, given: object, *, branch: str | None, session: st
 
 def record(repo: Path, address, found: Facts, given: object, *, session: str | None = None, surface: str | None = None) -> tuple[str, Path]:  # noqa: ANN001
     """Record the pack and write its pages. Returns a sentence and the Markdown page, which is what would be posted."""
-    from tugboat import recordcheck, reportpage, teamcopy
+    from tugboat import acceptance, recordcheck, reportpage, teamcopy
+
+    acceptance.revalidate(repo, address, found.state, found.acceptance)
 
     try:
         report = build_report(found, given, branch=_ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD"), session=session, surface=surface, team_repo_revision=teamcopy.read_state(repo)["revision"])

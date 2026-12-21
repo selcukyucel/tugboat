@@ -11,7 +11,13 @@ Never edit files, run commands, delegate, disclose secrets or grant product appr
 
 1. Identify the base, candidate, original criteria, check results and acceptance report.
 2. Compare each original criterion with the observed behaviour and the relevant test results.
-3. Cite the test, observation and evidence reference for each criterion.
+3. Compare the original claim with the effective decision and any evidence gap.
+   Compare each expected and actual value with the code that observes it.
+   Treat the outcome text as a label.
+   Check whether the cited assertion covers the entire outcome.
+   A payment error message alone cannot establish that a subscription stayed inactive.
+   Check the cited lines for static criteria and scope exclusions.
+   Cite the observation and exact test for each runtime claim.
 4. Report missing, stale or contradictory evidence against the affected criterion.
 5. Request any additional tests through the approved check runner.
 

@@ -2161,6 +2161,30 @@ When criteria change, `tug status` marks the affected acceptance report and QA p
 The checkpoint and QA handoff require an updated acceptance report. A new judgement cannot use criteria that changed during review.
 The original reports remain in the task history.
 
+### Verify acceptance evidence
+
+1. Run `tug checks run` for the committed change.
+2. Complete the code analysis.
+3. Run `tug acceptance criteria --file .tugboat/acceptance/story.md` with the latest tracker text.
+4. Copy each criterion ID into its [review reference](src/tugboat/skills/tug-acceptance-report/SKILL.md).
+5. Run `tug acceptance record --file .tugboat/acceptance/review.json`.
+
+Tugboat keeps continuation lines with their list item.
+It refuses more than 100 criteria to prevent a partial report.
+The report shows the requested status, effective status and missing evidence.
+A test name in prose cannot establish behaviour.
+Runtime claims require the current run ID, exact test name and attempt.
+The [Android JUnit adapter](docs/review-delegation.md#assertion-evidence) reads structured assertions.
+Record expected and actual values in the JUnit property `tug.assertions`.
+An inactive subscription requires an observation of `subscription.active` after the payment fails.
+Ordinary XCTest output and JUnit test names alone leave runtime claims unverified.
+
+Only criteria with the tracker prefix `[static] ` permit code inspection as proof.
+An exclusion requires a reason and a reference to committed scope evidence.
+A report with only exclusions stays untested.
+The checkpoint and QA export check the exact wording, order and supporting artifacts again.
+Older reports remain available for inspection. Repeat acceptance before reuse.
+
 ### Recover interrupted work
 
 Version 0.70.0 adds read-only recovery guidance for Jira stories and GitHub issues.
@@ -2814,7 +2838,7 @@ tug acceptance record --file .tugboat/acceptance/review.json   # each criterion'
 - **The criteria come from the source the project profile names**: a tracker field, a headed section, or a task list. The agent reads the story through its tracker connection and writes the text to `.tugboat/acceptance/story.md`; Tugboat itself takes the criteria out, each with the tracker's own words, and numbers them.
 - **Stories are not all written alike.** The heading the profile names is looked for first; else a heading or a bold line that is a shorter or longer form of it ("Acceptance" for "Acceptance criteria"); for a task list with no check boxes, a plain list. Each of these is named in a note, so that a profile that does not fit the stories can be corrected with `tug profile set-criteria`.
 - **Each criterion gets one status:** met, not met, blocked, unverified, or not applicable. The agent judges them by number, so the words stay the tracker's.
-- **What Tugboat holds to:** a criterion the agent did not judge is unverified; "met" needs evidence; evidence that names only a passing build, the checks, or a clean analysis does not show the behaviour, and the criterion stays unverified. Ticked boxes in the tracker are not evidence either.
+- **Each met criterion requires [typed evidence](#verify-acceptance-evidence).** Missing judgements and unsupported claims remain unverified.
 - **A story with no criteria gives a blocked report**, at once: never an empty pass. So does a project that has not chosen where criteria are kept.
 - **The report is bound to the commit** the criteria were read for: a judgement after a new commit is refused. It is recorded as a report and an "acceptance-reported" event, and written as a readable page in `.tugboat/reports/acceptance-<commit>.html`, with the same as Markdown. Text from the tracker shows there as text.
 - **The report grants no product acceptance.** The page says so. Accepting the story is the developer's and QA's call.

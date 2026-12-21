@@ -1,25 +1,8 @@
-"""The acceptance report: each acceptance criterion of the story, with one status and its evidence.
+"""Record original tracker criteria and resolve each claim for the current commit.
 
-`tug` cannot read the tracker. The agent can, through its tracker
-connection. So:
-
-1. The agent reads the story where the project keeps its criteria (the
-   source saved in the project profile: a field, a headed section, or a
-   task list) and hands that text to `tug acceptance criteria`. Tugboat
-   takes the criteria out of it itself, each with its tracker text as it
-   is, and numbers them. A story with no criteria there gives a blocked
-   report at once: never an empty pass.
-2. The agent judges each criterion against the evidence: a test that ran
-   and checks the behaviour, a screen it saw, the code that does it.
-3. `tug acceptance record` takes the statuses by number and records the
-   report, bound to the commit, with the tracker texts Tugboat took out,
-   and writes a readable page beside it.
-
-What Tugboat itself holds to: a criterion without a status is unverified;
-"met" needs evidence; evidence that is only a passing build or a clean
-analysis does not make a criterion met, it stays unverified; a report for
-another commit than the one the criteria were read for is refused. The
-report grants no product acceptance: that is the developer's and QA's call.
+The agent supplies tracker text, explanations and references. Tugboat checks
+committed lines or recorded test assertions. The verifier assesses relevance.
+Only the developer and QA can grant product acceptance.
 """
 
 from __future__ import annotations
@@ -30,11 +13,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import apprepo, records, taskstate
+from tugboat import acceptance_evidence as proof
+from tugboat import apprepo, records, taskreport, taskstate
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
 from tugboat.strict_json import canonical_json, pretty_json, read_json_file
-from tugboat.validate import canonical_timestamp, require_exact_fields, require_int, require_list, require_object
+from tugboat.validate import canonical_timestamp, require_choice, require_exact_fields, require_int, require_list, require_object
 
 FOLDER = "acceptance"
 PENDING = "pending.json"
@@ -67,7 +51,7 @@ def _name(text: str) -> str:
 
 
 def _clean(line: str) -> str:
-    return " ".join(_CHECK.sub("", line.strip()).split())
+    return _CHECK.sub("", line.strip()).strip()
 
 
 def _titles(lines: list[str]) -> list[tuple[int, int | None, str]]:
@@ -111,7 +95,18 @@ def _block(lines: list[str], name: str) -> tuple[list[str] | None, str | None]:
 
 def _items(block: list[str], *, tasks_only: bool = False) -> list[str]:
     pattern = _TASK if tasks_only else _ITEM
-    found = [_clean(match.group(1)) for line in block if (match := pattern.match(line))]
+    found = []
+    current = None
+    for line in block:
+        if match := pattern.match(line):
+            current = len(found)
+            found.append(_clean(match.group(1)))
+        elif (_ITEM.match(line) or _HEADING.match(line)
+              or re.match(r"^\*\*[^*]+(?::\*\*|\*\*:)(?:\s|$)", line)):
+            # A tracker field such as **Depends on:** starts a new block.
+            current = None
+        elif current is not None and line.strip():
+            found[current] += " " + line.strip()
     if found or tasks_only:
         return [item for item in found if item]
     # No list: each paragraph is one criterion.
@@ -127,6 +122,12 @@ def _items(block: list[str], *, tasks_only: bool = False) -> list[str]:
     return [_clean(paragraph) for paragraph in paragraphs if _clean(paragraph)]
 
 
+def _bounded(criteria: list[str]) -> list[str]:
+    if len(criteria) > MAX_CRITERIA:
+        raise DataError(f"The story exceeds {MAX_CRITERIA} criteria. Split the story before review.")
+    return criteria
+
+
 def extract(text: str, source: dict[str, str]) -> tuple[list[str], list[str]]:
     """The criteria in the text the agent read, each with its tracker text, from the source the profile names.
 
@@ -138,7 +139,7 @@ def extract(text: str, source: dict[str, str]) -> tuple[list[str], list[str]]:
     kind, name = source["kind"], source["name"]
     notes: list[str] = []
     if kind == "field":
-        return _items(lines)[:MAX_CRITERIA], notes  # the agent handed the field's value
+        return _bounded(_items(lines)), notes  # the agent handed the field's value
     if kind == "task-list" and _name(name) == "body":
         block, title = lines, name
     else:
@@ -150,11 +151,11 @@ def extract(text: str, source: dict[str, str]) -> tuple[list[str], list[str]]:
     if kind == "task-list":
         found = _items(block, tasks_only=True)
         if not found:
-            found = [_clean(match.group(1)) for line in block if (match := _ITEM.match(line)) and _clean(match.group(1))]
+            found = _items(block) if any(_ITEM.match(line) for line in block) else []
             if found:
                 notes.append("they are a plain list, not check boxes")
-        return found[:MAX_CRITERIA], notes
-    return _items(block)[:MAX_CRITERIA], notes
+        return _bounded(found), notes
+    return _bounded(_items(block)), notes
 
 
 # ------------------------------------------------------------- the steps
@@ -235,7 +236,7 @@ def compare(repo: Path, state: taskstate.TaskState, criteria: list[str], *, sour
     accepted = taskstate.criteria_digest(item["text"] for item in report["criteria"]) if report else None
     at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
     _save_observation(_observation_file(repo, state.task), {
-        "at": at, "digest": digest, "source": source, "items": [taskstate.criteria_digest([text]) for text in criteria],
+        "at": at, "digest": digest, "source": source, "exact": proof.source_digest(source, criteria), "items": [taskstate.criteria_digest([text]) for text in criteria],
     })
     if previous and previous.digest != digest:
         result = "Warning: acceptance criteria changed since the previous read. Review the scope."
@@ -263,6 +264,8 @@ def take_criteria(repo: Path, task: dict[str, str], source: dict[str, str] | Non
     if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
         raise TugError("tracked files have changes that are not committed. The acceptance report is of a commit: commit first.")
     criteria, notes = tracker_criteria(task, source, text)
+    if len(set(criteria)) != len(criteria):
+        raise DataError("Duplicate acceptance criterion. Check the original tracker wording.")
     folder = _folder(repo)
     folder.mkdir(parents=True, exist_ok=True)
     pending = {
@@ -271,6 +274,7 @@ def take_criteria(repo: Path, task: dict[str, str], source: dict[str, str] | Non
         "commit": git("rev-parse", "HEAD", cwd=repo),
         "source": source,
         "criteria": criteria,
+        "source_digest": proof.source_digest(source, criteria),
         "notes": notes,
         "at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
@@ -284,7 +288,7 @@ class Judged(NamedTuple):
     notes: tuple[str, ...]  # what Tugboat changed in what the agent handed over, and why
 
 
-def judge(repo: Path, given: object, pending: dict[str, Any] | None) -> Judged:
+def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, context=None) -> Judged:
     """The criteria with their statuses, after Tugboat's own rules."""
     if pending is None:
         raise TugError("the criteria were not taken out first. Run `tug acceptance criteria --file ...` with the story's text.")
@@ -293,6 +297,12 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None) -> Judged:
     if pending["source"] is None:
         return Judged([], "where this project keeps acceptance criteria is not chosen yet; the skill `tug-criteria-source` chooses it", ())
     texts = pending["criteria"]
+    if len(set(texts)) != len(texts):
+        raise DataError("Duplicate criterion.")
+    if context and context[1].task != pending.get("task"):
+        context = None
+    if "source_digest" in pending and pending["source_digest"] != proof.source_digest(pending["source"], texts):
+        raise DataError("The pending criteria changed. Read them again.")
     if not texts:
         where = f"{pending['source']['kind']} \"{pending['source']['name']}\""
         return Judged([], f"the story has no acceptance criteria in its {where}", ())
@@ -301,7 +311,7 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None) -> Judged:
     statuses: dict[int, dict[str, Any]] = {}
     for index, raw in enumerate(require_list(report["criteria"], "criteria", maximum=MAX_CRITERIA)):
         item = require_object(raw, f"criterion {index + 1}")
-        require_exact_fields(item, required=frozenset({"number", "status", "evidence"}), label=f"criterion {index + 1}")
+        require_exact_fields(item, required=frozenset({"number", "status", "evidence"}), optional=frozenset({"reference"}), label=f"criterion {index + 1}")
         number = require_int(item["number"], f"criterion {index + 1} number", minimum=1, maximum=len(texts))
         if number in statuses:
             raise DataError(f"criterion {number} is judged twice")
@@ -309,17 +319,57 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None) -> Judged:
     criteria, notes = [], []
     for number, text in enumerate(texts, start=1):
         item = statuses.get(number)
+        original = require_choice(item["status"], "criterion status", records.CRITERION_STATUSES) if item else records.UNVERIFIED
+        status = original
+        explanation = item and item["evidence"]
+        evidence = explanation if isinstance(explanation, str) and explanation.strip() else None
+        gap = ref = None
         if item is None:
-            criteria.append({"text": text, "status": records.UNVERIFIED, "evidence": None})
-            notes.append(f"criterion {number} was not judged, so it is unverified")
-            continue
-        status = item["status"]
-        evidence = item["evidence"] if isinstance(item["evidence"], str) and item["evidence"].strip() else None
-        if status == records.MET and (evidence is None or _ONLY_BUILD.match(evidence)):
-            notes.append(f"criterion {number} is unverified, not met: {'it names no evidence' if evidence is None else 'a passing build or a clean analysis does not show the behaviour'}")
-            status = records.UNVERIFIED
-        criteria.append({"text": text, "status": status, "evidence": evidence})
+            gap = "was not judged, so it is unverified"
+            notes.append(f"criterion {number} {gap}")
+        elif status in (records.MET, records.NOT_APPLICABLE):
+            try:
+                if not evidence:
+                    raise DataError("it names no evidence" if status == records.MET else "supply an exclusion reason and scope inspection")
+                if not item.get("reference") and _ONLY_BUILD.match(evidence):
+                    raise DataError("a passing build or a clean analysis does not show the behaviour")
+                if not item.get("reference"):
+                    raise DataError("supply a scope inspection" if status == records.NOT_APPLICABLE else proof.CAPTURE)
+                ref = proof.resolve(repo, item["reference"], text, pending["commit"], status, context)
+            except DataError as error:
+                gap = str(error).rstrip(".")
+                notes.append(f"criterion {number} is unverified, not {original}: {gap}")
+                status = records.UNVERIFIED
+        criteria.append({"id": taskreport.identity(text), "text": text, "original": original, "status": status,
+                         "evidence": evidence, "reference": ref, "gap": gap})
     return Judged(criteria, None, tuple(notes))
+
+
+def revalidate(repo, address, state, report):
+    """Reopen every supporting artifact before using a recorded decision."""
+    if "source_digest" not in report:
+        raise DataError("Legacy acceptance report lacks typed evidence. Repeat the acceptance report.")
+    commit = git("rev-parse", "HEAD", cwd=repo)
+    if report["commit"] != commit or report["task"] != state.task or report["repo"] != state.repo:
+        raise DataError("Unrelated acceptance report. Repeat it for this task and commit.")
+    path = _observation_file(repo, state.task)
+    if report["criteria"]:
+        if path.is_symlink() or not path.is_file():
+            raise DataError("Missing tracker observation. Read the tracker again.")
+        data = require_object(read_json_file(path), "criteria observation")
+        texts = [item["text"] for item in report["criteria"]]
+        if (_criteria_read(data).digest != taskstate.criteria_digest(texts)
+                or data.get("items") != [taskstate.criteria_digest([text]) for text in texts]
+                or data.get("source") != report["source"] or data.get("exact") != report["source_digest"]):
+            raise DataError("Acceptance criteria changed or unavailable. Read the tracker again.")
+    for item in report["criteria"]:
+        ref = item["reference"]
+        if not ref:
+            continue
+        request = {k: v for k, v in ref.items() if k not in {"artifact", "environment", "outcome", "result", "observations"}}
+        resolved = proof.resolve(repo, request, item["text"], commit, item["status"], (address, state))
+        if resolved != ref:
+            raise DataError("Changed acceptance evidence. Repeat the acceptance report.")
 
 
 def overall(judged: Judged) -> str:
@@ -331,9 +381,29 @@ def overall(judged: Judged) -> str:
         return records.FAILED
     if records.BLOCKED in statuses:
         return records.BLOCKED
-    if records.UNVERIFIED in statuses:
+    if records.MET not in statuses or not set(statuses) <= {records.MET, records.NOT_APPLICABLE}:
         return records.UNTESTED
+    for item in judged.criteria:
+        ref = item.get("reference")
+        if not isinstance(ref, dict) or not item.get("evidence") or not item.get("text") or item.get("gap"):
+            return records.UNTESTED
+        try:
+            proof.reference(ref, item["text"], ref.get("revision"), item["status"], resolved=True)
+        except DataError:
+            return records.UNTESTED
     return records.PASSED
+
+
+def citation(item):
+    """Show the supporting reference or the reason for a changed decision."""
+    ref = item.get("reference")
+    if not ref:
+        return f"Original: {item['original']}. Gap: {item['gap']}." if item.get("gap") else ""
+    if ref["kind"] == "static":
+        return f"{ref['revision']} {ref['path']}:{ref['start']}-{ref['end']}. {ref['method']}"
+    observed = ", ".join(f"{key}={value['actual']}" for key, value in ref["observations"].items())
+    return (f"{ref['test']} ({ref['run']}, attempt {ref['attempt']}, {ref['environment']}). "
+            f"Assertion {ref['result']}: {ref['outcome']} Observed: {observed}. Artifact SHA-256: {ref['artifact']}")
 
 
 def summary(judged: Judged) -> str:
@@ -342,6 +412,8 @@ def summary(judged: Judged) -> str:
     counts: dict[str, int] = {}
     for item in judged.criteria:
         counts[item["status"]] = counts.get(item["status"], 0) + 1
+    if set(counts) == {records.NOT_APPLICABLE}:
+        return "All criteria excluded. No applicable criterion was verified."
     words = {records.MET: "met", records.NOT_MET: "not met", records.BLOCKED: "blocked", records.UNVERIFIED: "unverified", records.NOT_APPLICABLE: "not applicable"}
     parts = [f"{counts[status]} {words[status]}" for status in (records.MET, records.NOT_MET, records.BLOCKED, records.UNVERIFIED, records.NOT_APPLICABLE) if counts.get(status)]
     return f"{len(judged.criteria)} criteria: " + ", ".join(parts)
@@ -373,6 +445,8 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
         raise TugError("acceptance criteria changed during review. Read the criteria again before recording.")
     source = pending.get("source") or {"kind": "section", "name": "not chosen"}
     commit = git("rev-parse", "HEAD", cwd=repo)
+    if commit != pending["commit"] or [i["text"] for i in judged.criteria] != pending["criteria"]:
+        raise DataError("The candidate or criteria changed during review.")
     branch = _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     author = now.login or state.claims[0].author
     moment = datetime.now(timezone.utc)
@@ -380,11 +454,15 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
     report = {
         **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, moment, contract=now.contract),
         **where,
+        "schema": records.write_schema(records.REPORT, now.contract, records.ACCEPTANCE),
         "report": records.ACCEPTANCE,
+        "source_digest": proof.source_digest(source, pending["criteria"]),
         "source": {"kind": source["kind"], "name": source["name"]},
         "criteria": judged.criteria,
         "blocked_reason": judged.blocked_reason,
     }
+    report = records.validate_report(report)
+    revalidate(repo, address, state, report)
     stored = recordcheck.write(address, report)
     status = overall(judged)
     words = summary(judged)
@@ -397,8 +475,6 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
         "agent": {"produced": False, "files": []},
     }
     recordcheck.write(address, event)
-    from tugboat import taskreport
-
     taskreport.refresh(address, report, notes=judged.notes)
     pages = apprepo.local_folder(repo) / PAGES
     pages.mkdir(parents=True, exist_ok=True)

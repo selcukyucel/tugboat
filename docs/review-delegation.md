@@ -479,9 +479,54 @@ A missing comparison, changed criterion or unavailable source prevents a pass.
 Tugboat rejects duplicate rows and incorrect criterion fingerprints.
 An omitted criterion stays unverified. A `not-met` assessment fails verification.
 A blocked assessment remains blocked.
-A `met` assessment requires an observation and at least one recorded passing test.
+A runtime `met` assessment requires an observation and the same recorded passing test as the report.
 Any limitation, conflicting assessment or unsupported reference prevents a pass.
 An exclusion requires agreement with the author and a reason.
+
+### Assertion evidence
+
+Acceptance and QA reports use `tug.report/16` for contract 1 and `tug.report/17` for contract 2.
+The criterion ID hashes the exact extracted text as canonical JSON.
+The source digest hashes the source descriptor and ordered texts together.
+Each row retains the original decision, effective status, reference and evidence gap.
+The signed verification scope includes both decisions.
+
+For Android, configure the test reporter to emit these JUnit properties inside each relevant test case.
+Emit the outcome from the assertion that checks the actual state.
+Use the complete extracted criterion as the label in `tug.outcome`.
+Record the expected and actual values separately in `tug.assertions`.
+Use a JSON object with one entry for each observed subject.
+Each entry needs two nonempty strings, `expected` and `actual`.
+Generate the actual value from the test observation. Never copy the expected value into the actual field.
+
+```xml
+<testsuite name="com.shop.PaymentTest" tests="1">
+  <testcase classname="com.shop.PaymentTest" name="staysInactive">
+    <properties>
+      <property name="tug.attempt" value="1"/>
+      <property name="tug.environment" value="Android API 35 emulator"/>
+      <property name="tug.outcome" value="After failed payment, the subscription stays inactive."/>
+      <property name="tug.assertions" value='{"subscription.active":{"expected":"false","actual":"false"}}'/>
+    </properties>
+  </testcase>
+</testsuite>
+```
+
+Use `subscription.active` for an inactive subscription after payment failure.
+If the criterion also requires an error message, include `error.visible` with both values set to `"true"`.
+An error banner alone cannot establish subscription state.
+The independent verifier checks the meaning of each observation against the original criterion.
+
+The runner checks JUnit execution markers and suite counts.
+A disabled case, suppressed result or unknown execution status cannot support a claim.
+It saves a local assertion file bound to the run, task, repository and commit.
+The check summary contains its SHA-256 digest.
+A missing file, failed assertion, retry, skip or detected partial suite prevents a pass.
+Uninstrumented runners cannot establish runtime outcomes.
+QA export requires the tracker observation and both local test files for runtime claims.
+Repeat the tracker comparison if the observation is missing.
+Repeat checks and acceptance if the test index or assertion file is missing or changed.
+Keep secrets out of test names, environments, outcomes and assertion values.
 
 ### Named test evidence
 

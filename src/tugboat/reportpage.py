@@ -221,9 +221,11 @@ def _count(number: int, one: str, many: str) -> str:
 
 
 def _criteria_table(criteria: Sequence[Mapping[str, Any]]) -> Table:
+    from tugboat.acceptance import citation
+
     return Table(
         ("Criterion", "Status", "Evidence"),
-        tuple((item["text"], _CRITERION_WORDS.get(item["status"], item["status"]), item["evidence"] or "") for item in criteria),
+        tuple((item["text"], _CRITERION_WORDS.get(item["status"], item["status"]), " ".join(filter(None, (item["evidence"], citation(item))))) for item in criteria),
     )
 
 
@@ -259,6 +261,10 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
     if kind == records.ACCEPTANCE:
         criteria = report["criteria"]
         blocks = [Facts((("Criteria read from", f"{report['source']['kind']} \"{report['source']['name']}\""),))]
+        if "source_digest" not in report:
+            blocks.append(Text("Legacy report. Typed evidence is unavailable. Repeat acceptance before reuse."))
+        elif criteria and all(item["status"] == records.NOT_APPLICABLE for item in criteria):
+            blocks.append(Text("All criteria excluded. No applicable criterion was verified."))
         if report["blocked_reason"]:
             blocks.append(Text(f"Result: blocked. {report['blocked_reason']}"))
         else:

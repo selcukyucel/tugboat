@@ -24,23 +24,39 @@ Tugboat takes the criteria out of the story, with the tracker's own words. You j
    Show any change warning. Compare the new criteria with the agreed scope. Describe differences only when you have the earlier wording. A hash alone identifies a change but cannot recover the wording. Do not implement a new requirement without approval.
    It lists the criteria, numbered, as the tracker has them. When the story has none, it records a blocked report by itself: tell the developer, and stop.
 
-4. Judge each criterion for the current commit:
-   - `met`: you name evidence that shows the behaviour: a test that checks it and passed in `tug checks run` for this commit (name the test), or the code path that does it and how you checked it. A passing build, a clean analysis, or "all tests passed" alone is not evidence of a behaviour: Tugboat records such a criterion as unverified.
-   - `not-met`: the code does not do it, or a test for it failed. Say what is missing.
-   - `blocked`: it cannot be checked here, such as a device or a server that is not available. Say what.
-   - `unverified`: there is no evidence either way. This is the honest answer when you are not sure.
-   - `not-applicable`: the criterion does not concern this repo, such as a backend change. Say why.
+4. Judge each criterion for the current commit.
+   - Use `met` only with a typed reference. Use `evidence` to explain the result.
+   - For runtime behaviour, cite the current test run, exact test ID and attempt.
+     Copy the criterion ID and run ID from the criteria command.
+     Require a recorded assertion for the entire outcome.
+     Check the expected and actual values in `tug.assertions`.
+     Require `subscription.active` to be false after a failed payment that must leave the subscription inactive.
+     Require `error.visible` to be true if the criterion also requires an error message.
+   - Use a static inspection only for tracker criteria that start with `[static] `.
+     Cite the full commit, path, first line, last line and inspection method.
+   - Use `not-applicable` with an exclusion reason and a static reference to the scope evidence.
+     A report that excludes every criterion remains untested.
+   - Use `not-met` for an observed failure. Describe the contradiction.
+   - Use `blocked` when a device, service or other dependency prevents inspection.
+   - Use `unverified` for missing evidence. Request the exact assertion, environment and attempt from the runner.
+     Never infer behaviour from test names, aggregate counts, retries or skipped tests.
 
-5. Write your judgement with your file tool to `.tugboat/acceptance/review.json`:
+5. Write the judgement to `.tugboat/acceptance/review.json`.
+   Replace the example values with the actual IDs and observations.
 
    ```json
    {"criteria": [
-     {"number": 1, "status": "met", "evidence": "CheckoutTests.testFeeLine checks the fee row and passed for this commit."},
-     {"number": 2, "status": "unverified", "evidence": null}
+     {"number": 1, "status": "met", "evidence": "The subscription stayed inactive after payment failed.",
+      "reference": {"kind": "test", "criterion": "<criterion ID>", "run": "<run ID>",
+                    "test": "com.shop.PaymentTest.staysInactive", "attempt": 1}},
+     {"number": 2, "status": "not-applicable", "evidence": "The release excludes the tablet target.",
+      "reference": {"kind": "static", "criterion": "<criterion ID>", "revision": "<full commit>",
+                    "path": "release.yml", "start": 8, "end": 10, "method": "Read the target list."}},
+     {"number": 3, "status": "unverified", "evidence": null}
    ]}
    ```
 
-   Then run `tug acceptance record --file .tugboat/acceptance/review.json`.
+   Run `tug acceptance record --file .tugboat/acceptance/review.json`.
 
 6. Show the developer what it printed: the statuses, any note where Tugboat changed a status, and the page. Say that the report grants no product acceptance.
 
@@ -48,7 +64,7 @@ Tugboat takes the criteria out of the story, with the tracker's own words. You j
    Replace HOST with the current host ID.
    Run `tug analysis delegation --surface HOST` to obtain the criterion fingerprints and test report ID.
    Give the verifier the original criteria, candidate, snapshot, report and named test results.
-   Ask for a separate observation and exact supporting test names for each applicable criterion.
+   Request an independent observation for each criterion. Require exact test names for runtime claims.
    Require the host to include the verifier's result in its signed receipt.
    Show each unsupported claim and missing test at the checkpoint.
    Request additional checks through `tug checks run`.
