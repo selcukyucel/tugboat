@@ -41,10 +41,10 @@ class CheckpointCase(StartCase):
 
     def cli(self, *argv):
         if argv[0] == "choose" and "--snapshot" not in argv:
-            argv = (*argv, "--snapshot", self.snapshot)
+            argv = (*argv, "--snapshot", self.checkpoint_id)
         result = self.tug(self.ios, "checkpoint", *argv)
         if argv[0] == "show" and result[0] == 0:
-            self.snapshot = result[1].split("Checkpoint ID: ")[-1].splitlines()[0]
+            self.checkpoint_id = result[1].split("Checkpoint ID: ")[-1].splitlines()[0]
         return result
 
     def text(self):

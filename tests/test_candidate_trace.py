@@ -13,14 +13,14 @@ class ChoiceTests(CheckpointCase):
     def test_interruption_reordering_replay_and_new_commit(self):
         self.reports(findings=FINDINGS)
         self.cli("show")
-        original = self.snapshot
+        original = self.checkpoint_id
         self.assertIn("still awaits", self.cli("show")[1])
-        self.assertEqual(original, self.snapshot)
+        self.assertEqual(original, self.checkpoint_id)
         self.reports(findings=FINDINGS[::-1])
         repair = ("choose", "fix-findings", "--finding", "1", "--said", "Fix finding 1.")
         self.assertIn("changed", self.cli(*repair)[2])
         self.assertIn(checkpoint.finding_id(FINDINGS[1]), self.cli("show")[1])
-        self.assertNotEqual(original, self.snapshot)
+        self.assertNotEqual(original, self.checkpoint_id)
         self.assertEqual(self.cli(*repair, "--snapshot", original)[0], 1)
         self.assertEqual(self.cli("choose", "fix-findings", "--finding", checkpoint.finding_id(FINDINGS[1]),
                                   "--said", "Fix finding 1.")[0], 0)
