@@ -85,8 +85,8 @@ class StartTests(StartCase):
         self.assertEqual((self.ios / "Shop/App.swift").read_text(encoding="utf-8"), "// my work in progress\n")
         self.assertEqual([record["branch"] for record in self.mine() if record["schema"] == "tug.task-event/1"], ["feat/fee"])
         code, _, err = self.start_cli(KEY, "--branch", "feat/fee")  # the branch exists now
-        self.assertEqual(code, 1)
-        self.assertIn("the branch 'feat/fee' exists already", err)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(self.mine()), 2)
 
     def test_a_worktree_gets_the_branch_and_tugboat_s_files(self):
         folder = self.tmp / "ios-fee"
@@ -102,6 +102,78 @@ class StartTests(StartCase):
         self.assertIn(f"Open the new worktree in your agent tool to work there: {folder.resolve()}", out)
         code, _, err = self.start_cli(KEY, "--worktree", os.fspath(self.tmp / "other"))
         self.assertIn("a worktree needs a branch of its own", err)
+
+    def test_repeated_worktree_start_and_new_chat_resume(self):
+        folder = self.tmp / "handover"
+        args = (KEY, "--branch", "feat/fee", "--worktree", str(folder), "--session", "first", "--surface", "claude-code")
+        for _ in range(2):
+            code, out, err = self.start_cli(*args)
+            self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(len(self.mine()), 2)
+        for _ in range(2):
+            code, out, err = self.tug(folder, "task", "resume", KEY, "--session", "second", "--surface", "claude-code")
+            self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(sorted(r["session"] for r in self.mine() if "session" in r), ["first", "second"])
+        self.assertEqual(len(self.mine()), 3)
+
+    def test_interrupted_start_reuses_claim_and_rejects_unrelated_branch(self):
+        self.git(self.ios, "branch", "unrelated")
+        write = recordstore.write
+
+        def interrupt_event(address, record):
+            if record.get("step") == "started":
+                raise InterruptedError
+            return write(address, record)
+
+        with mock.patch.object(recordstore, "write", side_effect=interrupt_event):
+            with self.assertRaises(InterruptedError):
+                taskstart.start(self.ios, self.address, KEY)
+        self.assertEqual(len(self.mine()), 1)
+        code, out, err = self.start_cli(KEY)
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Reused the existing claim", out)
+        self.assertEqual(len(self.mine()), 2)
+        code, _, err = self.start_cli(KEY, "--branch", "unrelated")
+        self.assertEqual(code, 1)
+        self.assertIn("exists already", err)
+        self.assertEqual(len(self.mine()), 2)
+
+    def retry_after_claim(self, folder=None):
+        write = recordstore.write
+
+        def interrupt(address, record):
+            if record.get("step") == "started":
+                raise InterruptedError
+            return write(address, record)
+
+        with mock.patch.object(recordstore, "write", side_effect=interrupt):
+            with self.assertRaises(InterruptedError):
+                taskstart.start(self.ios, self.address, KEY, branch="feat/retry", worktree=folder)
+        with mock.patch.object(taskstart, "prepare_workspace", wraps=taskstart.prepare_workspace) as create:
+            for _ in range(2):
+                taskstart.start(self.ios, self.address, KEY, branch="feat/retry", worktree=folder)
+            create.assert_not_called()
+        self.assertEqual(len(self.mine()), 2)
+
+    def test_interruption_immediately_after_git_switch(self):
+        prepare = taskstart.prepare_workspace
+
+        def after_switch(*args, **kwargs):
+            prepare(*args, **kwargs)
+            raise InterruptedError
+
+        with mock.patch.object(taskstart, "prepare_workspace", side_effect=after_switch):
+            with self.assertRaises(InterruptedError):
+                taskstart.start(self.ios, self.address, KEY, branch="feat/early")
+        self.assertEqual(self.mine(), [])
+        self.assertEqual(self.start_cli(KEY, "--branch", "feat/early")[0], 0)
+        self.assertEqual(len(self.mine()), 2)
+
+    def test_retry_on_branch_after_interruption(self):
+        self.retry_after_claim()
+
+    def test_retry_in_separate_worktree_after_interruption(self):
+        self.retry_after_claim(str(self.tmp / "retry"))
 
     def test_starting_again_writes_nothing_new(self):
         self.start_cli(KEY)

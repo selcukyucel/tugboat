@@ -1353,6 +1353,8 @@ def _local_json(filename: str) -> object:
 def _configure_stories(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     team = "the team repo's address. Not needed inside an app repo that is set up."
+    candidates = actions.add_parser("criteria-sources", help="show competing criteria locations from a local JSON sample")
+    candidates.add_argument("--file", default="-")
     save = actions.add_parser("save", help="keep the assigned stories that the agent read from the tracker", description="Check the developer's assigned stories, as JSON from the agent, and keep them on this machine with the time they were read. Run by the skill `tug-pick-story`. Reads standard input when no file is given.")
     save.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     save.add_argument("--team-repo", metavar="ADDRESS", help=team)
@@ -1441,6 +1443,12 @@ def _stories(args: argparse.Namespace) -> int:
     from tugboat.errors import DataError
     from tugboat.strict_json import parse_json
 
+    if args.action == "criteria-sources":
+        from tugboat import trackercheck
+        from tugboat.strict_json import pretty_json
+
+        print(pretty_json(trackercheck.criteria_candidates(_local_json(args.file))), end="")
+        return EXIT_OK
     if args.action in ("comment-adf", "comment-draft"):
         from tugboat import jira
         from tugboat.strict_json import MAX_BYTES, pretty_json
@@ -1761,6 +1769,19 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
 
     route = actions.add_parser("route", help="look up an explicit intent without starting a task")
     route.add_argument("intent")
+    from tugboat import storyflow
+
+    flow = actions.add_parser("flow", help="show the next story event without performing it")
+    flow.add_argument("intent", choices=sorted(storyflow.SKILLS.keys() | storyflow.ALIASES.keys()))
+    for name in ("key", "checkout", "source", "policy", "checked", "compared", "approved", "decided"):
+        flow.add_argument("--" + name, default="")
+    flow.add_argument("--request", help="new, current or the saved development request ID")
+    flow.add_argument("--branch", help="the selected new branch for this request")
+    flow.add_argument("--evidence", metavar="FILE", help="compare tracker evidence in this checkout, or - for stdin")
+    flow.add_argument("--active", action="store_true", help="start or resume already succeeded in the chosen checkout")
+    flow.add_argument("--readiness", choices=storyflow.READINESS, default="")
+    flow.add_argument("--decision", choices=("accept", "defer"), default="")
+    flow.add_argument("--scope", choices=storyflow.SCOPE, default="")
     report = actions.add_parser("report", help="build offline task pages or list local tasks")
     report.add_argument("key", nargs="?", metavar="KEY")
     report.add_argument("--repo", metavar="OWNER/REPO")
@@ -1802,6 +1823,8 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     remove.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, 'owner/name#123' for GitHub, or the issue number alone in a GitHub app repo")
     remove.add_argument("--check", action="store_true", help="show what would be removed, and change nothing. An agent may run this.")
     remove.add_argument("--team-repo", metavar="ADDRESS", help="the team repo's address. Not needed inside an app repo that is set up.")
+    for sub in (start, resume):
+        sub.add_argument("--request", help="advance the matching saved story request")
     for sub in (release, resume):
         sub.add_argument("--login", metavar="ACCOUNT", help="your GitHub account, when this machine has no signing key the team repo lists")
         sub.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
@@ -1812,12 +1835,25 @@ def _task(args: argparse.Namespace) -> int:
     from tugboat import apprepo, publish, taskstart, teamcopy
     from tugboat.address import parse_team_repo_address
 
+    if args.action == "flow" and not args.request:
+        from dataclasses import asdict
+        from tugboat import storyflow
+        from tugboat.strict_json import pretty_json
+
+        if args.evidence or args.branch:
+            raise TugError("Use --request with saved evidence or a selected branch.")
+        result = storyflow.route(args.intent, key=args.key, checkout=args.checkout, source=args.source,
+                                 policy=args.policy, checked=args.checked, readiness=args.readiness,
+                                 decision=args.decision, decided=args.decided, active=args.active, compared=args.compared,
+                                 scope=args.scope, approved=args.approved)
+        print(pretty_json(asdict(result)), end="")
+        return EXIT_OK
     if args.action == "route":
         from tugboat import promptcontracts
 
         target = promptcontracts.route(args.intent)
         print({"discussion": "Read only. Answer the question without starting a task.",
-               "implement": "Follow story selection and readiness. Run tug task start KEY once for the chosen story."}.get(target, target))
+               "implement": "Use tug-pick-story with tug task flow start. Run tug task start KEY only on the start event."}.get(target, target))
         return EXIT_OK
     if args.action == "remove":
         return _task_remove(args)
@@ -1828,6 +1864,14 @@ def _task(args: argparse.Namespace) -> int:
     address = parse_team_repo_address(state["team_repo"])
     if getattr(args, "key", None):
         args.key = taskstart.full_key(args.key, address, repo)  # `311` and `#311` are this repo's issue
+    if args.action == "flow":
+        from tugboat import storyprogress
+        from tugboat.strict_json import pretty_json
+
+        evidence = _local_json(args.evidence) if args.evidence else None
+        result = storyprogress.advance(repo, address, args.key, args, evidence)
+        print(pretty_json(result), end="")
+        return EXIT_OK
     if args.action in ("report", "usage"):
         from tugboat import recordhistory, taskreport
         from tugboat.strict_json import read_json_file
@@ -1872,6 +1916,15 @@ def _task(args: argparse.Namespace) -> int:
         for line in released.questions:
             print(line)
         return _offer_publish(address, "the handover note")
+    from tugboat import storyprogress
+
+    with storyprogress.activation(repo, address, args.key, args):
+        return _activate_task(args, repo, address)
+
+
+def _activate_task(args, repo, address):
+    from tugboat import taskstart
+
     if args.action == "resume":
         done = taskstart.resume(repo, address, args.key, checkout=args.checkout, worktree=args.worktree, login=args.login, session=args.session, surface=args.surface)
         for line in taskstart.render_resume(args.key, done, repo):
@@ -1893,7 +1946,8 @@ def _task(args: argparse.Namespace) -> int:
         return EXIT_OK
     _capture_task_prompts(started, address)
     _refresh_guidance(started.workspace, args)
-    return _offer_publish(address, "the claim" if len(started.written) == 2 else "the resume event")
+    label = "the claim" if len(started.written) == 2 else "the resume event" if started.earlier else "the start event"
+    return _offer_publish(address, label)
 
 
 def _refresh_guidance(repo, args):
@@ -2429,10 +2483,12 @@ def _acceptance(args: argparse.Namespace) -> int:
             if source is None:
                 raise TugError("choose the acceptance criteria source with tug-criteria-source first")
             try:
-                criteria, _ = acceptance.tracker_criteria(task_state.task, source, text)
+                criteria, notes = acceptance.tracker_criteria(task_state.task, source, text)
             except TugError:
                 acceptance.unavailable(repo, task_state.task)
                 raise
+            for note in notes:
+                print(f"Review the criteria source: {note}")
             print(acceptance.compare(repo, task_state, criteria, source=source))
             if notice := knowledge.criteria_watch_notice(
                 repo, _now.repo, task_state.task, taskstate.criteria_digest(criteria) if criteria else None,

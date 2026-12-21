@@ -89,7 +89,7 @@ def _session_task(repo: Path, address, payload: dict):  # noqa: ANN001, ANN201
     """Find this chat's latest explicit start/resume, never the machine's default task."""
     from datetime import datetime
 
-    from tugboat import brief, records, recordverify, taskstate
+    from tugboat import brief, recordverify, taskstate
 
     identity = session_identity(payload)
     if identity is None:
@@ -100,17 +100,8 @@ def _session_task(repo: Path, address, payload: dict):  # noqa: ANN001, ANN201
         return None
     kept, _ = taskstate.within_window(recordverify.load(address).listing.records)
     local = [item for item in kept if item.record["repo"].lower() == now.repo.lower()]
-    linked = [
-        item.record for item in local
-        if records.kind_of(item.record) == records.EVENT
-        and item.record["step"] in {records.STARTED, records.RESUMED}
-        and item.record["session"] == session and item.record["surface"] == surface
-        and item.record["machine"] == now.machine and item.record["author"].lower() == now.login.lower()
-    ]
-    if not linked:
-        return None
-    binding = linked[-1]  # within_window sorts by timestamp and record ID
-    if binding["branch"] != now.branch:
+    binding = taskstate.session_binding(local, now.login, now.machine, session, surface)
+    if binding is None or binding["branch"] != now.branch:
         return None
     state = taskstate.compute(local, binding["task"], now.repo, evidence_cutoff=taskstate.cutoff())
     if state is None:

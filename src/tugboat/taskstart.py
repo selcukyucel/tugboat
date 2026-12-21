@@ -21,8 +21,10 @@ Three rules:
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -31,6 +33,7 @@ from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.gitrun import GitError, git
 from tugboat.recordstore import Stored
+from tugboat.strict_json import canonical_json, read_json_file
 from tugboat.version import installed_version
 
 FIRST_ACTION = "Plan the work with the developer."
@@ -79,7 +82,7 @@ def _check_branch_name(repo: Path, name: str) -> None:
         raise TugError(f"the branch '{name}' exists already. Switch to it yourself, or give another name. Nothing was started.")
 
 
-def prepare_workspace(repo: Path, *, branch: str | None, worktree: str | None, base: str | None, default_branch: str | None) -> Path:
+def prepare_workspace(repo: Path, *, branch: str | None, worktree: str | None, base: str | None, default_branch: str | None, pending: Path | None = None) -> Path:
     """Make the branch or the worktree. Returns where the work happens. Never resets, stashes, or deletes."""
     if worktree and not branch:
         raise TugError("a worktree needs a branch of its own: pass --branch NAME too. Nothing was started.")
@@ -91,15 +94,26 @@ def prepare_workspace(repo: Path, *, branch: str | None, worktree: str | None, b
         target = Path(worktree).expanduser().resolve()
         if target.exists() and any(target.iterdir()):
             raise TugError(f"{target} exists and is not empty. Nothing was started.")
+    if pending:
+        # Record the intended base before Git changes the checkout. Only a matching HEAD can recover it.
+        from tugboat import taskreport
+
+        commit = git("rev-parse", "--verify", f"{start}^{{commit}}", cwd=repo)
+        taskreport.save(pending, canonical_json(commit))
+    if worktree:
         try:
             git("worktree", "add", "--quiet", "-b", branch, str(target), start, cwd=repo, timeout=60.0)
         except GitError as error:
+            if pending:
+                pending.unlink(missing_ok=True)
             raise TugError(f"Git could not make the worktree ({error.reason}). Nothing was started.") from error
         return target
     try:
         # Uncommitted changes come along. When they cannot, Git refuses and changes nothing.
         git("switch", "--quiet", "-c", branch, start, cwd=repo, timeout=60.0)
     except GitError as error:
+        if pending:
+            pending.unlink(missing_ok=True)
         raise TugError(f"Git could not switch to a new branch from {start} without touching your changes ({error.reason}). Nothing was started.") from error
     return repo
 
@@ -163,6 +177,73 @@ def _resume_record(
     }
 
 
+def _serialise(operation):
+    """Keep the claim lookup and workspace creation together across local sessions."""
+    @wraps(operation)
+    def locked(repo, address, *args, **kwargs):
+        from tugboat import paths, sync
+
+        with sync.hold_lock(paths.records_lock_file(address).with_suffix(".start.lock"), 30) as held:
+            if not held:
+                raise TugError("Another task start is in progress. Check tug status before retrying.")
+            return operation(repo, address, *args, **kwargs)
+    return locked
+
+
+def _linked(address: TeamRepoAddress, state: taskstate.TaskState, author: str, machine: str,
+            branch: str | None, session: str, surface: str) -> bool:
+    kept, _ = taskstate.within_window(recordverify.load(address).listing.records)
+    local = [item for item in kept if item.record["repo"].lower() == state.repo.lower()]
+    binding = taskstate.session_binding(local, author, machine, session, surface)
+    if not binding or binding["branch"] != branch or binding["task"] != state.task:
+        return False
+    return any(claim.machine == machine and claim.author.lower() == author.lower()
+               and datetime.fromisoformat(claim.at) <= datetime.fromisoformat(binding["at"])
+               for claim in state.claims)
+
+
+def _existing_workspace(repo: Path, state: taskstate.TaskState, author: str, machine: str,
+                        branch: str | None, worktree: str | None) -> Path | None:
+    """Only reuse the requested branch in this Git repository for a recorded local task."""
+    if not branch or not any(
+        item.record.get("branch") == branch and item.record.get("step") in (records.STARTED, records.RESUMED)
+        and item.record["machine"] == machine and item.record["author"].lower() == author.lower()
+        for item in state.history
+    ):
+        return None
+    return _matching_workspace(repo, branch, worktree)
+
+
+def _matching_workspace(repo: Path, branch: str, worktree: str | None) -> Path | None:
+    target = Path(worktree).expanduser().resolve() if worktree else repo
+    if not target.is_dir() or _ask(target, "symbolic-ref", "--quiet", "--short", "HEAD") != branch:
+        return None
+    common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
+    if _ask(target, "rev-parse", "--show-toplevel") != str(target.resolve()):
+        return None
+    root = _ask(repo, *common)
+    return target if root and root == _ask(target, *common) else None
+
+
+def _pending_start(repo, address, task, author, machine, branch, worktree, base, *, operation="start"):
+    """A receipt belongs to one Git checkout, user and requested operation."""
+    from tugboat import paths
+
+    target = Path(worktree).expanduser().resolve() if worktree else repo.resolve()
+    identity = [operation, str(repo.resolve()), str(target), task, author.lower(), machine, branch, base]
+    name = hashlib.sha256(canonical_json(identity).encode()).hexdigest()
+    return paths.stories_file(address).with_suffix(".starts") / name
+
+
+def _recover_workspace(repo: Path, branch: str | None, worktree: str | None, pending: Path) -> Path | None:
+    if branch and pending.is_file():
+        target = _matching_workspace(repo, branch, worktree)
+        if target and read_json_file(pending) == _ask(target, "rev-parse", "--verify", "HEAD^{commit}"):
+            return target
+    return None
+
+
+@_serialise
 def start(
     repo: Path,
     address: TeamRepoAddress,
@@ -207,13 +288,19 @@ def start(
     loaded = taskstate.load(address, story.task, remote.slug)
     others: tuple[taskstate.Claim, ...] = ()
     earlier = None
+    mine = False
     if loaded.state is not None:
         others = tuple(claim for claim in loaded.state.claims if not (claim.machine == machine and claim.author.lower() == author.lower()))
         mine = len(others) != len(loaded.state.claims)
         if mine and loaded.state.step is not None:
             earlier = TaskStateSummary(loaded.state.step, loaded.state.last_at)
 
-    workspace = prepare_workspace(repo, branch=branch, worktree=worktree, base=base, default_branch=entry.get("default_branch"))
+    pending = _pending_start(repo, address, story.task, author, machine, branch, worktree, base)
+    workspace = _existing_workspace(repo, loaded.state, author, machine, branch, worktree) if earlier else None
+    new_location = workspace is None and bool(branch)
+    workspace = workspace or _recover_workspace(repo, branch, worktree, pending)
+    if workspace is None:
+        workspace = prepare_workspace(repo, branch=branch, worktree=worktree, base=base, default_branch=entry.get("default_branch"), pending=pending)
     commit = _ask(workspace, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
     if commit is None:
         raise TugError("this repo has no commit yet, so a task cannot say where it starts.")
@@ -222,12 +309,13 @@ def start(
     current_branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
     if earlier is not None:
         written = ()
-        if session is not None:
+        if new_location or (session is not None and not _linked(address, loaded.state, author, machine, current_branch, session, surface)):
             event = _resume_record(
                 loaded.state, author=author, machine=machine, contract=contract, moment=datetime.now(timezone.utc),
                 branch=current_branch, commit=commit, session=session, surface=surface, revision=state_of_app["revision"],
             )
             written = (recordcheck.write(address, event),)
+        pending.unlink(missing_ok=True)
         return Started(workspace, current_branch, commit, written, others, earlier, tuple(questionstate.summary(loaded.questions)))
 
     moment = datetime.now(timezone.utc)
@@ -245,7 +333,10 @@ def start(
         "agent": {"produced": False, "files": []},
         "story": dict(story.story),
     }
-    written = (recordcheck.write(address, claim), recordcheck.write(address, event))
+    recordcheck.prepare(event)
+    written = () if mine else (recordcheck.write(address, claim),)
+    written += (recordcheck.write(address, event),)
+    pending.unlink(missing_ok=True)
     from tugboat import agentlines
 
     agentlines.clear(workspace)  # the task's lines are counted from its start
@@ -261,7 +352,10 @@ def render(key: str, started: Started, repo: Path) -> list[str]:
         lines.append(f"This machine started {key} before; its last step was {started.earlier.step or 'none'}, on {brief.when(started.earlier.last_at)}. {saved} `tug status` shows where it stopped.")
     else:
         lines.append(f"Started {key} in {where}, on {branch} at {started.commit[:12]}.")
-        lines.append(f"Written on this machine: a claim and the task's first event ({len(started.written)} records). The tracker was not changed.")
+        if len(started.written) == 1:
+            lines.append("Reused the existing claim and wrote the first task event. The tracker was not changed.")
+        else:
+            lines.append("Written on this machine: a claim and the task's first event (2 records). The tracker was not changed.")
     for claim in started.others:
         lines.append(f"Warning: {claim.author} on {claim.machine} holds this story too, since {brief.when(claim.at)}. A claim locks nothing: you can go on. Agree with them who does what.")
     return lines + list(started.questions)
@@ -437,6 +531,7 @@ def _go_to_branch(repo: Path, branch: str) -> str:
         raise TugError(f"Git could not switch to {branch} without touching your files ({error.reason}). Nothing was resumed.") from error
 
 
+@_serialise
 def resume(
     repo: Path,
     address: TeamRepoAddress,
@@ -472,8 +567,11 @@ def resume(
     others = tuple(claim for claim in state.claims if not (claim.machine == machine and claim.author.lower() == author.lower()))
 
     moved = None
-    workspace = repo
-    if worktree:
+    existing = _existing_workspace(repo, state, author, machine, state.branch, worktree) if holds and worktree else None
+    pending = _pending_start(repo, address, state.task, author, machine, state.branch, worktree, None, operation="resume")
+    recovered = _recover_workspace(repo, state.branch, worktree, pending) if worktree and not existing else None
+    workspace = existing or recovered or repo
+    if worktree and not (existing or recovered):
         if not state.branch:
             raise TugError("the task's records name no branch, so no worktree can be made for it. Nothing was resumed.")
         target = Path(worktree).expanduser().resolve()
@@ -483,12 +581,17 @@ def resume(
             raise TugError(f"the branch {state.branch} is neither on this machine nor on GitHub. Ask the previous holder to push it. Nothing was resumed.")
         exists_here = _ask(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{state.branch}") is not None
         args = ["worktree", "add", "--quiet", str(target), state.branch] if exists_here else ["worktree", "add", "--quiet", "--track", "-b", state.branch, str(target), f"origin/{state.branch}"]
+        from tugboat import taskreport
+
+        ref = f"refs/heads/{state.branch}" if exists_here else f"refs/remotes/origin/{state.branch}"
+        taskreport.save(pending, canonical_json(git("rev-parse", "--verify", f"{ref}^{{commit}}", cwd=repo)))
         try:
             git(*args, cwd=repo, timeout=60.0)
         except GitError as error:
+            pending.unlink(missing_ok=True)
             raise TugError(f"Git could not make the worktree ({error.reason}). Nothing was resumed.") from error
         workspace, moved = target, f"made the worktree {target} on {state.branch}"
-    elif checkout and state.branch and _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD") != state.branch:
+    elif not worktree and checkout and state.branch and _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD") != state.branch:
         moved = _go_to_branch(repo, state.branch)
 
     commit = _ask(workspace, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
@@ -499,13 +602,14 @@ def resume(
     branch = _ask(workspace, "symbolic-ref", "--quiet", "--short", "HEAD")
     written: tuple[Stored, ...] = ()
     new_claim = not holds or state.handover is not None
-    if new_claim or session is not None:
+    if new_claim or recovered or (session is not None and not _linked(address, state, author, machine, branch, session, surface)):
         moment = datetime.now(timezone.utc)
         event = _resume_record(
             state, author=author, machine=machine, contract=contract, moment=moment,
             branch=branch, commit=commit, session=session, surface=surface, revision=state_of_app["revision"],
         )
         if new_claim:
+            recordcheck.prepare(event)
             claim = _base_record(records.CLAIM, task, remote.slug, entry["platform"], author, machine, moment, contract=contract)
             written = (recordcheck.write(address, claim),)
         written += (recordcheck.write(address, event),)
@@ -513,6 +617,7 @@ def resume(
         from tugboat import agentlines
 
         agentlines.clear(workspace)  # this machine's lines are counted from here
+    pending.unlink(missing_ok=True)
     return Resumed(workspace, branch, commit, state.branch, state.commit, state.step, written, others, state.handover, moved, tuple(questionstate.summary(loaded.questions)))
 
 

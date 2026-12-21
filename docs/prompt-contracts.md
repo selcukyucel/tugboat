@@ -23,6 +23,41 @@ Run `tug task route review-change` to identify the analysis skill.
 Routing never starts a task or authorises a write.
 The tests cover structured intent selection. Live language interpretation remains unmeasured.
 
+## Story routing
+
+`storyflow.route` supplies the transition for `tug task flow INTENT`.
+Without `--request`, the command previews the next event without changing files.
+Only an explicit development request uses saved progress. The host selects intent from the user’s request.
+The current event names the state, owner, missing inputs, next event and revision.
+
+1. Run `tug task flow start --key SHOP-123 --request new --checkout current` for a new start.
+2. Use `resume` for existing work. Include `--source VERSION` when tracker and linked evidence have a verified revision.
+3. Continue with `tug task flow INTENT --key KEY --request ID` and the event options below.
+
+| Event | Options or command |
+|---|---|
+| assess | `--checked REVISION --readiness RESULT` for ready, gap, unavailable or blocked |
+| decide | `--decided REVISION --decision accept` or `--decided REVISION --decision defer` |
+| choose-checkout | `--checkout current`, `--checkout switch` for resume, or `--checkout FOLDER` for a worktree. Include `--branch NAME` for new branches. |
+| start or resume | Run the matching task command with `--request ID`, the chosen location and this chat’s session options. |
+| compare | `--evidence -` with [story and discussion metadata](../src/tugboat/skills/tug-pick-story/SKILL.md#comparison-in-the-task-checkout) and original criteria |
+| confirm-scope | `--approved REVISION` only after the developer agrees to the exact changes |
+| plan or stop | Follow the reported outcome. |
+
+After interruption, use `--request current` with the same key and intent.
+The first response for each developer question sets `prompt` to true. A retry keeps the question pending without repeating it.
+A matching verified source and policy can reuse a readiness assessment. Each new request needs its own decisions.
+The latest request replaces the previous request for that story in the same Git repository.
+The local file under Tugboat’s stories directory records checkout choices, decisions, synced policy and input hashes.
+It contains no story text, comments or session ID. A lock protects updates. Each comparison saves progress separately.
+New evidence invalidates old approval. The revision covers the request, selected location, source, policy and exact comparison inputs.
+An identifier cannot prove human agreement. The agent must obtain that agreement directly.
+The existing comment confirmation procedure applies independently to every requested post.
+A pending start receipt identifies the intended checkout and commit until the first task event succeeds.
+After interruption, Git must confirm the same repository, target path, branch and commit before reuse.
+
+Run `uv run python -m unittest discover -s tests -p 'test_story*.py'` to check routing and saved progress.
+
 ## Inspect a historical task
 
 1. Run `tug task report KEY` with the task key.

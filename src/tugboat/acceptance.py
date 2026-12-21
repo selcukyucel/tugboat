@@ -76,12 +76,15 @@ def _block(lines: list[str], name: str) -> tuple[list[str] | None, str | None]:
     """
     wanted = _name(name)
     titles = _titles(lines)
-    match = next((item for item in titles if _name(item[2]) == wanted), None)
-    if match is None:
-        match = next((item for item in titles if _name(item[2]) and (wanted.startswith(_name(item[2])) or _name(item[2]).startswith(wanted))), None)
-    if match is None:
+    matches = [item for item in titles if _name(item[2]) == wanted]
+    if not matches:
+        matches = [item for item in titles if _name(item[2]) and
+                   (wanted.startswith(_name(item[2])) or _name(item[2]).startswith(wanted))]
+    if not matches:
         return None, None
-    index, level, title = match
+    if len(matches) > 1:
+        raise DataError("Multiple headings match the criteria source. Resolve the ambiguity with tug-criteria-source.")
+    index, level, title = matches[0]
     block = []
     for rest in lines[index + 1 :]:
         other = _HEADING.match(rest)
@@ -141,7 +144,10 @@ def extract(text: str, source: dict[str, str]) -> tuple[list[str], list[str]]:
     if kind == "field":
         return _bounded(_items(lines)), notes  # the agent handed the field's value
     if kind == "task-list" and _name(name) == "body":
-        block, title = lines, name
+        headings = _titles(lines)
+        if any(_name(title) == "body" for _, _, title in headings):
+            raise DataError("The Body heading conflicts with unheaded tasks. Resolve the source with tug-criteria-source.")
+        block, title = lines[:headings[0][0]] if headings else lines, name
     else:
         block, title = _block(lines, name)
     if block is None:
@@ -149,6 +155,10 @@ def extract(text: str, source: dict[str, str]) -> tuple[list[str], list[str]]:
     if title is not None and _name(title) != _name(name):
         notes.append(f"the criteria were found under \"{title}\", and the project profile names \"{name}\"")
     if kind == "task-list":
+        # Discovery treats every heading, including a nested heading, as a new task list.
+        headings = _titles(block)
+        if headings:
+            block = block[:headings[0][0]]
         found = _items(block, tasks_only=True)
         if not found:
             found = _items(block) if any(_ITEM.match(line) for line in block) else []
@@ -225,20 +235,30 @@ def unavailable(repo: Path, task: dict[str, str]) -> None:
         _save_observation(_observation_file(repo, task), {"at": previous.at, "digest": previous.digest})
 
 
-def compare(repo: Path, state: taskstate.TaskState, criteria: list[str], *, source: dict[str, str] | None = None) -> str:
+def compare(repo: Path, state: taskstate.TaskState, criteria: list[str], *, source: dict[str, str] | None = None, changes: list[str] | None = None) -> str:
     """Remember the last read in this checkout. Never retain the supplied story text here."""
     try:
-        previous = observation(repo, state.task)
+        path = _observation_file(repo, state.task)
+        prior = require_object(read_json_file(path), "criteria observation") if path.exists() else {}
+        previous = _criteria_read(prior) if prior else None
     except DataError:
         previous = None  # A fresh read can repair a damaged local comparison file.
     digest = taskstate.criteria_digest(criteria)
     report = next((item.record for item in reversed(state.history) if item.record.get("report") == records.ACCEPTANCE), None)
     accepted = taskstate.criteria_digest(item["text"] for item in report["criteria"]) if report else None
     at = datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
-    _save_observation(_observation_file(repo, state.task), {
-        "at": at, "digest": digest, "source": source, "exact": proof.source_digest(source, criteria), "items": [taskstate.criteria_digest([text]) for text in criteria],
+    exact = proof.source_digest(source, criteria)
+    _save_observation(path, {
+        "at": at, "digest": digest, "source": source, "exact": exact, "items": [taskstate.criteria_digest([text]) for text in criteria],
     })
-    if previous and previous.digest != digest:
+    different = previous is not None and previous.digest != digest
+    if changes is not None:
+        # The development flow also needs changes that normalised comparisons ignore.
+        if previous and prior.get("exact") not in (None, exact):
+            different = True
+        if different or (not previous and accepted is not None and accepted != digest):
+            changes.append("criteria")
+    if different:
         result = "Warning: acceptance criteria changed since the previous read. Review the scope."
     elif previous:
         result = "No change since the previous read."

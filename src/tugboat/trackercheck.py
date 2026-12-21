@@ -168,3 +168,54 @@ def diagnose(profile: dict[str, Any], data: object) -> tuple[bool, str]:
         lines.append("No scopes tested.")
     lines.append("Some checks failed or remain unverified." if problems else "All supplied read checks passed.")
     return not problems, "\n".join(lines)
+
+
+def criteria_candidates(data: object) -> dict:
+    """Describe only the supplied plausible fields and sections. Never change the profile."""
+    from tugboat import acceptance, jira
+
+    item = require_object(data, "criteria sample")
+    require_exact_fields(item, required=frozenset({"fields", "description", "complete"}), label="criteria sample")
+    complete = require_bool(item["complete"], "complete")
+    candidates = []
+
+    def visible(value):
+        if value is None or isinstance(value, str):
+            return value
+        return jira.document_text(require_object(value, "rich text"), source="task-list")
+
+    def add(kind, name, value, identifier=None):
+        lines = [] if value is None else [line for line in value.splitlines() if line.strip()]
+        status = "unavailable" if value is None else "present" if lines else "empty"
+        candidates.append({"kind": kind, "name": name, "id": identifier, "status": status,
+                           "excerpt": [line[:200] for line in lines[:2]]})
+
+    fields = [require_object(entry, "candidate field") for entry in require_list(item["fields"], "fields", maximum=300)]
+    metadata = _fields([{k: v for k, v in entry.items() if k != "value"} for entry in fields])
+    for field, entry in zip(metadata, fields):
+        add("field", field.label, visible(entry.get("value")), field.identifier)
+
+    body = visible(item["description"])
+    if body is None:
+        complete = False
+    lines = (body or "").splitlines()
+    headings = acceptance._titles(lines)
+    start, name = 0, "body"
+    for end, _, title in [*headings, (len(lines), None, "")]:
+        block = lines[start:end]
+        tasks = [line for line in block if acceptance._TASK.match(line)]
+        if start and (not tasks or any(line.strip() and not acceptance._TASK.match(line) for line in block)):
+            add("section", name, "\n".join(block))
+        if tasks:
+            add("task-list", name, "\n".join(tasks))
+        start, name = end + 1, title
+
+    if len(candidates) > 1:
+        state = "ambiguous"
+    elif not complete or any(c["status"] == "unavailable" for c in candidates):
+        state = "unavailable"
+    elif not candidates or candidates[0]["status"] == "empty":
+        state = "missing"
+    else:
+        state = "single"
+    return {"state": state, "complete": complete, "candidates": candidates}

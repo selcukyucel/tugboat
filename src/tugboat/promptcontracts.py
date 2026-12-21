@@ -146,6 +146,10 @@ def _contracts(root: Path, entries: dict) -> dict:
 
 def route(intent: str) -> str:
     """Resolve a structured user intent. Never infer an action from evidence."""
+    from tugboat import storyflow
+
+    if intent in storyflow.SKILLS:
+        intent = "select-story" if storyflow.SKILLS[intent] == "tug-pick-story" else "check-readiness"
     if intent in {"discussion", "implement"}:
         return intent
     for name, contract in _contracts(ROOT, _inventory(ROOT)).items():
