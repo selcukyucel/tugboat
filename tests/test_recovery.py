@@ -63,7 +63,7 @@ class RecoveryTests(CheckpointCase):
             self.assertIn(expected, text)
         self.assertNotIn("confidential value", target.with_suffix(".changes").read_text() + text)
         self.assertNotIn("New fee wording", text)
-        self.assertIn("FeeTests.testRow passed.", text)
+        self.assertIn("Earlier evidence: The fee is visible.", text)
         self.assertIn("Current criterion 1", text)
         for n in range(31):
             storychanges.compare(self.address, profile.approved(self.clone), KEY, {"key": KEY, "description": str(n)})
