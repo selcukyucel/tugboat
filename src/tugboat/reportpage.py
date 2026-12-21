@@ -223,10 +223,20 @@ def _count(number: int, one: str, many: str) -> str:
 def _criteria_table(criteria: Sequence[Mapping[str, Any]]) -> Table:
     from tugboat.acceptance import citation
 
-    return Table(
-        ("Criterion", "Status", "Evidence"),
-        tuple((item["text"], _CRITERION_WORDS.get(item["status"], item["status"]), " ".join(filter(None, (item["evidence"], citation(item))))) for item in criteria),
-    )
+    rows = []
+    for item in criteria:
+        status = item["status"]
+        if status == records.MET and (not item.get("reference") or item.get("gap")):
+            status = records.UNVERIFIED
+        evidence = [item["evidence"], citation(item)]
+        if item.get("id"):
+            evidence.insert(0, f"Criterion ID {item['id']}.")
+            if not item.get("reference"):
+                evidence.append("No resolved evidence. Tested build and environment unknown.")
+            elif item["reference"]["kind"] == "static":
+                evidence.append("Static inspection only. No runtime environment.")
+        rows.append((item["text"], _CRITERION_WORDS.get(status, status), " ".join(filter(None, evidence))))
+    return Table(("Criterion", "Status", "Evidence"), tuple(rows))
 
 
 def _list_or_none(title: str, items: Sequence[str]) -> list[Block]:
@@ -240,6 +250,8 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
         rows = tuple((item["name"], item["status"], "" if item["seconds"] is None else f"{item['seconds']} s", item["summary"] or "") for item in checks)
         return [Text(f"Result: {records.overall([item['status'] for item in checks])}."), Table(("Check", "Result", "Time", "What it said"), rows)]
     if kind == records.ANALYSIS:
+        from tugboat.checkpoint import finding_id
+
         found = report["findings"]
         blocks: list[Block] = [Text(f"Result: {report['status']}. {_count(len(found), 'finding', 'findings')}.")]
         if report["reason"]:
@@ -250,6 +262,7 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
                 for item in found
             )
             blocks.append(Table(("Severity", "Finding", "Where", "Rule", "Detail"), rows))
+            blocks.append(Text("Finding IDs in order — " + ", ".join(map(finding_id, found))))
         if review := report.get("review"):
             from tugboat import reviewcontract
 
@@ -288,7 +301,7 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
         if report["blocked_reason"]:
             blocks.append(Text(f"Result: blocked. {report['blocked_reason']}"))
         else:
-            met = sum(item["status"] == records.MET for item in criteria)
+            met = sum(item["status"] == records.MET and bool(item.get("reference")) and not item.get("gap") for item in criteria)
             blocks += [Text(f"{met} of {_count(len(criteria), 'criterion', 'criteria')} met."), _criteria_table(criteria)]
         blocks.append(Text("This report grants no product acceptance. A criterion is met only on the evidence named beside it; a passing build or a clean analysis is no such evidence. Accepting the story is the developer's and QA's call."))
         return blocks
@@ -304,7 +317,17 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
             blocks.append(Table(("Check", "Result", "GitHub said"), tuple((item["name"], item["status"], item["conclusion"]) for item in checks)))
         return blocks
     blocks = [Heading(2, "What changed"), Bullets(tuple(report["changes"])), Heading(2, "Acceptance criteria")]
-    blocks.append(_criteria_table(report["criteria"]) if report["criteria"] else Text("None named."))
+    if source := report.get("source"):
+        blocks.append(Text(f"Tracker source {source['kind']} {source['name']} · {report['source_digest']}. "
+                           f"Test evidence applies to commit {report['commit']}. The installation build is a separate suggestion."))
+    blocks.append(_criteria_table(report["criteria"]) if report["criteria"] else Text(report.get("blocked_reason") or "None named."))
+    if report.get("source"):
+        blocks += [Heading(2, "Test procedure"),
+                   Text("Preconditions — confirm the installation build matches the candidate. Set the listed flags. Record the device and OS."),
+                   Text("Steps — reproduce each change under the same conditions as the cited test. Run the exploratory tests separately."),
+                   Text("Expected outcomes — compare actual behaviour with each original criterion. Record failures and blocked paths by criterion ID.")]
+        failed = [item["text"] for item in report["criteria"] if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}]
+        blocks += _list_or_none("Failed, blocked or unverified paths", failed)
     blocks += _list_or_none("Risk areas", report["risks"])
     blocks += _list_or_none("Suggested exploratory tests", report["exploratory_tests"])
     blocks += [Heading(2, "Build"), Text(report["build"] or "None named.")]

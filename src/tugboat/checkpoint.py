@@ -57,6 +57,23 @@ class View(NamedTuple):
     delegation_lines: tuple[str, ...] = ()
     criteria: tuple[dict, ...] = ()
     review: dict | None = None
+    state: Any = None
+    verification: str | None = None
+    fingerprint: str = ""
+
+
+def finding_id(finding):
+    from tugboat.taskreport import identity
+
+    return "F-" + identity(finding)[:16]
+
+
+def pending(view):
+    """The stored question identifies both the evidence and this particular decision."""
+    if view.state.pending_choice != question(view):
+        return None
+    return next((item.record["id"] for item in reversed(view.state.history)
+                 if item.record.get("step") == records.CHECKPOINT), None)
 
 
 def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
@@ -67,7 +84,7 @@ def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
 
 def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     """The checkpoint of the task this machine holds, for the commit that is checked out."""
-    from tugboat import acceptance, capture, decisions, detect, paths, recordstore, risks, taskstate
+    from tugboat import acceptance, capture, decisions, delegation, detect, paths, recordstore, risks, taskstate
     from tugboat.gitrun import git
 
     commit = git("rev-parse", "HEAD", cwd=repo)
@@ -76,7 +93,16 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
         rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, state.task["key"]), same_content=taskstate.same_content_in(repo),
         evidence_cutoff=taskstate.cutoff(),
     )  # fmt: skip
-    results = {result.name: result for result in (current.results if current else ())}
+    if current is None:
+        raise TugError("The task history is unavailable. Resume the task before checking the candidate.")
+    results = {}
+    for result in current.results:
+        if result.current and (result.kind == records.CHECKS or result.name in {"build", "test", "lint", "analysis", "acceptance"}):
+            try:
+                delegation.validate_result(_report(current, result), result, current.task, now.repo, commit)
+            except TugError as error:
+                result = result._replace(stale=(str(error),))
+        results[result.name] = result
     reports: dict[str, Any] = {}
     missing = []
     checks = [result for result in results.values() if result.kind == records.CHECKS or result.name in {"build", "test", "lint"}]
@@ -97,6 +123,9 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
         except TugError as error:
             reports["acceptance"] = reports["acceptance"]._replace(stale=(str(error),))
             missing.append("acceptance")
+    if reports["acceptance"]:
+        results["acceptance"] = reports["acceptance"]
+    current = current._replace(results=tuple(results.values()))
     unmet = tuple(f"{item['status']}: {item['text']} {item.get('gap') or ''}".strip() for item in (acceptance_report or {}).get("criteria", []) if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}) if acceptance_report and reports["acceptance"].current else ()
 
     statuses = [result.status for result in checks if result.current] + [reports[name].status for name in ("analysis", "acceptance") if reports[name] is not None and reports[name].current]
@@ -106,7 +135,7 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     security = verification = None
     criteria = tuple((acceptance_report or {}).get("criteria", []))
     if not missing:
-        from tugboat import acceptanceverify, analysis, delegation, hostfiles, reviewplan, securityreview
+        from tugboat import acceptanceverify, analysis, hostfiles, reviewplan, securityreview
         from tugboat.gitrun import GitError
 
         entry = hostfiles.repo_entry(repo, address)
@@ -164,17 +193,25 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     )
     unpublished = len(recordstore.unpublished(address))
     exceptions = risks.lines(address, state.task, now.repo, commit, checkout=repo)
+    from tugboat.taskreport import identity
+
+    changes = git("diff", "--no-ext-diff", "--no-textconv", "--full-index", "HEAD", "--", cwd=repo)
+    fingerprint = identity([now.repo, state.task, commit, identity(changes), now.team_repo_revision, reports,
+                            findings, criteria, review_plan, snapshot, exceptions, drafts])
     return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit,
                 tuple(exceptions), review_plan, snapshot, tuple(proof), criteria,
-                analysis_report.get("review") if analysis_report and reports["analysis"].current else None)
+                analysis_report.get("review") if analysis_report and reports["analysis"].current else None,
+                current, verification.status if verification else None, fingerprint)
 
 
 def question(view: View) -> str:
     """The question the developer owes an answer to, as the checkpoint record keeps it."""
     if view.recommended is None:
-        return f"Run the missing reports first: {view.reason}."
-    others = ", ".join(WORDS[choice] for choice in view.alternatives)
-    return f"Recommended: {WORDS[view.recommended]}, because {view.reason}. Or: {others}."[:500]
+        prompt = f"Run the missing reports first: {view.reason}. Inspect or name one repair."
+    else:
+        others = ", ".join(WORDS[choice] for choice in view.alternatives)
+        prompt = f"Recommended: {WORDS[view.recommended]}, because {view.reason}. Or: {others}."
+    return f"{prompt[:420]} [evidence {view.fingerprint}]"
 
 
 def render(view: View) -> list[str]:
@@ -194,6 +231,14 @@ def render(view: View) -> list[str]:
             lines.append(f"  {label.capitalize()}: {'stale' if not result.current else result.status}{f'. {one_line(result.summary, 200)}' if result.summary else ''}")
             if result.stale:
                 lines.append("  Reason: " + " and ".join(result.stale))
+    for result in [*(checks or []), view.reports["analysis"], view.reports["acceptance"]]:
+        if result:
+            reason = " and ".join(result.stale) or f"current for {result.commit[:12]} under policy {result.team_repo_revision[:12]}"
+            lines.append(f"  {result.name} evidence {result.report or 'unavailable'} — {reason}")
+    if pending(view):
+        lines.append("  The previous question still awaits your choice.")
+    elif view.state.pending_choice:
+        lines.append("  Evidence changed. The previous question has expired.")
     lines.extend("  " + line for line in view.review_plan)
     lines.extend("  " + line for line in view.exceptions)
     if view.review:
@@ -212,6 +257,7 @@ def render(view: View) -> list[str]:
         line = f":{finding['line']}" if finding["line"] else ""
         where = f" ({finding['path']}{line})" if finding["path"] else ""
         lines.append(f"  Finding {number}, {finding['severity']}: {one_line(finding['title'], 160)}{where}")
+        lines.append(f"    ID {finding_id(finding)}")
         if "next_check" in finding:
             from tugboat.reviewcontract import EXTRA
 
@@ -229,6 +275,14 @@ def render(view: View) -> list[str]:
     else:
         lines.append(f"Recommended: {WORDS[view.recommended]}, because {view.reason}.")
         lines.append("Or: " + "; ".join(WORDS[choice] for choice in view.alternatives) + ".")
+    if view.missing:
+        lines.append(f"Earlier findings remain in `tug task report {view.task['key']}`.")
+        steps = {"checks": "tug checks run", "analysis": "tug-analyse-code", "acceptance": "tug-acceptance-report"}
+        lines.append(f"Next: {steps[view.missing[0]]}. Reopen the checkpoint before repeating another step.")
+    if view.recommended != "leave-unchanged" or view.findings or view.exceptions:
+        lines.append("Residual risk: findings, exceptions and gaps listed above remain open. A choice cannot clear them.")
+    else:
+        lines.append("Residual risk: behaviour outside the tested scope remains unknown.")
     if view.unpublished:
         lines.append(f"Records waiting to be published: {view.unpublished}. `tug records publish` publishes them after the developer says yes.")
     for draft in view.drafts:
@@ -237,13 +291,15 @@ def render(view: View) -> list[str]:
     return lines
 
 
-def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa: ANN001
+def save_question(address, state, now, view: View, repo: Path) -> str:  # noqa: ANN001
     """Keep the open question in a checkpoint record, so that the brief shows it in later sessions too."""
     from tugboat import recordcheck, taskstate, teamcopy
     from tugboat.taskstart import _base_record
 
-    if view.recommended is None or state.step is None:
-        return
+    if previous := pending(view):
+        return previous
+    if state.step is None:
+        raise TugError("Start or resume this task before choosing.")
     saved = taskstate.checkpoint_state(state)
     saved["pending_choice"] = question(view)
     event = {
@@ -266,6 +322,7 @@ def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa:
 
     taskreport.refresh(address, event, repo=repo, notes=(*view.exceptions, *view.delegation_lines))
     questions.remember(address, event, now.contract)
+    return event["id"]
 
 
 def _branch(repo: Path) -> str | None:
@@ -279,10 +336,15 @@ def _branch(repo: Path) -> str | None:
 
 def is_a_choice(said: str) -> bool:
     """False for words that choose nothing: nothing at all, a greeting, a thank-you, a bare yes or ok."""
-    return records.explicit_answer(said)
+    import re
+
+    return records.explicit_answer(said) and not re.fullmatch(
+        r"(?:[\W_]*(?:ok(?:ay)?|yes|sure|thanks?|thank you|hello|hi|hey|please|go ahead|sounds good))+[\W_]*",
+        said, re.IGNORECASE,
+    )
 
 
-def choose(repo: Path, address, state, now, view: View, choice: str, *, said: str, finding: int | None = None, detail: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
+def choose(repo: Path, address, state, now, view: View, choice: str, *, said: str, snapshot: str, finding: str | int | None = None, detail: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
     """Record the developer's choice. Raises TugError when what was said chooses nothing, or the choice is not complete."""
     from tugboat import recordcheck, teamcopy
     from tugboat.taskstart import _base_record
@@ -293,14 +355,23 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
         raise TugError("what the developer said chooses nothing: silence, a greeting, or a bare yes is no choice. Ask again, and wait.")
     if view.recommended is None and choice not in {"inspect-findings", "fix-findings"}:
         raise TugError(f"the reports are not all current for this commit ({view.reason}). Run them, then the checkpoint again.")
-    note = detail
+    if not snapshot or snapshot != pending(view):
+        raise TugError("The displayed checkpoint is missing, changed or already answered. Run `tug checkpoint show` again.")
+    if choice != "fix-findings" and finding is not None:
+        raise TugError("Only a repair can select a finding.")
+    note = detail.strip() if detail else None
+    binding = f"Checkpoint {snapshot}"
     if choice == "fix-findings":
-        if finding is None and not detail:
+        if (finding is not None) == bool(note):
             raise TugError("a repair covers one correction: name the finding with --finding N, or the one problem with --detail.")
         if finding is not None:
-            if not 1 <= finding <= len(view.findings):
+            matches = [n for n, item in enumerate(view.findings, 1)
+                       if str(finding) in {str(n), finding_id(item)}]
+            if len(matches) != 1:
                 raise TugError(f"there is no finding {finding}. The checkpoint lists {len(view.findings)}.")
+            finding = matches[0]
             picked = view.findings[finding - 1]
+            binding += f" {finding_id(picked)}"
             note = f"finding {finding}: {picked['title']}"
         next_action = f"Fix {note}, and nothing else. Commit it, then run the checks, the code analysis, and the acceptance report again. Repeat all required independent reviews before the next checkpoint."
     else:
@@ -321,7 +392,7 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
         "results": [],
         "next_action": next_action[:500],
         "agent": {"produced": False, "files": []},
-        "choice": {"selected": choice, "detail": (note or None) and note[:500]},
+        "choice": {"selected": choice, "detail": (binding + (f" — {note}" if note else ""))[:500]},
     }
     recordcheck.write(address, event)
     from tugboat import taskreport

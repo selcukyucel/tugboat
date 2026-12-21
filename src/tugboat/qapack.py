@@ -36,7 +36,6 @@ from tugboat.validate import require_exact_fields, require_list, require_object
 PAGES = "reports"
 FIELDS = frozenset({"changes", "risks", "exploratory_tests", "build", "feature_flags"})
 MAX_RISKS = 30
-ACCEPTANCE_RESULT = "acceptance"
 _STATUS_WORDS = {records.FAILED: "failed", records.BLOCKED: "blocked", records.UNTESTED: "untested"}
 
 
@@ -62,21 +61,17 @@ def _ask(repo: Path, *args: str) -> str | None:
 
 def facts(repo: Path, address, key: str | None, default_branch: str | None) -> Facts:  # noqa: ANN001
     """The candidate's facts. Raises TugError when no pack can be made for it."""
-    from tugboat import acceptance, analysis, checkrun, paths, taskstate
+    from tugboat import analysis, checkrun, checkpoint
 
     found = checkrun.held_task(repo, address, key)
     if found is None:
         raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
     held, now = found
-    if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
+    if git("status", "--porcelain", "--untracked-files=no", cwd=repo):
         raise TugError("tracked files have changes that are not committed. A pack describes a commit: commit first, then make it.")
-    commit = git("rev-parse", "HEAD", cwd=repo)
-    state = taskstate.compute(
-        held.history, held.task, now.repo, observed=acceptance.observation(repo, held.task), commit=commit, team_repo_revision=now.team_repo_revision,
-        rules_changed=taskstate.rules_changed_in(paths.team_repo_clone(address), now.platform, held.task["key"]), same_content=taskstate.same_content_in(repo),
-        evidence_cutoff=taskstate.cutoff(),
-    ) or held  # fmt: skip
-    accepted = next((result for result in state.results if result.name == ACCEPTANCE_RESULT and result.kind == records.ACCEPTANCE), None)
+    view = checkpoint.build(repo, address, held, now)
+    state, commit = view.state, view.commit
+    accepted = view.reports["acceptance"]
     if accepted is None:
         raise TugError("there is no acceptance report for this task yet. The pack takes each criterion's status and evidence from it: run the skill `tug-acceptance-report` first.")
     if not accepted.current:
@@ -84,14 +79,18 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     report = next((item.record for item in state.history if item.record["id"] == accepted.report), None)
     if report is None:
         raise TugError("the acceptance report's record is not on this machine. Run the skill `tug-acceptance-report` again first.")
-    acceptance.revalidate(repo, address, state, report)
     base = analysis.candidate_base(repo, state, default_branch)
     listed = _ask(repo, "diff", "--name-only", "--no-renames", base, "HEAD") if base else None
     files = tuple(path for path in (listed or "").splitlines() if path)
-    from tugboat import assumptions, risks
+    from tugboat import assumptions
 
-    reviews = risks.lines(address, state.task, now.repo, commit, checkout=repo)
+    reviews = [f"Independent acceptance verification: {view.verification or 'unavailable'}.",
+               f"Acceptance report {report['id']}.", *view.exceptions]
+    if view.missing:
+        reviews.append(view.reason)
     reviews.extend(assumptions.alerts(repo, address, held.task["key"]))
+    reviews.extend(f"{checkpoint.finding_id(item)} {item['severity']} — {item['title']}" for item in view.findings)
+    reviews.extend(view.review_plan)
     return Facts(state, now, commit, base, files, report, tuple(state.results), tuple(reviews))
 
 
@@ -143,7 +142,9 @@ def _risks_from_results(found: Facts) -> list[str]:
         if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}:
             lines.append(f"Criterion {number} is {item['status'].replace('-', ' ')}: {item['text']}")
     lines.extend(found.reviews)
-    return [line if len(line) <= 300 else line[:297] + "..." for line in lines]
+    from tugboat.brief import one_line
+
+    return [one_line(line, 300) for line in lines]
 
 
 def build_report(found: Facts, given: object, *, branch: str | None, session: str | None, surface: str | None, team_repo_revision: str) -> dict[str, Any]:
@@ -154,7 +155,10 @@ def build_report(found: Facts, given: object, *, branch: str | None, session: st
     require_exact_fields(written, required=FIELDS, label="the pack")
     theirs = require_list(written["risks"], "the pack risks", maximum=MAX_RISKS)
     # Tugboat's lines first: when there are too many, the agent's are cut, never the facts.
-    risks = (_risks_from_results(found) + list(theirs))[:MAX_RISKS]
+    facts = _risks_from_results(found)
+    if len(facts) > MAX_RISKS:
+        facts = facts[:MAX_RISKS - 1] + ["Additional limitations omitted. Inspect the criteria and checkpoint before handoff."]
+    risks = (facts + list(theirs))[:MAX_RISKS]
     state, now = found.state, found.now
     author = now.login or state.claims[0].author
     report = {
@@ -178,15 +182,18 @@ def build_report(found: Facts, given: object, *, branch: str | None, session: st
 
 def record(repo: Path, address, found: Facts, given: object, *, session: str | None = None, surface: str | None = None) -> tuple[str, Path]:  # noqa: ANN001
     """Record the pack and write its pages. Returns a sentence and the Markdown page, which is what would be posted."""
-    from tugboat import acceptance, recordcheck, reportpage, teamcopy
+    from tugboat import acceptance, recordcheck, reportpage, taskreport, teamcopy
 
-    acceptance.revalidate(repo, address, found.state, found.acceptance)
+    acceptance.revalidate(repo, address, found.state, found.acceptance, handoff=True)
+    if git("status", "--porcelain", "--untracked-files=no", cwd=repo):
+        raise TugError("Tracked files changed. Commit the changes before preparing the handoff.")
 
     try:
         report = build_report(found, given, branch=_ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD"), session=session, surface=surface, team_repo_revision=teamcopy.read_state(repo)["revision"])
     except DataError as error:
         raise TugError(f"the pack was not recorded: {error}") from error
     stored = recordcheck.write(address, report)
+    taskreport.refresh(address, stored.record, repo=repo)
     pages = apprepo.local_folder(repo) / PAGES
     pages.mkdir(parents=True, exist_ok=True)
     stem = f"qa-pack-{found.commit[:12]}"
@@ -196,5 +203,5 @@ def record(repo: Path, address, found: Facts, given: object, *, session: str | N
     counts = f"{len(report['criteria'])} criteria, {len(report['risks'])} risk areas, {len(report['exploratory_tests'])} exploratory tests"
     return (
         f"Recorded the QA pack of {found.state.task['key']} at commit {found.commit[:12]}: {counts}. "
-        "It is on this machine; `tug records publish` publishes it with the task's other records, and it reaches the story only as a comment the developer confirms."
+        "It is on this machine; `tug records publish` publishes it with the task's other records, and only the developer can post the reviewed draft manually."
     ), markdown

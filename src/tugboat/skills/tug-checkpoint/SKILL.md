@@ -9,9 +9,10 @@ The developer decides what happens next. You show them the reports and one recom
 
 ## Steps
 
-1. Run `tug checkpoint show`. Show missing or stale reports. Offer inspection or one named repair while reports are incomplete. Repeat the missing steps before offering other choices.
+1. Run `tug checkpoint show`. Show missing or stale reports. Offer inspection or one named repair while reports are incomplete. Refresh only the first invalid prerequisite. Check again after each refresh. Use checks, analysis, acceptance and required independent reviews in that order.
+   Stop if a prerequisite stays unavailable. Explain the blocker and the next action. Never repeat a blocked run without a change.
 
-2. Show the developer what it printed, in short sentences: each report's result, the findings by number, the criteria that are not met, the recommendation with its reason, and the other choices:
+2. Show the developer what it printed, in short sentences: each report's result, the findings by number and stable ID, remaining risks, the criteria that are not met, the recommendation with its reason, and the other choices:
    - inspect the findings
    - fix one finding
    - leave the code unchanged
@@ -22,11 +23,13 @@ The developer decides what happens next. You show them the reports and one recom
 
 3. When they answer:
    - Only an explicit choice counts. Silence, a greeting, "ok", or a thank-you chooses nothing: ask again later, and do nothing meanwhile.
-   - Record it with their own words:
+   - Match their words to exactly one displayed action and repair target. Clarify conflicting answers.
+   - Replace ID with the displayed checkpoint ID. Use their exact words.
+   - If the checkpoint changed, show the new results. Never transfer the answer to a new ID.
 
      ```sh
-     tug checkpoint choose fix-findings --finding 2 --said "<what they said>"
-     tug checkpoint choose leave-unchanged --said "<what they said>"
+     tug checkpoint choose fix-findings --finding 2 --snapshot ID --said "<what they said>"
+     tug checkpoint choose leave-unchanged --snapshot ID --said "<what they said>"
      ```
 
 4. Then act on the choice, and only on it:

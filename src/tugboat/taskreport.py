@@ -142,7 +142,7 @@ def _stage(record):
 
 def _details(record, detail):
     stage = _stage(record)
-    if record.get("report") in (records.ANALYSIS, records.CHECKS, records.ACCEPTANCE):
+    if record.get("report") in (records.ANALYSIS, records.CHECKS, records.ACCEPTANCE, records.QA_PACK):
         yield from reportpage._body(record)
     if stage == records.ANALYSIS:
         if not detail:
@@ -177,7 +177,7 @@ def _details(record, detail):
 
 
 def _reviews(address, record):
-    from tugboat import delegation
+    from tugboat import checkpoint, delegation
 
     try:
         reviews = delegation.historical_reviews(address, record)
@@ -201,7 +201,7 @@ def _reviews(address, record):
     for number, finding in enumerate(result.findings, 1):
         location = finding["path"] + (f":{finding['line']}" if finding["line"] else "")
         yield Heading(4, f"Security finding {number} · {finding['severity']} · {clean(finding['title'])}")
-        yield Facts((("Rule", clean(finding["rule"])), ("Location", clean(location)),
+        yield Facts((("Finding ID", checkpoint.finding_id(finding)), ("Rule", clean(finding["rule"])), ("Location", clean(location)),
                      ("Detail", clean(finding["detail"])), ("Evidence", clean(finding["evidence"]))))
 
 
@@ -223,7 +223,7 @@ def page(folder, items, run=None, *, address=None):
                 ("Author", item.get("author")), ("Host", item.get("surface") or detail.get("host")),
                 ("Session", item.get("session")), ("Tugboat", item.get("tool_version"))]
         blocks.append(Facts(tuple((label, clean(value)) for label, value in rows)))
-        if stage in (records.STARTED, records.RESUMED, records.CHECKS, records.ANALYSIS, records.ACCEPTANCE, records.CHECKPOINT, records.CHOICE_MADE):
+        if stage in (records.STARTED, records.RESUMED, records.CHECKS, records.ANALYSIS, records.ACCEPTANCE, records.QA_PACK, records.CHECKPOINT, records.CHOICE_MADE):
             from tugboat import prompthistory
 
             snapshot = prompthistory.replay(folder, item)

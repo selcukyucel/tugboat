@@ -9,10 +9,10 @@ QA reads the pack to test the story. Write it for a tester who has not seen the 
 
 ## Steps
 
-1. Read the task's latest criteria from the configured tracker source as in `tug-acceptance-report`. Run `tug acceptance compare --key <key>` with the field or description on standard input. Show changes. If the source is unavailable, run `tug acceptance compare --key KEY --unavailable`. Report the comparison as unverified. Never supply empty criteria for a failed read.
+1. Read the task's latest criteria from the configured tracker source as in `tug-acceptance-report`. Run `tug acceptance compare --key KEY --file -` with the field or description on standard input. Show changes. If the source is unavailable, run `tug acceptance compare --key KEY --unavailable`. Explain the access failure. Stop the handoff. Never supply empty criteria for a failed read.
 
    Run `tug qa-pack prepare`. It prints the commit, the changed files, each acceptance criterion as the acceptance report judged it, and the results of the checks and the analysis.
-   - If it says there is no acceptance report, or that it no longer counts for this commit, run the skill `tug-acceptance-report` first, then this step again.
+   - If it says there is no acceptance report, or that it no longer counts for this commit, run the skill `tug-acceptance-report` first, then repeat the tracker comparison. Explain any added, removed or changed criterion.
    - If tracked files have uncommitted changes, tell the developer: the pack describes a commit. Stop until they commit.
 
 2. Read what changed: the changed files, `git log` of the task's commits, and the diff where you need it. Read the story through the tracker connection if you need its words.
@@ -20,7 +20,9 @@ QA reads the pack to test the story. Write it for a tester who has not seen the 
 3. Write the pack's own part, as JSON:
    - **changes** (1 to 10 lines): what a tester would notice, in the app's words. "The Settings screen has a Version row", not "added VersionRow.swift".
    - **risks**: the areas this change could break that the criteria do not cover: shared screens or components it touches, data it migrates, states such as offline, a long text, another language, accessibility, an older OS. Tugboat adds its own lines for results that are not passed and criteria that are not met; do not repeat those.
-   - **exploratory_tests**: concrete things to try beyond the criteria, each one an action and what to look for.
+   - **exploratory_tests**: give reproducible test cases. Start each case with the criterion ID or exploratory area.
+     State the preconditions, steps and expected outcome. Include a failure path. Record test limitations under risks.
+     Distinguish the tested commit and environment from the proposed installation build.
    - **build**: the build QA installs, as it was made (a TestFlight, Firebase, or store build with its version and number, or a CI artifact). `null` when no build was made for QA. Never invent one.
    - **feature_flags**: each remote or local flag this change reads or adds, with its state where it is set (`{"name": "...", "state": "off in production, on for QA"}`). Find them in the code. An empty list when the change uses none. Never invent one.
 
@@ -32,12 +34,13 @@ QA reads the pack to test the story. Write it for a tester who has not seen the 
    JSON
    ```
 
-   If it refuses the pack, show its message, fix the JSON, and record again.
+   Show any refusal. Correct invalid JSON only when the input caused the refusal.
+   Each handoff needs a fresh tracker comparison after the latest acceptance report or QA pack.
 
 5. Show the developer the page it names (the Markdown file), as it is. Tell them the pack is kept with the task's records on this machine, and is published with them by `tug records publish`.
 
 6. Offer a local comment draft. If requested, use `tug-post-comment` with the complete Markdown page.
-   Keep posting, record publication and team proposals separate. Never call a tracker write tool.
+   Stop on refusal. Keep posting, record publication and team proposals separate. Never call a tracker write tool.
 
 ## Limits
 

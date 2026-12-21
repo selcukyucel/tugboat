@@ -160,6 +160,7 @@ class TrackerWorkflows(PublishCase):
         self.assertIn("1. Show fee.\n  2. Use bold.", result)
         self.assertIn("No change since the previous read", result)
         self.command("acceptance", "record", data=JUDGED)
+        self.command("acceptance", "compare", "--key", key, data=criteria)
         self.command("qa-pack", "record", data=PACK)
         self.assertIn(key, self.command("pr", "record", data=PR))
         progress = self.command("stories", "progress", key)
@@ -214,6 +215,7 @@ class TrackerWorkflows(PublishCase):
         self.command("acceptance", "record", "--key", key, data={"criteria": []})
         self.assertNotIn("acceptance: stale", self.command("status"))
         self.assertIn("qa-pack: stale", self.command("status"))
+        self.command("acceptance", "compare", "--key", key, data="- Different again.")
         self.command("qa-pack", "record", data=PACK)
         self.assertNotIn("qa-pack: stale", self.command("status"))
         records = [item.record for item in recordstore.read_all(self.address).records]

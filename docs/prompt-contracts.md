@@ -188,3 +188,24 @@ Historical decisions cannot authorise new actions. Recheck current policy after 
 The [offline comparison](prompt-evaluation.md) records the common review fixture and known gaps.
 Capture live baselines under #49 before rewriting skill procedures or expanding roles.
 Compare quality, latency and cost across identical scenarios before rollout.
+
+## Candidate evidence and decisions
+
+The version 2 checkpoint, QA and visual prompts share `checkpoint.build`.
+The checkpoint validates each event against its report and reopens the acceptance artifacts.
+The review policy determines which signed results apply.
+
+The checkpoint event ID identifies one displayed question. The pending question includes a digest of the candidate and its evidence.
+A choice references that event and the selected finding in the existing detail field.
+The digest excludes publication counts because recording the question changes those counts.
+Earlier clients must reopen the checkpoint before they can use `--snapshot`.
+
+QA recording requires an exact source digest and a comparison newer than the latest acceptance report and QA pack.
+The host supplies the tracker text. The CLI cannot establish whether the host contacted a live tracker.
+Only `tug-post-comment` prepares a manual tracker draft. A checkpoint answer grants no publication rights.
+
+Visual entries stay outside the record store. Older entries show unknown authors and commits.
+Exports omit automatic observations and the story title. The secret scanner rejects suspicious content.
+Review the selected text for private details before sharing.
+
+Run `PYTHONPATH=src:tests python -m unittest test_candidate_trace test_checkpoint test_qapack test_reportpage` from the repository root.

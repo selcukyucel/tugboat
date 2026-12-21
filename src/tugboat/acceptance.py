@@ -365,7 +365,7 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, context=
     return Judged(criteria, None, tuple(notes))
 
 
-def revalidate(repo, address, state, report):
+def revalidate(repo, address, state, report, *, handoff=False):
     """Reopen every supporting artifact before using a recorded decision."""
     if "source_digest" not in report:
         raise DataError("Legacy acceptance report lacks typed evidence. Repeat the acceptance report.")
@@ -373,7 +373,7 @@ def revalidate(repo, address, state, report):
     if report["commit"] != commit or report["task"] != state.task or report["repo"] != state.repo:
         raise DataError("Unrelated acceptance report. Repeat it for this task and commit.")
     path = _observation_file(repo, state.task)
-    if report["criteria"]:
+    if report["criteria"] or handoff:
         if path.is_symlink() or not path.is_file():
             raise DataError("Missing tracker observation. Read the tracker again.")
         data = require_object(read_json_file(path), "criteria observation")
@@ -382,6 +382,11 @@ def revalidate(repo, address, state, report):
                 or data.get("items") != [taskstate.criteria_digest([text]) for text in texts]
                 or data.get("source") != report["source"] or data.get("exact") != report["source_digest"]):
             raise DataError("Acceptance criteria changed or unavailable. Read the tracker again.")
+        if handoff:
+            last = max(taskstate._moment(item.record["at"]) for item in state.history
+                       if item.record.get("report") in {records.ACCEPTANCE, records.QA_PACK})
+            if not last < taskstate._moment(data["at"]) <= datetime.now(timezone.utc):
+                raise DataError("Tracker scope is outdated. Read the story and run `tug acceptance compare --key KEY --file -` before handoff.")
     for item in report["criteria"]:
         ref = item["reference"]
         if not ref:

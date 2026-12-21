@@ -34,7 +34,7 @@ jobs:
         run: |
           node --version
           python -m unittest test_reviewplan test_securityreview test_acceptanceverify test_acceptance_evidence test_checkrun_android \
-            test_delegation test_reviewhost test_checkpoint test_codexreview \
+            test_delegation test_reviewhost test_checkpoint test_candidate_trace test_qapack test_codexreview \
             test_claudereview test_copilotreview test_vscodereview test_offline_workers
 
   prompt-behaviour:
