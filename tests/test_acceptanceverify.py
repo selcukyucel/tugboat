@@ -30,7 +30,11 @@ class VerificationTests(unittest.TestCase):
         index = [taskreport.identity(TEST)]
         self.file = self.folder / f"{REPORT}.tests.json"
         self.file.write_text(json.dumps(index))
-        self.criteria = [{"text": "The fee shows.", "status": "met"}]
+        artifact = {"id": REPORT, "assertions": [executed_test()]}
+        (self.folder / f"{REPORT}.assertions.json").write_text(json.dumps(artifact))
+        ref = dict(executed_test(), kind="test", run=REPORT, criterion=taskreport.identity("The fee shows."),
+                   artifact=taskreport.identity(artifact))
+        self.criteria = [{"text": "The fee shows.", "status": "met", "reference": ref}]
         self.scope = {"test_report": REPORT, "test_index": taskreport.identity(index), "originals_confirmed": True,
                       "criteria": [{"number": 1, "digest": taskreport.identity("The fee shows."), "claim": "met"}]}
         self.result = assessment({"verification": self.scope})
@@ -52,6 +56,23 @@ class VerificationTests(unittest.TestCase):
                 self.assertEqual(self.evaluate(**changes).status, "untested")
         self.result["criteria"] = []
         self.assertIn("Missing verifier assessment", " ".join(self.evaluate().lines))
+
+    def test_verifier_rejects_ui_only_assertions_even_when_the_label_matches(self):
+        text = "After failed payment, an error appears. The subscription stays inactive."
+        row = dict(executed_test(outcome=text), observations={"error.visible": {"expected": "true", "actual": "true"}})
+        data = {"id": REPORT, "assertions": [row]}
+        (self.folder / f"{REPORT}.assertions.json").write_text(json.dumps(data))
+        digest = taskreport.identity(text)
+        self.scope["criteria"][0]["digest"] = self.result["criteria"][0]["digest"] = digest
+        ref = dict(row, kind="test", run=REPORT, criterion=digest, artifact=taskreport.identity(data))
+        self.criteria = [{"text": text, "status": "met", "reference": ref}]
+        result = self.evaluate(observation="The error banner appeared.")
+        self.assertEqual(result.status, "untested")
+        self.assertIn("subscription.active", " ".join(result.lines))
+
+    def test_legacy_claim_cannot_pass_on_a_name_alone(self):
+        del self.criteria[0]["reference"]
+        self.assertEqual(self.evaluate().status, "untested")
 
     def test_one_unverified_criterion_prevents_the_entire_result_from_passing(self):
         self.criteria.append({"text": "The tax shows.", "status": "met"})
@@ -90,3 +111,16 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(checkrun.passing_tests({"passedTests": 1}, output), ("-[ShopTests testFee]",))
         self.assertEqual(checkrun.passing_tests({"passedTests": 2}, output), ())
         self.assertEqual(checkrun.passing_tests({"passedTests": 1, "failedTests": 1}, output), ())
+
+
+def executed_test(test=TEST, outcome="The fee shows.", *, result="passed", attempt=1):
+    return {"test": test, "attempt": attempt, "environment": "Android emulator API 35",
+            "outcome": outcome, "result": result,
+            "observations": {"fee.visible": {"expected": "true", "actual": "true"}}}
+
+
+def fee_review(state):
+    run = next((r.report for r in state.results if r.name == "test"), None)
+    return {"criteria": [{"number": 1, "status": "met", "evidence": "The fee is visible.",
+                          "reference": {"kind": "test", "criterion": taskreport.identity("The fee shows."),
+                                        "test": TEST, "run": run, "attempt": 1}}]}

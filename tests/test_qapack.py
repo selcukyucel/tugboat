@@ -56,7 +56,7 @@ class PackTests(PackCase):
         self.accept()
         code, out, err = self.tug(self.ios, "qa-pack", "prepare")
         self.assertEqual((code, err), (0, ""), out)
-        self.assertIn("1. [met] The total shows the delivery fee on its own line. Evidence: CheckoutTests.testFeeLine", out)
+        self.assertIn("1. [unverified] The total shows the delivery fee on its own line. Evidence: CheckoutTests.testFeeLine", out)
         self.assertIn("3. [unverified] It works offline.", out)
         code, out, err = self.pack()
         self.assertEqual((code, err), (0, ""), out)
@@ -64,7 +64,7 @@ class PackTests(PackCase):
         self.assertIn(f"Recorded the QA pack of {KEY} at commit {head[:12]}: 3 criteria", out)
         (pack,) = self.packs()
         self.assertEqual((pack["commit"], pack["build"], pack["feature_flags"]), (head, "TestFlight 2.9.0 (412)", PACK["feature_flags"]))
-        self.assertEqual([(item["status"], item["evidence"]) for item in pack["criteria"]][:2], [("met", JUDGED["criteria"][0]["evidence"]), ("not-met", "The fee label has no bold style.")])
+        self.assertEqual([(item["status"], item["evidence"]) for item in pack["criteria"]][:2], [("unverified", JUDGED["criteria"][0]["evidence"]), ("not-met", "The fee label has no bold style.")])
         # Tugboat's own risk lines come first: what is not met or not verified, and results that are not passed.
         self.assertIn("Criterion 2 is not met: The fee is <b>bold</b> when it is above 5 euros.", pack["risks"])
         self.assertIn("Criterion 3 is unverified: It works offline.", pack["risks"])

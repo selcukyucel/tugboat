@@ -25,6 +25,12 @@ class RiskTests(DecisionCase):
         path = self.work / "policies/ios/IOS-004.md"
         path.write_text(path.read_text().replace("status: example", "status: adopted"))
         self.git(self.work, "add", "policies/ios/IOS-004.md")
+        if source == "criterion:1":
+            config = self.work / "profile.json"
+            settings = json.loads(config.read_text())
+            settings["tracker"]["criteria_source"] = {"kind": "task-list", "name": "body"}
+            config.write_text(json.dumps(settings))
+            self.git(self.work, "add", "profile.json")
         self.update_policy(rules=[{**ROUTE, "exceptions": [{"rule": "IOS-004", "source": risks.source_kind(source)}]}])
         self.assertEqual(self.start_cli(KEY)[0], 0)
         self.sha = self.git(self.ios, "rev-parse", "HEAD")

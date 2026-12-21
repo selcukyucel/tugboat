@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple
 
-from tugboat import acceptance, paths, profile, records, secretscan, taskreport, taskstate
+from tugboat import acceptance, acceptance_evidence, paths, profile, records, secretscan, taskreport, taskstate
 from tugboat.brief import one_line
 from tugboat.errors import DataError
 from tugboat.strict_json import read_json_file
@@ -37,7 +37,8 @@ def scope(repo, address, report, checks, history):
                 if match:
                     index = match[1]
     return {
-        "criteria": [{"number": n, "digest": taskreport.identity(item["text"]), "claim": item["status"]}
+        "criteria": [{"number": n, "digest": taskreport.identity(item["text"]), "claim": item["status"],
+                      "original": item.get("original", item["status"]), "gap": item.get("gap")}
                      for n, item in enumerate(criteria, 1)],
         "originals_confirmed": matched, "test_report": test.report if test else None, "test_index": index,
     }
@@ -46,16 +47,10 @@ def scope(repo, address, report, checks, history):
 def _tests(folder, scope):
     if not scope["test_index"] or not scope["test_report"]:
         return set()
-    path = folder / (records._record_id(scope["test_report"], "test report") + ".tests.json")
-    if path.is_symlink() or not path.is_file():
-        return set()
     try:
-        entries = read_json_file(path, max_bytes=8_000_000)
+        return acceptance_evidence.passing_index(folder, scope["test_report"], scope["test_index"])
     except DataError:
         return set()
-    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries) or taskreport.identity(entries) != scope["test_index"]:
-        return set()
-    return set(entries)
 
 
 def _text(value, label, limit=1000):
@@ -121,13 +116,35 @@ def evaluate(run, scope, folder, criteria):
                 evidence.append(f"{name} ({report})")
         if not scope["originals_confirmed"]:
             reasons.append("Compare the original tracker criteria with the approved source.")
+        ref = item.get("reference")
+        if verdict in (records.MET, records.NOT_APPLICABLE) and not ref:
+            reasons.append("Missing typed acceptance evidence. Repeat the acceptance report.")
+        if ref and ref["kind"] == "test":
+            path = folder / (records._record_id(ref["run"], "test report") + ".assertions.json")
+            try:
+                acceptance_evidence.reference(ref, item["text"], None, records.MET, resolved=True)
+                if path.is_symlink() or not path.is_file():
+                    raise DataError("Missing assertion artifact.")
+                data = read_json_file(path, max_bytes=8_000_000)
+                if not isinstance(data, dict) or taskreport.identity(data) != ref["artifact"]:
+                    raise DataError("Changed assertion artifact.")
+                recorded = {k: ref[k] for k in ("test", "attempt", "environment", "result", "outcome", "observations")}
+                assertions = data.get("assertions")
+                if data.get("id") != ref["run"] or not isinstance(assertions, list) or recorded not in assertions:
+                    reasons.append("Missing recorded assertion values.")
+            except DataError as error:
+                reasons.append(str(error))
+        if item.get("gap"):
+            reasons.append(item["gap"])
         if verdict != item["status"]:
             reasons.append(f"Conflicting assessments. Author: {item['status']}. Verifier: {verdict}.")
         if verdict == records.MET:
             if (not observation or acceptance._ONLY_BUILD.match(observation)
                     or re.fullmatch(r"(?i)(?:clean (?:code )?review|(?:code )?review (?:passed|is clean)|green build|passed|ok)\.?", observation)):
                 reasons.append("Missing observed behaviour.")
-            if not evidence:
+            if ref and ref["kind"] == "test" and {"test": ref["test"], "report": ref["run"]} not in row["tests"]:
+                reasons.append("Verifier did not confirm the referenced test.")
+            if not evidence and not (ref and ref["kind"] == "static"):
                 reasons.append("Missing passing test evidence.")
         if verdict in {records.BLOCKED, records.UNVERIFIED, records.NOT_MET} and not observation and not reasons:
             reasons.append("The verifier supplied no explanation.")
@@ -148,6 +165,9 @@ def evaluate(run, scope, folder, criteria):
         lines.extend(f"Test: {test}" for test in evidence)
         lines.extend(f"Limitation: {reason}" for reason in reasons)
     status = records.overall(statuses)
+    if status == records.PASSED and not any(item["status"] == records.MET for item in criteria):
+        status = records.UNTESTED
+        lines.append("All criteria excluded. No applicable criterion was verified.")
     if status != records.PASSED:
         lines.append("Inspect the affected criteria. Request additional tests through tug checks run.")
     return Result(status, (f"Acceptance verification: {status}.", *lines))

@@ -116,15 +116,15 @@ class ReportTests(ReportCase):
         code, out, err = self.cli("record", judgement=judgement)
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("Note: criterion 3 was not judged, so it is unverified.", out)
-        self.assertIn(": failed, 3 criteria: 1 met, 1 not met, 1 unverified. It grants no product acceptance.", out)
+        self.assertIn(": failed, 3 criteria: 1 not met, 2 unverified. It grants no product acceptance.", out)
         report = self.report()
         self.assertEqual([(item["text"], item["status"]) for item in report["criteria"]], [
-            ("The total shows the delivery fee on its own line.", "met"),
+            ("The total shows the delivery fee on its own line.", "unverified"),
             ("The fee is <b>bold</b> when it is above 5 euros.", "not-met"),
             ("It works offline.", "unverified"),
         ])  # fmt: skip
         self.assertEqual(report["commit"], self.git(self.ios, "rev-parse", "HEAD"))
-        self.assertEqual(self.result(), "- acceptance: failed (not compared with the tracker's criteria as they are now). 3 criteria: 1 met, 1 not met, 1 unverified")
+        self.assertEqual(self.result(), "- acceptance: failed (not compared with the tracker's criteria as they are now). 3 criteria: 1 not met, 2 unverified")
 
     def test_a_passing_build_does_not_make_a_criterion_met(self):
         self.cli("criteria", text=STORY)

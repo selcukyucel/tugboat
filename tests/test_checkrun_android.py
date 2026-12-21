@@ -224,6 +224,44 @@ class RunTests(Folder):
         said = []
         return checkrun.run(self.repo, profile(**commands), "acme/shop-android", say=said.append), said
 
+    def test_structured_assertions_come_from_the_current_junit_case(self):
+        xml = """<testsuite name="Shop" tests="1">
+        <testcase classname="Shop" name="fee"><properties>
+        <property name="tug.attempt" value="1"/>
+        <property name="tug.environment" value="API 35"/>
+        <property name="tug.outcome" value="The fee shows."/>
+        <property name="tug.assertions" value='{"fee.visible":{"expected":"true","actual":"true"}}'/>
+        </properties></testcase></testsuite>"""
+        self.put("new-report.xml", xml)
+        test = self.run_steps()[0][1]
+        self.assertTrue(test.complete)
+        self.assertEqual(test.assertions, ({"test": "Shop.fee", "environment": "API 35", "attempt": 1,
+                                           "result": "passed", "outcome": "The fee shows.",
+                                           "observations": {"fee.visible": {"expected": "true", "actual": "true"}}},))
+        for partial in (xml.replace('tests="1"', 'tests="2"'), xml.replace("</testcase>", "<skipped/></testcase>"),
+                        xml.replace("</testcase>", "<flakyFailure/></testcase>")):
+            self.put("new-report.xml", partial)
+            self.assertFalse(self.run_steps()[0][1].complete)
+
+    def test_nonexecuted_cases_and_inconsistent_suite_counters(self):
+        for suite, case in (('disabled="1"', 'status="notrun" result="suppressed"'),
+                            ('', 'status="notrun"'), ('', 'result="suppressed"'),
+                            ('', 'status="skipped"'), ('', 'status="unknown"'),
+                            ('failures="1"', ''), ('errors="1"', ''), ('skipped="1"', ''),
+                            ('disabled="1"', ''), ('failures="unknown"', '')):
+            with self.subTest(suite=suite, case=case):
+                self.put("new-report.xml", f'<testsuite tests="1" {suite}><testcase classname="Shop" name="fee" {case}/></testsuite>')
+                test = self.run_steps()[0][1]
+                self.assertFalse(test.complete)
+                self.assertFalse(test.passed_tests)
+                self.assertNotEqual(test.status, "passed")
+
+    def test_uncleared_reports_cannot_support_a_new_run(self):
+        self.put("app/build/test-results/debug/TEST-old.xml", report(("old", None)))
+        with mock.patch.object(checkrun.shutil, "rmtree"):
+            test = self.run_steps()[0][1]
+        self.assertEqual((test.status, test.assertions), ("untested", ()))
+
     def test_a_seeded_failing_test_is_failed_and_an_old_report_is_not_read(self):
         self.put("app/build/test-results/testDebugUnitTest/TEST-old.xml", report(("fromLastWeek", "failure: old")))
         self.put("new-report.xml", report(("addsTheFee", "failure: expected:<12> but was:<13>"), ("roundsDown", None)))
