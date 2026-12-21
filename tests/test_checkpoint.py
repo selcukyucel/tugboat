@@ -65,18 +65,34 @@ class ShowTests(CheckpointCase):
         # The open question is kept: a later session's brief shows it.
         self.assertIn("The developer was asked and has not answered: Recommended: fix one finding, because something failed", self.text())
 
-    def test_when_everything_passed_the_recommendation_is_to_leave_the_code_unchanged(self):
+    def test_green_reports_without_independent_execution_recommend_inspection(self):
         self.reports()
         out = self.cli("show")[1]
-        self.assertIn("Recommended: leave the code unchanged, because every check passed, the analysis has no finding, and every criterion is met.", out)
+        self.assertIn("Recommended: inspect the findings, because the reports do not establish independent review", out)
+        self.assertIn("acceptance-verifier: delegation unverified", out)
+        self.assertIn("Criterion 1 lacks independent evidence: The fee shows.", out)
+        self.assertIn("Security review skipped by policy", out)
+        self.assertNotIn("Recommended: leave the code unchanged", out)
+
+    def test_sensitive_change_remains_unverified_after_explicit_choice(self):
+        self.commit_change("let authorised = true\n")
+        self.reports()
+        self.assertIn("security-reviewer: delegation unverified", self.cli("show")[1])
+        self.assertEqual(self.cli("choose", "leave-unchanged", "--said", "Leave it as it is for now.")[0], 0)
+        self.assertIn("security-reviewer: delegation unverified", self.cli("show")[1])
 
     def test_an_unverified_criterion_recommends_inspecting(self):
         self.reports(acceptance_status="unverified")
         self.assertIn("Recommended: inspect the findings, because a result is blocked or untested", self.cli("show")[1])
 
-    def test_missing_or_stale_reports_are_run_first_and_nothing_can_be_chosen(self):
+    def test_missing_reports_allow_inspection_and_named_repairs(self):
+        self.assertEqual(self.cli("choose", "inspect-findings", "--said", "Inspect the blockers.")[0], 0)
+        self.assertEqual(self.cli("choose", "fix-findings", "--detail", "Repair the build", "--said", "Repair the build.")[0], 0)
+        self.assertEqual(self.cli("choose", "leave-unchanged", "--said", "Keep it unchanged.")[0], 1)
+
+    def test_missing_or_stale_reports_prevent_other_choices(self):
         out = self.cli("show")[1]
-        self.assertIn("Before a choice: the checks, the code analysis, the acceptance report are not there or not current for this commit: run them first.", out)
+        self.assertIn("Before other choices: the checks, the code analysis, the acceptance report are not there or not current for this commit: run them first.", out)
         code, _, err = self.cli("choose", "pause", "--said", "Let us pause here.")
         self.assertEqual(code, 1)
         self.assertIn("the reports are not all current for this commit", err)
@@ -111,12 +127,12 @@ class ChooseTests(CheckpointCase):
         self.assertNotIn("has not answered", text)
         # The repair: a new commit makes the three reports stale, and the checkpoint waits for them.
         self.commit_change("let fee = cart.isEmpty ? 0 : 1\n")
-        self.assertIn("Before a choice:", self.cli("show")[1])
+        self.assertIn("Before other choices:", self.cli("show")[1])
         self.reports()
         out = self.cli("show")[1]
         self.assertIn("  Code analysis: passed", out)
         self.assertNotIn("stale", out)
-        self.assertIn("Recommended: leave the code unchanged", out)
+        self.assertIn("Recommended: inspect the findings", out)
 
     def test_leaving_the_code_unchanged_keeps_the_findings_visible(self):
         code, out, _ = self.cli("choose", "leave-unchanged", "--said", "Leave it as it is for now.")

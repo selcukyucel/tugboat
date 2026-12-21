@@ -10,7 +10,16 @@ The reviewer agent reads the change and reports. You set the review up, hand it 
 ## Steps
 
 1. Run `tug analysis prepare --surface HOST`. Replace HOST with `codex`, `claude-code`, `copilot-cli` or `copilot-vscode`.
-   - When it says the analysis of this candidate is current, tell the developer the result it names, and stop.
+   - Show the security decision, matched rules and paths.
+   - For a new supervised review, run `tug analysis delegation --surface HOST --initial`.
+   - Ask the trusted host to compare the initial scope with its own evidence.
+   - Use the host's review results once. Do not start duplicate reviews.
+   - When required, give a separate read-only `security-reviewer` the same base, candidate, diff and check evidence.
+   - Verify the role and tool limits before delegation. Report unavailable isolation as blocked.
+   - Give the security reviewer the matched rules, changed paths, check report IDs and check names.
+   - Ask the trusted host to retain the security result for its signed receipt.
+   - Keep security findings separate from the code review. Show all findings and limitations at the checkpoint.
+   - Reuse covers only the code analysis. Report its original result when current. Do not repeat that review.
    - When it refuses, show its message and stop. Commit first, when it says so.
    - When it says the reviewer agent is not installed, it recorded the analysis as blocked. Tell the developer, and stop.
 

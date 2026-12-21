@@ -42,9 +42,11 @@ class Agent(NamedTuple):
     def codex_text(self) -> str:
         """Serialize strings as TOML basic strings, including quotes and newlines."""
         instructions = f"Use only these team-approved tools: {', '.join(self.tools)}. Stop if unavailable.\n"
-        if self.name == "reviewer":
+        if self.name in formats.REVIEW_ROLES:
             instructions += "Review independently in a read-only context. Never edit files or run commands.\n"
         fields = {"name": self.name, "description": self.description, "developer_instructions": instructions + self._body()}
+        if self.name in formats.REVIEW_ROLES:
+            fields["sandbox_mode"] = "read-only"
         return "".join(f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in fields.items()).replace(chr(127), "\\u007f")
 
     def _body(self) -> str:

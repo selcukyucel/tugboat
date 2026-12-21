@@ -87,6 +87,7 @@ class Outcome(NamedTuple):
     command: str | None = None
     exit_code: int | None = None
     selection: str | None = None
+    passed_tests: tuple[str, ...] = ()
 
 
 # ------------------------------------------------------------------ helpers
@@ -363,8 +364,10 @@ def junit_summary(root: Path) -> dict[str, Any] | None:
         return None
     total = failed = skipped = 0
     failures: list[dict[str, str]] = []
+    passed_names = []
     read = 0
     for file in files:
+        before = total, failed, skipped, len(failures), len(passed_names)
         try:
             if file.stat().st_size > MAX_REPORT_BYTES:
                 continue
@@ -382,13 +385,31 @@ def junit_summary(root: Path) -> dict[str, Any] | None:
                         failures.append({"testName": name, "failureText": text})
                     elif element.find("skipped") is not None:
                         skipped += 1
+                    elif element.get("name") and element.get("classname"):
+                        passed_names.append(f"{element.get('classname')}.{element.get('name')}")
                     element.clear()
             read += 1
         except (OSError, ElementTree.ParseError):
+            # Do not accept a partial test list from a malformed file.
+            total, failed, skipped, failure_count, pass_count = before
+            del failures[failure_count:]
+            del passed_names[pass_count:]
             continue
     if not read:
         return None
-    return {"totalTestCount": total, "failedTests": failed, "passedTests": total - failed - skipped, "skippedTests": skipped, "testFailures": failures}
+    return {"totalTestCount": total, "failedTests": failed, "passedTests": total - failed - skipped, "skippedTests": skipped, "testFailures": failures, "passedNames": passed_names}
+
+
+def passing_tests(summary, output: str) -> tuple[str, ...]:
+    """Accept a named list only when it agrees with the platform's pass count."""
+    if not summary or summary.get("failedTests"):
+        return ()
+    names = summary.get("passedNames")
+    if names is None:
+        names = re.findall(r"(?m)^Test Case '([^'\r\n]+)' passed(?:[ .]|$)", output)
+    if len(names) != summary.get("passedTests") or len(names) > 100_000:
+        return ()
+    return tuple(sorted(set(names)))
 
 
 # --------------------------------------------------------------------- run
@@ -459,7 +480,8 @@ def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str,
         selection = "selected steps" if only else "all configured steps"
         # Free-form arguments may contain credentials or prompt text.
         command = "custom command (arguments withheld)" if step.own else checksprofile.shell_line(step.argv)
-        outcomes.append(Outcome(step.name, status, summary, round(seconds), log, command, code, selection))
+        passed = passing_tests(tests, output) if step.name == "test" and status == PASSED else ()
+        outcomes.append(Outcome(step.name, status, summary, round(seconds), log, command, code, selection, passed))
         say(f"{step.name}: {status}{f'. {summary}' if summary else ''} ({round(seconds)} s)")
         if status == BLOCKED and step.name == "build":
             # A build that cannot run blocks what comes after it, for the same reason.
@@ -509,9 +531,10 @@ def held_task(repo: Path, address, key: str | None):  # noqa: ANN001, ANN201
     return (mine[0].state, now) if mine else None
 
 
-def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
+def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = None, session: str | None = None, surface: str | None = None, candidate: str | None = None) -> str:  # noqa: ANN001
     """Record the results for the task this machine holds. Returns one sentence on what was recorded, or why nothing was."""
     from tugboat import recordcheck, teamcopy
+    from tugboat.errors import TugError
     from tugboat.gitrun import GitError, git
     from tugboat.taskstart import _base_record
 
@@ -523,6 +546,8 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
         branch = git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=repo) if git("rev-parse", "--abbrev-ref", "HEAD", cwd=repo) != "HEAD" else None
     except GitError as error:
         return f"Not recorded: Git could not say where the repo stands ({error.reason})."
+    if candidate and candidate != commit:
+        return "Not recorded: the commit changed during the checks. Run tug checks run again."
     if changed:
         return "Not recorded: tracked files have changes that are not committed, and a result must describe a commit. Commit, then run the checks again."
     found = held_task(repo, address, key)
@@ -541,9 +566,21 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
         # The lines were written in an agent tool: the event names it, as the format asks.
         where = {**where, "surface": taken.surface, "session": taken.session}
 
+    from tugboat import taskreport
+    from tugboat.strict_json import canonical_json
+
+    names = next((item.passed_tests for item in outcomes if item.name == "test" and item.status == PASSED), ())
+    index = sorted({taskreport.identity(name) for name in names})
+
+    def summary(item, with_summaries):
+        text = item.summary if with_summaries else None
+        if item.name == "test" and index:
+            return f"{(text or '')[:900]} [test-index {taskreport.identity(index)}]".strip()
+        return text
+
     def write(with_summaries: bool) -> None:
         report = {**base, **where, "report": records.CHECKS, "checks": [
-            {"name": item.name, "status": item.status, "summary": item.summary if with_summaries else None, "seconds": item.seconds} for item in outcomes
+            {"name": item.name, "status": item.status, "summary": summary(item, with_summaries), "seconds": item.seconds} for item in outcomes
         ]}
         stored = recordcheck.write(address, report)
         event = {
@@ -555,9 +592,13 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
             "agent": taken.agent,
         }
         recordcheck.write(address, event)
-        from tugboat import taskreport
-
         notes = []
+        if index:
+            try:
+                folder = taskreport.directory(address, state.task, now.repo)
+                taskreport.save(folder / (report["id"] + ".tests.json"), canonical_json(index), once=True)
+            except (OSError, TugError):
+                notes.append("Named test evidence unavailable. Repeat the test step before verification.")
         for outcome in outcomes:
             if outcome.command:
                 result = f"exit {outcome.exit_code}" if outcome.exit_code is not None else "timeout"

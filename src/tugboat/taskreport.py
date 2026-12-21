@@ -86,6 +86,8 @@ def observe(address, report, pending, reviewed):
     detail = {
         "schema": SCHEMA, "run": report["id"], "base": pending["base"],
         "preparation": pending.get("preparation_id"),
+        "inputs": pending.get("review_inputs"),
+        "plan": [clean(line) for line in pending.get("review_plan", [])],
         "candidate": pending["commit"], "started": pending["started_at"],
         "host": pending.get("review_surface"), "definition": pending.get("reviewer_digest"),
         "scope": [clean(path) for path in files],
@@ -123,7 +125,7 @@ def observation(folder, run):
     decision = data.get("decision")
     if not isinstance(decision, dict) or not {"expected", "observed", "reason"}.issubset(decision):
         return {}
-    for name in ("scope", "reported", "gaps", "stale"):
+    for name in ("scope", "reported", "gaps", "stale", "plan"):
         value = data.get(name)
         if value is not None and (not isinstance(value, list) or any(not isinstance(item, str) for item in value)):
             return {}
@@ -146,6 +148,8 @@ def _details(record, detail):
         if not detail:
             yield Text("Review scope, definition and validation details unavailable for this record.")
         else:
+            for line in detail.get("plan") or []:
+                yield Text(line)
             if detail.get("previous"):
                 yield Text(f"Prior evidence {clean(detail['previous'])}. " + " ".join(detail.get("stale", [])))
             if detail.get("rules"):
@@ -158,7 +162,7 @@ def _details(record, detail):
                 value = detail.get(name)
                 rows.append((label, UNKNOWN if value is None else ", ".join(value) or "None"))
             yield Facts(tuple((label, clean(value)) for label, value in rows))
-        yield Text("Independent execution, observed reads, tool calls and security review are unverified.")
+        yield Text("This code analysis alone cannot verify independent execution, file reads, tool calls or security review.")
     if stage == records.CHECKS:
         yield Text("Suite coverage unknown. Only the listed check outcomes are recorded.")
     if record.get("results"):
@@ -172,7 +176,36 @@ def _details(record, detail):
             yield Text(field.replace("_", " ").capitalize() + " — " + clean(record[field]))
 
 
-def page(folder, items, run=None):
+def _reviews(address, record):
+    from tugboat import delegation
+
+    try:
+        reviews = delegation.historical_reviews(address, record)
+    except (TugError, OSError, KeyError, TypeError):
+        yield Text("Security receipt unavailable or invalid. Independent acceptance verification is also unverified.")
+        return
+    if not reviews:
+        return
+    yield Heading(3, "Original review runs")
+    for line in reviews.lines:
+        yield Text(clean(line))
+    yield Heading(3, "Independent acceptance verification")
+    for line in reviews.acceptance.lines:
+        yield Text(clean(line))
+    result = reviews.security
+    if not result:
+        return
+    yield Heading(3, "Independent security review")
+    for line in result.lines:
+        yield Text(clean(line))
+    for number, finding in enumerate(result.findings, 1):
+        location = finding["path"] + (f":{finding['line']}" if finding["line"] else "")
+        yield Heading(4, f"Security finding {number} · {finding['severity']} · {clean(finding['title'])}")
+        yield Facts((("Rule", clean(finding["rule"])), ("Location", clean(location)),
+                     ("Detail", clean(finding["detail"])), ("Evidence", clean(finding["evidence"]))))
+
+
+def page(folder, items, run=None, *, address=None):
     title = f"{items[0]['task']['key']} · {items[0]['repo']}"
     attempts = Counter()
     blocks = []
@@ -196,6 +229,8 @@ def page(folder, items, run=None):
         elif item.get("report"):
             blocks.append(Text("Usage and cost unavailable."))
         blocks.extend(_details(item, detail))
+        if address and stage == records.ACCEPTANCE:
+            blocks.extend(_reviews(address, item))
         for path in sorted(folder.glob(item["id"] + ".*.note.json")):
             if path.is_symlink():
                 continue
@@ -274,7 +309,7 @@ def _generate(address, task, app, run, usage):
             taskusage.validate(usage)
             save(folder / f"{run}.usage.json", pretty_json(usage), once=True)
             run = None
-        text = page(folder, items, run)
+        text = page(folder, items, run, address=address)
         path = save(folder / ("report.html" if not run else "selected.html"), text)
         label = f"{key} · {slug} · {items[-1]['at']}"
         if not run:
@@ -301,8 +336,10 @@ def prepared(address, app, evidence, pending):
     if not pending:
         return
     try:
+        plan = " ".join(clean(line) for line in pending.get("review_plan", []))
         text = (f"{pending['started_at']} · Review prepared · {pending['preparation_id']} · "
                 f"{pending.get('review_surface') or UNKNOWN} · {pending['base']} to {pending['commit']}. "
+                f"{plan} "
                 "Preparation alone does not establish execution. Match the preparation ID to a review result.")
         note_file(address, pending["task"], app, evidence, text)
         generate(address, pending["task"], app)
@@ -315,7 +352,7 @@ def reuse(address, task, app, earlier, commit, host):
         return
     try:
         text = (f"{datetime.now(timezone.utc).isoformat()} · {host or UNKNOWN} reused {earlier.report} for {commit}. "
-                f"Evidence was current. The original result was {earlier.status}. No new review ran.")
+                f"The tree, base, policy, reviewer definition, criteria and check evidence matched. The original result was {earlier.status}. No new review ran.")
         note_file(address, task, app, earlier.report, text)
         generate(address, task, app)
     except (OSError, TugError) as error:
@@ -352,7 +389,7 @@ def _forget(address, task, ids):
         for file in folder.iterdir():
             run_id = file.name.split(".")[0]
             if file.name in ("report.html", "selected.html", "label.json") or (
-                re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}(?:\.usage|\.[a-f0-9]{64}\.note)?\.json", file.name) and run_id in ids
+                re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}(?:\.usage|\.tests|\.delegation|\.[a-f0-9]{64}\.note)?\.json", file.name) and run_id in ids
             ):
                 file.unlink(missing_ok=True)
     index(address)

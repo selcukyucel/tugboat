@@ -146,7 +146,7 @@ class ReadyTests(DoctorCase):
             "Git ignores everything Tugboat generated in this repo.",
             "This repo is in the approved project profile of 'team' as acme/shop-ios (iOS).",
             "No MCP server is configured in the settings files of the project's agent tools.",
-            "1 agent definition from the team's agent registry is installed in this repo.",
+            "3 agent definitions from the team's agent registry are installed in this repo.",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, passed)
@@ -441,7 +441,7 @@ class RegisterTests(DoctorCase):
             "2 agent definitions in this repo are not in the team's agent registry, so the team repo did not review them: .claude/agents/mine.md, .github/agents/helper.agent.md.",
             self.group(out, "Advisory"),
         )
-        self.assertIn("1 agent definition from the team's agent registry is installed in this repo.", self.group(out, "Passed"))
+        self.assertIn("3 agent definitions from the team's agent registry are installed in this repo.", self.group(out, "Passed"))
 
 
 class SessionTests(DoctorCase):

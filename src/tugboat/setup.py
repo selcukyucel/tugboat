@@ -51,12 +51,22 @@ def _configured(repo: Path, surface: str) -> str:
     return "Hooks configured"
 
 
+def _review_agents(repo: Path, surface: str) -> None:
+    from tugboat import analysis, formats
+
+    missing = [role for role in formats.REVIEW_ROLES if not analysis.reviewer_digest(repo, surface, role)]
+    if missing:
+        print("Missing or unverified review agents: " + ", ".join(missing) + ". Check team approval and run tug sync.")
+    print(f"{observed.NAMES[surface]}: independent review isolation is unverified.")
+
+
 def report(repo: Path, surface: str, address: TeamRepoAddress) -> str:
     """Print the tool check and return the first step still needed."""
     from tugboat import doctor
 
     name = observed.NAMES[surface]
     print(aitools.approval(aitools.load(repo), surface))
+    _review_agents(repo, surface)
     try:
         state = _configured(repo, surface)
         contract = teamcopy.contract(repo, address) if surface == observed.CODEX and state == "Hooks configured" else None
@@ -206,6 +216,7 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     name = observed.NAMES[surface]
     register = aitools.load(repo)
     print(aitools.approval(register, surface))
+    _review_agents(repo, surface)
     executable = shutil.which(host.program)
     if not executable:
         onboarding_progress.save(repo, address, "configure", surface)

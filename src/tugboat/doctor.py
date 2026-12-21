@@ -533,6 +533,10 @@ def check_inventory(repo: Path, address: TeamRepoAddress) -> list[Check]:
             checks.append(Check(ADVISORY, f"{name}: approval unverified." if register.problem else f"{name}: {status}."))
             continue
         roots = (hostfiles.CODEX_SKILLS, hostfiles.CODEX_AGENTS) if codex else (hostfiles.SKILLS_FOLDER, hostfiles.AGENTS_FOLDER)
+        extension = ".toml" if codex else ".md"
+        absent = [role for role in formats.REVIEW_ROLES if f"{roots[1]}/{role}{extension}" not in expected]
+        if absent:
+            checks.append(Check(FAILED, f"{name}: missing review roles: {', '.join(absent)}.", "Check team approval and run tug sync."))
         counts = []
         for root, kind in zip(roots, ("skills", "agents")):
             paths = [path for path in expected if path.startswith(root + "/")]
@@ -553,7 +557,7 @@ def check_inventory(repo: Path, address: TeamRepoAddress) -> list[Check]:
             names = {path[len(root) + 1:].split("/")[0] for path in paths}
             invalid = {path[len(root) + 1:].split("/")[0] for path in missing + changed}
             counts.append(f"{len(names - invalid)} of {len(names)} expected {kind} installed")
-        checks.append(Check(UNTESTED, f"{name}: {', '.join(counts)}. Discovery and delegation unverified.", area=SESSION))
+        checks.append(Check(UNTESTED, f"{name}: {', '.join(counts)}. Discovery and delegation unverified. Independent review isolation unverified.", area=SESSION))
     return checks
 
 

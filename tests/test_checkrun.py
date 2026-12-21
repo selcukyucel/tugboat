@@ -131,6 +131,14 @@ class RecordTests(StartCase):
         self.assertTrue(said.startswith("Not recorded: tracked files have changes that are not committed"))
         self.assertEqual(len(recordstore.read_all(self.address).records), 2)  # the claim and the first event only
 
+    def test_results_cannot_move_to_another_commit(self):
+        self.start_cli(KEY)
+        before = self.git(self.ios, "rev-parse", "HEAD")
+        self.git(self.ios, "commit", "--allow-empty", "-qm", "Change during checks")
+        said = checkrun.record(self.ios, self.address, self.outcomes(("test", "passed", None)), candidate=before)
+        self.assertIn("commit changed during the checks", said)
+        self.assertFalse(any(item.record.get("report") == "checks" for item in recordstore.read_all(self.address).records))
+
     def test_a_summary_with_a_secret_is_left_out_and_the_result_kept(self):
         self.start_cli(KEY)
         said = checkrun.record(self.ios, self.address, self.outcomes(("test", "failed", f"Request failed: Authorization: Bearer {GITHUB_TOKEN}")))
