@@ -499,7 +499,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan and the dependency verification are built. |
 | `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Available since 0.73.0. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
-| `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Run by the agent in the first session. | Works. Not yet tried with a real tracker. |
+| `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Requires separate approval for a team proposal. | Works. Not yet tried with a real tracker. |
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |
 | `tug owner <path>` | Names the owner of a file or folder in an app repo, from the estate map | Works |
 | `tug radar show`, `check` | Lists the team's tech radar for this repo's platform, and the dependencies a branch adds with their ring | Works |
@@ -2220,13 +2220,30 @@ The review never switches repositories or changes an issue.
 
 ### Starting a task
 
+Ask the agent to list, inspect, refine or split a story, find related bugs, or check readiness.
+Each request ends with local findings. A readiness check gives no permission to start work or post comments.
+
+For development, say `Start SHOP-123 in a new worktree at ../fee on branch feat/fee.`
+The agent checks readiness once and keeps your checkout choice.
+You can accept an advisory gap or defer work. An approved blocking rule still applies.
+The agent compares discussion and acceptance criteria in the task checkout.
+It reports missing access and asks before adding changed requirements.
+After an interruption, say `Continue the current start request for SHOP-123.`
+The agent reads saved progress and skips completed comparisons.
+For a new work session, say `Resume SHOP-123 in this checkout.`
+A new request requires fresh approval for unresolved changes.
+
+Run `tug task flow start --key SHOP-123 --checkout current` to inspect the next event without starting a task.
+The tracker connection belongs to the agent. Direct terminal starts still use the saved story.
+See [story routing](docs/prompt-contracts.md#story-routing) for the event inputs.
+
 ```sh
 tug task start acme/shop-ios#311                                   # in this checkout
 tug task start acme/shop-ios#311 --branch feat/fee                 # on a new branch
 tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
 ```
 
-- **The story comes from the kept list** of the skill `tug-pick-story`. The skill asks the developer whether to start it, and where.
+- **The story comes from the kept list** of the skill `tug-pick-story`. The skill asks only for missing choices.
 - **Two records are written on the machine:** a claim (this developer, this machine, now) and the task's first event, with the story, the branch, the commit, and the team repo revision. In a terminal the developer is asked whether to publish them at once; from an agent they wait for `tug records publish`.
 - **Nothing changes in the tracker.** Assignee and status stay as they are.
 - **A claim locks nothing.** When another machine holds the story, the start says who and since when, and goes ahead.
@@ -2234,7 +2251,7 @@ tug task start acme/shop-ios#311 --branch feat/fee --worktree ../shop-ios-fee
 - **A new worktree gets Tugboat's files**, so that a session opened there has the rules, the brief, and the checks before each action. Git sees none of them.
 - **The developer's account** is the one that the team repo's `signers` gives for the machine's key. A machine without one passes `--login`.
 - **Starting the same task again without a session ID writes nothing.** `tug status` shows where it stopped.
-- **Starting or resuming with a chat identity links that chat to the task.** Use `--session ID --surface SURFACE` with the identity supplied by the session hook. An existing task gets a resume event without another claim. This preserves its recorded step. Do not use another chat's ID. Without a usable ID, omit both options; automatic checkpoints remain disabled for that chat.
+- **Starting or resuming with a chat identity links that chat to the task.** Use `--session ID --surface SURFACE` with the identity supplied by the session hook. A new chat gets one resume event. Repeating the same active chat and branch adds no records. This preserves its recorded step. Do not use another chat's ID. Without a usable ID, omit both options; automatic checkpoints remain disabled for that chat.
 
 **The name of a machine** in a record is, on a Mac, its local host name, such as `pats-macbook-pro`: the host name alone is often just "Mac". "This machine" in the brief means the same name and the same account, so two developers' Macs with the same name are never mixed up.
 
@@ -2727,13 +2744,15 @@ The secret scan, dependency verification, and guardrail pack each have a caller 
 
 One setup step cannot run in a terminal. Tugboat needs to know where the project's stories keep their acceptance criteria, and only the agent tool is signed in to the tracker. `tug` has no tracker sign-in.
 
-So init leaves this step open, and every sync report says `Setup is not finished` until it is done. In an agent session, ask the agent to run the skill `tug-criteria-source`. Tugboat installs that skill with the other agent tool files. The agent then:
+The sync report shows unfinished setup until the team configures a source.
+Ask the agent to run `tug-criteria-source` with a sample story.
+The agent reads the sample through the configured connection.
+It uses `tug stories criteria-sources` to show short excerpts, headings and stable field IDs.
+When two fields have the same name, use the ID to distinguish them.
+The agent asks for a choice only when the source remains unclear.
 
-1. asks you for one sample story that has acceptance criteria
-2. reads it through the tracker connection of the agent tool: the Atlassian connection for Jira, the GitHub connection for GitHub Projects
-3. lists every place where the criteria could be, with a short excerpt of each
-4. waits for your pick
-5. saves it with `tug profile set-criteria`, which proposes the change as a pull request in the team repo
+Choosing a source does not approve a team change.
+The agent needs separate approval before `tug profile set-criteria` opens a team pull request.
 
 There are three kinds of place:
 
@@ -2741,7 +2760,7 @@ There are three kinds of place:
 |---|---|---|
 | `field` | A field of the tracker, such as a Jira custom field | The field's name, with the ID of a custom field in brackets: `Acceptance Criteria (customfield_10042)` |
 | `section` | A headed section in the story's text | The heading's text: `Acceptance criteria` |
-| `task-list` | A task list (check boxes) in the story's text | The heading the list is under, or `body` when it is under none |
+| `task-list` | A task list (check boxes) in the story's text | The exact heading, or `body` for tasks before the first heading |
 
 The step is done once per project. A second developer is not asked. You can also save the pick by hand:
 

@@ -101,6 +101,26 @@ class HandoverTests(HandoverCase):
         text = brief.build(self.b, self.address)
         self.assertIn("- unit-tests: failed. 1 of 9 failed", text)
 
+    def test_resume_interrupted_between_worktree_claim_and_event(self):
+        self.task_cli(self.ios, "release", KEY, "--reason", "Away.", "--next", "Fix the test.")
+        publish.publish(self.address, publish.plan(self.address))
+        self.to_machine_b()
+        worktree = str(self.tmp / "handover")
+        write = recordstore.write
+
+        def interrupt(address, record):
+            if record.get("step") == "resumed":
+                raise InterruptedError
+            return write(address, record)
+
+        with mock.patch.object(recordstore, "write", side_effect=interrupt):
+            with self.assertRaises(InterruptedError):
+                taskstart.resume(self.b, self.address, KEY, worktree=worktree)
+        result = taskstart.resume(self.b, self.address, KEY, worktree=worktree)
+        self.assertEqual([saved.record.get("step") for saved in result.written], ["resumed"])
+        self.assertEqual(taskstart.resume(self.b, self.address, KEY, worktree=worktree).written, ())
+        self.assertEqual(len(taskstate.load(self.address, TASK, "acme/shop-ios").state.claims), 1)
+
     def test_old_results_show_as_stale_after_a_new_commit(self):
         self.task_cli(self.ios, "release", KEY, "--reason", "Away.", "--next", "Fix the test.")
         publish.publish(self.address, publish.plan(self.address))

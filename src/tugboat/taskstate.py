@@ -264,6 +264,17 @@ def _why_stale(
     return tuple(reasons)
 
 
+def session_binding(local: list[Stored], author: str, machine: str, session: str, surface: str) -> dict | None:
+    """Latest explicit task in this repository for one chat, from within_window order."""
+    for item in reversed(local):
+        event = item.record
+        if (records.kind_of(event) == records.EVENT and event["step"] in (records.STARTED, records.RESUMED)
+                and event["session"] == session and event["surface"] == surface
+                and event["machine"] == machine and event["author"].lower() == author.lower()):
+            return event
+    return None
+
+
 def _same_task(record: Mapping[str, Any], task: Mapping[str, Any], repo: str) -> bool:
     return record["task"] == {"tracker": task["tracker"], "key": task["key"]} and record["repo"].lower() == repo.lower()
 

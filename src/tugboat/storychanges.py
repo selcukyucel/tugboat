@@ -127,7 +127,7 @@ def _remember(target: Path, at: str, fields: list[str]) -> None:
     Path(tmp.name).replace(target.with_suffix(".changes"))
 
 
-def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: object) -> str:
+def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: object, *, changes: list[str] | None = None) -> str:
     key = storyreview.scoped_key(profile, key)
     tracker = profile["tracker"]["kind"]
     target = observation_file(address, tracker, key)
@@ -146,6 +146,8 @@ def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: o
     missing = [name for name in FIELDS if name not in current]
     lines = [f"Story changes for {key} since each field's last verified read"]
     if changed:
+        if changes is not None:
+            changes.extend(changed)
         lines.append("Changed: " + ", ".join(changed) + ". Review before continuing.")
     elif len(current) > len(added):
         lines.append("No changes in comparable fields.")
@@ -166,7 +168,7 @@ def compare(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: o
     return "\n".join(lines)
 
 
-def discussion(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: object) -> str:
+def discussion(address: TeamRepoAddress, profile: dict[str, Any], key: str, data: object, *, changes: list[str] | None = None) -> str:
     """Compare complete comment metadata. Never persist comment IDs, authors or text."""
     key = storyreview.scoped_key(profile, key)
     tracker = profile["tracker"]["kind"]
@@ -199,6 +201,8 @@ def discussion(address: TeamRepoAddress, profile: dict[str, Any], key: str, data
         if previous is not None and previous.get(identity) != current[identity]:
             action = "Edited" if identity in previous else "New"
             updates.append((when, f"{action} {kind} {identifier} ({when})"))
+    if changes is not None and previous is not None and (updates or (complete and previous.keys() - current.keys())):
+        changes.append("discussion")
     lines = [f"Discussion for {key} ({len(current)} visible comments)"]
     if previous is None:
         lines.append("First complete read establishes the baseline." if not complete else "Baseline saved. No earlier comparison.")

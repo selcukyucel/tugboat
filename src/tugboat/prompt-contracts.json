@@ -148,20 +148,20 @@
     },
     {
       "id": "tug-criteria-source",
-      "version": 1,
+      "version": 2,
       "intent": "choose-criteria-source",
       "trigger": "Select the tracker criteria location",
       "exclude": "Assess whether a criterion passed",
       "preconditions": "Confirm the requested scope and applicable permissions.",
       "inputs": "Project tracker and available fields",
-      "procedure": "Show available locations and ask for a selection",
+      "procedure": "Verify IDs and original excerpts. Resolve ambiguity before a separate approved proposal",
       "delegation": "No independent role required by this skill.",
       "handoffs": [],
       "validation": "Check the selected field against the tracker",
       "output": "Selected criteria location",
       "recovery": "Leave missing choices unresolved",
       "exit": "Report the result and any limitations.",
-      "next_event": "Read criteria after configuration"
+      "next_event": "Report the source without changing team settings"
     },
     {
       "id": "tug-decision-record",
@@ -233,20 +233,20 @@
     },
     {
       "id": "tug-pick-story",
-      "version": 1,
+      "version": 2,
       "intent": "select-story",
       "trigger": "Choose an assigned story",
       "exclude": "Select work without user input",
       "preconditions": "Confirm the requested scope and applicable permissions.",
       "inputs": "Tracker access and assignment filters",
-      "procedure": "List assigned stories and request a choice",
+      "procedure": "Follow the story flow for list, inspect, start or resume",
       "delegation": "No independent role required by this skill.",
       "handoffs": [],
       "validation": "Match the chosen key to the saved list",
       "output": "Selected story",
       "recovery": "Report missing tracker access",
       "exit": "Report the result and any limitations.",
-      "next_event": "Offer readiness review"
+      "next_event": "Stop or return the next eligible story event"
     },
     {
       "id": "tug-post-comment",
@@ -318,24 +318,24 @@
     },
     {
       "id": "tug-story-ready",
-      "version": 1,
+      "version": 2,
       "intent": "check-readiness",
       "trigger": "Assess story readiness",
       "exclude": "Begin implementation",
       "preconditions": "Confirm the requested scope and applicable permissions.",
       "inputs": "Story and dependencies",
-      "procedure": "Inspect testability, dependencies, platforms and impact",
+      "procedure": "Load only the requested assessment, planning or defect reference",
       "delegation": "No independent role required by this skill.",
       "handoffs": [],
       "validation": "Check claims against original criteria",
       "output": "Readiness assessment and gaps",
       "recovery": "Identify missing inputs",
       "exit": "Report the result and any limitations.",
-      "next_event": "Offer a manual gap draft"
+      "next_event": "Return local findings without starting work"
     },
     {
       "id": "tug-story-report",
-      "version": 1,
+      "version": 2,
       "intent": "inspect-progress",
       "trigger": "Review story changes or sprint progress",
       "exclude": "Approve changed requirements",

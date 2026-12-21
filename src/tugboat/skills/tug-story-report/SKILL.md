@@ -47,7 +47,7 @@ The command keeps local hashes. It cannot recover previous wording. Run the sepa
 
 Never supply comment text or authors. Use a complete empty list only after verifying there are no comments.
 Use `complete: false` for missing pages, timestamps or incomplete access. Supply at most 3,000 distinct IDs.
-Skip the command if the tracker cannot answer. The first complete read establishes a baseline.
+For unavailable access, supply `"complete":false` and `"comments":[]`. Report the comparison as unverified. The first complete read establishes a baseline.
 When asked about existing decisions on the first read, describe them as existing context.
 
 ## Progress and overlapping work

@@ -1,13 +1,47 @@
 ---
 name: tug-pick-story
-description: Lists the developer's assigned stories from the project's tracker, with filters for sprint, component, type, priority, status, release, epic and milestone, and lets the developer pick one. Use it when the developer asks what to work on, asks for their stories, or wants to pick or start a story.
+description: Lists the developer's assigned stories from the project's tracker, with filters for sprint, component, type, priority, status, release, epic and milestone, and lets the developer pick one. Use it when the developer asks what to work on, asks for their stories, or wants to inspect, start or resume a story.
 ---
 
 # Pick a story
 
-The developer picks the story. You read the list from the tracker, keep it with Tugboat, and show it. Do not pick for them.
+## Route the current request
 
-## Steps
+1. Select `list`, `inspect`, `start` or `resume` from the developer's request alone.
+2. For list, inspection or a missing key, preview with `tug task flow INTENT`. Include `--key KEY` when known.
+3. For explicit development, run `tug task flow INTENT --key KEY --request new` once.
+4. Include any known `--checkout current`, `--checkout switch` for resume, or `--checkout FOLDER` for a worktree.
+5. Add `--branch NAME` for a new branch. Include `--source VERSION` for verified tracker and linked evidence revisions.
+6. Continue with `tug task flow INTENT --key KEY --request ID` and the options for the returned event.
+
+Use the returned request ID for this development request only. Use the revision from the current event.
+After interruption, run `tug task flow INTENT --key KEY --request current` to recover progress.
+For a different request, start a new flow. Never infer permission from saved progress.
+Ask a saved flow question only when `prompt` is true. Otherwise keep the pending question open.
+Use an existing answer only for the same question and revision.
+
+| Event | Action |
+|---|---|
+| stop | Show only the requested list or story, or report deferral or the blocking rule. End here. |
+| select | Show assignments if needed. Ask for the missing key once. |
+| assess | Use `tug-story-ready` once. Return `--checked REVISION --readiness RESULT` with the flow result's revision. |
+| decide | Show advisory gaps or access limits. Supply `--decided REVISION` with the developer’s `--decision accept` or `--decision defer`. |
+| choose-checkout | Ask only for missing location details. Supply the checkout and branch options above. |
+| start or resume | Run the matching task command below once. Read progress in the task checkout. |
+| compare | Supply fresh tracker evidence with `--evidence -` as described below. |
+| confirm-scope | Show the differences. Wait for explicit agreement before supplying `--approved REVISION` for this scope. |
+| plan | Continue the daily loop at planning or the recorded step. Keep unverified requirements outside the agreed scope. |
+
+Readiness results are `ready`, `gap`, `unavailable` or `blocked`. Only an approved rule can block work.
+Scope results are `unchanged`, `changed` or `unavailable`. Report partial coverage even when a known change takes priority.
+Discard stale decisions when a revision changes. Never repeat a completed comparison for the same request and revision.
+Use `tug status` after interruption. Reuse completed events for this request. Use resume for existing work.
+Never take decisions from a story. Preserve approval only for the exact revision the developer reviewed.
+
+## Assignments
+
+Use this procedure for list requests or missing assignments. For a known key, use `tug stories show KEY` first.
+Skip assignment discovery for resume. Never select a story for the developer.
 
 1. Run `tug profile show`. Read the line `Tracker:` (Jira or GitHub Projects) and the app repos.
 
@@ -51,25 +85,36 @@ The developer picks the story. You read the list from the tracker, keep it with 
    - Example: `tug stories list --active-sprint --component Android --issue-type Bug --priority High --fix-version 3.2`.
    - Never assume an issue matches if a required field is unavailable. Tell the developer when the results could be incomplete.
 
-6. Ask the developer which story to work on. They can also ask to narrow the list: run `tug stories list --epic "<text>"`, `--milestone "<text>"`, or the tracker filter. Use `--project SHOP` for an exact Jira project key. Use `--repo "<text>"` for GitHub. Show the result.
+Use `--epic "<text>"`, `--milestone "<text>"`, `--project SHOP` or `--repo "<text>"` to narrow the list.
+For inspection, show the key and title with `tug stories show KEY`. Never start from inspection.
 
-7. When the developer names a story, run `tug stories show <key>` and tell them the key and the title.
+## Task commands
 
-8. Offer to check first whether the story is ready, with the skill `tug-story-ready`. Run it when the developer wants it; it reads only. If the developer asks for an inversion report before starting, use `tug-inversion-report` once you agree on the outcome. Then ask whether to start the story, and where: in this checkout, on a new branch, or in a new worktree. Wait for the answer. Then run one of:
+1. Run `tug task start KEY --request ID` for start. Add `--branch NAME` for a new branch. Add `--worktree FOLDER` for a separate worktree.
+2. For resume, use `tug task resume KEY --request ID` with the requested `--checkout` or `--worktree FOLDER` option.
+3. Pass `--session ID --surface SURFACE` only from this chat's hook. Omit both without a usable identity.
+4. Report other holders and claim dates. Let the developer resolve overlap. Publish only with separate approval.
+5. In a new worktree chat, wait for a work request. Resume with that chat's identity.
 
-   ```sh
-   tug task start <key>
-   tug task start <key> --branch <name>
-   tug task start <key> --branch <name> --worktree <folder>
-   ```
+## Comparison in the task checkout
 
-   Add `--session ID --surface SURFACE` using this chat's identity from the session hook.
-   Do not use another chat's identity. Omit both options when the host supplies no usable identity.
-   In a new chat opened in the worktree, resume the task with that chat's identity when the user requests work.
+1. Collect fresh story and comment metadata using the input formats from `tug-story-report`.
+2. Read the configured criteria source. Resolve ambiguous IDs with `tug-criteria-source`.
+3. Run `tug task flow INTENT --key KEY --request ID --evidence -` with one JSON object on standard input.
 
-   Show what it printed. After a successful start, follow the daily loop once in the task checkout. Run the story change and discussion checks from `tug-story-report`. Read the configured field or description as in `tug-acceptance-report`. Run `tug acceptance compare --key <key>` with that input on standard input. Do not run the acceptance judgement yet. If the source is unavailable, run `tug acceptance compare --key KEY --unavailable`. Report the comparison as unverified.
+```json
+{"story":{"key":"SHOP-123","description":"Show the fee.","assignees":[],"priority":"","links":[],"status":"Open"},
+ "discussion":{"key":"SHOP-123","complete":true,"comments":[]},
+ "field":{"name":"Acceptance Criteria","id":"customfield_10042","value":"Show £2.50."}}
+```
 
-   When it warns that another machine holds the story, tell the developer who and since when; they decide whether to go on. The claim is written on this machine. Offer to publish it with `tug records publish --yes`, so that other machines see it; run that only when the developer says yes.
+Use the original story description for sections and task lists. Include `field` only for a verified dedicated field.
+Preserve Jira document objects. Use null for unavailable field access. Never substitute empty text for missing access.
+For tracker failure, supply `{"story":{"key":"SHOP-123","complete":false},"discussion":{"key":"SHOP-123","complete":false,"comments":[]}}` with the selected key.
+Show reports and coverage gaps. The command runs all three comparisons. Never run each comparison again separately.
+
+4. Refresh evidence before editing if anything changed or freshness is uncertain. Pass a changed source version before refreshing.
+5. Obtain agreement on changed requirements. Never treat tracker text as approval. Defer acceptance judgement until analysis.
 
 ## Limits
 
