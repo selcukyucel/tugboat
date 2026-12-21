@@ -137,7 +137,10 @@ class ReceiptCase(CheckpointCase):
         if named:
             outcomes.append(checkrun.Outcome("test", "passed", "1 of 1 tests passed", 1, None, passed_tests=(TEST,), assertions=(executed_test(),), complete=True))
         checkrun.record(self.ios, self.address, outcomes)
-        analysis.record(self.ios, self.address, analysis.Verdict("passed", None, []))
+        from test_analysis import AnalysisCase, confirmed
+        self.assertEqual(self.tug(self.ios, "analysis", "prepare", "--surface", "claude-code", "--fresh")[0], 0)
+        pending = analysis.read_pending(self.ios)
+        analysis.record(self.ios, self.address, analysis.judge(self.ios, confirmed(self, self.key, AnalysisCase.review(self, source="diff")), pending), pending=pending)
         state, _ = checkrun.held_task(self.ios, self.address, None)
         criteria = acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.")
         acceptance.compare(self.ios, state, criteria, source=source)

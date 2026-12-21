@@ -70,8 +70,9 @@ ASSUMPTION_VERSION = {1: 10, 2: 11}
 WATCHED_VERSION = {1: 12, 2: 13}
 EXCEPTION_VERSION = {1: 14, 2: 15}
 EVIDENCE_VERSION = {1: 16, 2: 17}
+REVIEW_VERSION = {1: 18, 2: 19}
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(EVIDENCE_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(REVIEW_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -218,7 +219,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1]):
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1], REVIEW_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -530,13 +531,19 @@ def _seconds(value: object, label: str) -> int:
 
 
 def _analysis_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
+    from tugboat import reviewcontract
+
     status = require_choice(record["status"], f"{label} status", RESULT_STATUSES)
     reason = _optional(record["reason"], _line, f"{label} reason", 500)
     findings = []
+    review = reviewcontract.validate_record(record) if "review" in record else None
     for index, raw in enumerate(require_list(record["findings"], f"{label} findings", maximum=200)):
         item_label = f"{label} findings[{index}]"
         item = require_object(raw, item_label)
-        require_exact_fields(item, required=frozenset({"severity", "title", "detail", "path", "line", "rule"}), label=item_label)
+        if review and index < len(review["response"]["findings"]):
+            findings.append(item)
+            continue
+        require_exact_fields(item, required=frozenset(reviewcontract.DISPLAY), label=item_label)
         findings.append(
             {
                 "severity": require_choice(item["severity"], f"{item_label} severity", SEVERITIES),
@@ -554,7 +561,7 @@ def _analysis_report(record: Mapping[str, Any], label: str) -> dict[str, Any]:
         raise DataError(f"{label} is 'failed' and lists no finding")
     if status in {BLOCKED, UNTESTED} and reason is None:
         raise DataError(f"{label} is '{status}' and gives no reason")
-    return {"status": status, "reason": reason, "findings": findings}
+    return {"status": status, "reason": reason, "findings": findings, **({"review": review} if review else {})}
 
 
 def _ownership(raw: object) -> dict[str, Any]:
@@ -768,7 +775,10 @@ def validate_report(data: object) -> dict[str, Any]:
     fields, check = _REPORTS[kind]
     label = f"{kind} report"
     _, version = schema_of(record)
-    has_ownership = version in OWNERSHIP_REPORT_VERSION.values()
+    has_review = version in REVIEW_VERSION.values()
+    has_ownership = has_review or version in OWNERSHIP_REPORT_VERSION.values()
+    if has_review:
+        fields |= {"review"}
     if version in EVIDENCE_VERSION.values():
         if kind == QA_PACK:
             fields |= {"source", "blocked_reason"}

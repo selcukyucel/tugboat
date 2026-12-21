@@ -32,7 +32,7 @@ from tugboat import apprepo, records
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
 from tugboat.strict_json import pretty_json, read_json_file
-from tugboat.validate import require_bool, require_exact_fields, require_list, require_object, validate_relative_path
+from tugboat.validate import require_object
 
 FOLDER = "analysis"
 PENDING = "pending.json"
@@ -97,7 +97,19 @@ def candidate_base(repo: Path, state, default_branch: str | None, *, allow_uncha
 
 def prepare(repo: Path, address, state, now, *, default_branch: str | None, surface: str | None = None, fresh: bool = False) -> Prepared:  # noqa: ANN001
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
-    from tugboat import acceptance, brief, estate, featureflags, paths, reviewplan, taskreport, taskstate
+    from tugboat import (
+        acceptance,
+        brief,
+        decisions,
+        estate,
+        featureflags,
+        paths,
+        reviewcontract,
+        reviewplan,
+        rules,
+        taskreport,
+        taskstate,
+    )
 
     if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
         raise TugError("tracked files have changes that are not committed. The analysis is of a commit: commit first, then run it again.")
@@ -126,7 +138,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
                     for result in current.results if result.kind == records.CHECKS) if current else []
     inputs = taskreport.identity({
         "base": base, "tree": git("rev-parse", f"{commit}^{{tree}}", cwd=repo),
-        "policy": plan, "definition": definition, "team": now.team_repo_revision,
+        "contract": reviewcontract.REQUEST, "policy": plan, "definition": definition, "team": now.team_repo_revision,
         "criteria": criteria.digest if criteria else None, "checks": checks,
     })
     stale = list(earlier.stale) if earlier else []
@@ -134,7 +146,8 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         folder = taskreport.directory(address, state.task, now.repo)
         previous = taskreport.observation(folder, earlier.report)
         evidence_current = checks and all(digest and valid for _, _, _, valid, digest in checks)
-        if not fresh and definition and previous.get("inputs") == inputs and evidence_current:
+        if (not fresh and definition and previous.get("inputs") == inputs and evidence_current
+                and reviewcontract.reusable(history.get(earlier.report, {}), address)):
             taskreport.reuse(address, state.task, now.repo, earlier, commit, surface)
             return Prepared(commit, base, files, None, earlier, plan=plan)
         stale.append("Fresh review requested." if fresh else "Review inputs changed or could not be verified.")
@@ -142,7 +155,8 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
     folder.mkdir(parents=True, exist_ok=True)
     diff = folder / f"{commit[:12]}.diff"
     text = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "-M", base, commit, "--", cwd=repo, timeout=60.0)
-    if len(text.encode("utf-8")) > MAX_DIFF_BYTES:
+    truncated = len(text.encode("utf-8")) > MAX_DIFF_BYTES
+    if truncated:
         text = text.encode("utf-8")[:MAX_DIFF_BYTES].decode("utf-8", "ignore") + "\n[The diff was cut here at 2 MB. Read the changed files themselves for the rest.]\n"
     diff.write_text(text + "\n", encoding="utf-8")
     ownership = estate.review_ownership(repo, now.repo, files)
@@ -150,6 +164,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         ownership["reason"] = brief.one_line(ownership["reason"], 400)
     pending = {
         "schema": "tug.analysis-pending/1",
+        "repo": now.repo,
         "preparation_id": records.new_id(),
         "task": state.task,
         "commit": commit,
@@ -173,6 +188,20 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
     pending["store_findings"] = store_found
     flag_checks = featureflags.affected(repo, now.platform, state.task["key"], files)
     pending["feature_flag_rules"] = flag_checks
+    stats = git("diff", "--numstat", "-z", "--no-renames", "--no-textconv", base, commit, "--", cwd=repo)
+    deleted = git("diff", "--name-only", "--diff-filter=D", "-z", "--no-renames", base, commit, "--", cwd=repo)
+    pending["request"] = {
+        "schema": reviewcontract.REQUEST, "run": pending["preparation_id"], "task": state.task,
+        "base": base, "candidate": commit, "revision": now.team_repo_revision,
+        "reviewer": "reviewer", "prompt": definition, "paths": list(files),
+        "rules": {r.id: r.mode for r in rules.load(repo, now.platform).applied if r.origin != state.task["key"]},
+        "decisions": [d.id for d in decisions.records_of(decisions.load(repo).records, now.repo) if d.status == "accepted"],
+        "feature_flags": flag_checks, "truncated": truncated,
+        "binary": [row[4:] for row in stats.split("\0") if row.startswith("-\t-\t")],
+        "deleted": [path for path in deleted.split("\0") if path],
+    }
+    pending["request_digest"] = taskreport.identity(pending["request"])
+    (folder / "request.json").write_text(pretty_json({"request": pending["request"], "request_digest": pending["request_digest"]}), encoding="utf-8")
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
     return Prepared(commit, base, files, diff, None, lines, store_lines, ownership, tuple(featureflags.describe(flag_checks)), plan)
 
@@ -247,19 +276,14 @@ class Verdict(NamedTuple):
     feature_flag_blocked: bool = False
 
 
-def _finding(raw: object, label: str) -> dict[str, Any]:
-    item = require_object(raw, label)
-    require_exact_fields(item, required=frozenset({"severity", "title", "detail", "path", "line", "rule"}), label=label)
-    return dict(item)  # checked in full by the report format
-
-
 def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: datetime | None = None) -> Verdict:
     """What the review counts as, after Tugboat's own checks. Only a complete review of every changed file, of the same candidate, in time, can be passed."""
-    from tugboat import featureflags
+    from tugboat import featureflags, reviewcontract
     from tugboat.brief import one_line
 
     if pending is None:
         return Verdict(records.UNTESTED, "the analysis was not set up with `tug analysis prepare`, so what it reviewed is not known", [])
+    pending.pop("review", None)
     decisions = []
     pending["decisions"] = decisions
 
@@ -267,28 +291,53 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
         decisions.append([rule, str(expected), str(actual), "passed" if passed else "failed", reason])
         return passed
 
-    if "reviewer_digest" in pending or "review_surface" in pending:
-        digest = reviewer_digest(repo, pending.get("review_surface"))
-        if not check("Reviewer definition", pending.get("reviewer_digest"), digest,
-                     bool(digest and pending.get("reviewer_digest") == digest), "The approved definition must stay unchanged."):
-            return blocked("the approved reviewer is missing or changed since preparation", pending)
+    digest = reviewer_digest(repo, pending.get("review_surface"))
+    if not check("Reviewer definition", pending.get("reviewer_digest"), digest,
+                 bool(digest and pending.get("reviewer_digest") == digest), "The approved definition must stay unchanged."):
+        return blocked("the approved reviewer is missing or changed since preparation", pending)
     report = require_object(given, "the review")
-    require_exact_fields(report, required=frozenset({"complete", "files_reviewed", "findings", "reason"}), optional=frozenset({"feature_flags"}), label="the review")
-    complete = require_bool(report["complete"], "complete")
-    reviewed = {validate_relative_path(path, "files_reviewed") for path in require_list(report["files_reviewed"], "files_reviewed", maximum=5000)}
-    findings = [_finding(item, f"finding {index + 1}") for index, item in enumerate(require_list(report["findings"], "findings", maximum=200))]
-    reason = report["reason"] if isinstance(report["reason"], str) and report["reason"].strip() else None
+    proof = None
+    if "proof" in report:
+        if set(report) != {"proof", "response"}:
+            raise DataError("Expected a review response and its host confirmation.")
+        proof = require_object(report["proof"], "review confirmation")
+        report = require_object(report["response"], "review response")
+
+    request = pending.get("request")
+    if not request or pending.get("request_digest") != reviewcontract.identity(request):
+        raise DataError("Missing or changed request. Prepare a fresh review.")
+    reviewcontract.validate_request(request, pending["task"], pending["commit"], pending["team_repo_revision"])
+    if (request["run"] != pending["preparation_id"] or request["base"] != pending["base"]
+            or request["prompt"] != digest or request["paths"] != pending["files"]
+            or request["feature_flags"] != pending["feature_flag_rules"]):
+        raise DataError("Review scope changed since preparation.")
+    reviewed = set(reviewcontract.validate_response(request, report))
+    complete = report["complete"]
+    findings = list(report["findings"])
+    reason = one_line(report["reason"], 400) if report["reason"] else None
     flag_checks = pending.get("feature_flag_rules", [])
 
     def incomplete(problem: str) -> Verdict:
         verdict = blocked(problem, pending)
-        return verdict if verdict.feature_flag_blocked else Verdict(records.UNTESTED, problem, findings)
+        return verdict._replace(findings=findings) if verdict.feature_flag_blocked else Verdict(records.UNTESTED, problem, findings)
 
     check("Report structure", "Required fields and types", "Accepted", True, "A valid report can still contain findings.")
     head = _ask(repo, "rev-parse", "HEAD")
     started = datetime.fromisoformat(pending["started_at"].replace("Z", "+00:00"))
     if not check("Candidate", pending["commit"], head, head == pending["commit"], "Evidence applies to the prepared commit."):
-        return incomplete("the candidate changed while it was reviewed: a new commit was made")
+        return Verdict(records.UNTESTED, "the candidate changed while it was reviewed: a new commit was made", [])
+    evidence = reviewcontract.capture(request, report)
+    if proof is not None:
+        from tugboat import teamcopy
+        from tugboat.address import parse_team_repo_address
+
+        evidence["proof"] = proof
+        team = teamcopy.read_state(repo)
+        if not team:
+            raise DataError("Missing team state. Run `tug sync` before verification.")
+        address = parse_team_repo_address(team["team_repo"])
+        reviewcontract.verify(evidence, address, pending["repo"], pending.get("review_surface", "claude-code"))
+    pending["review"] = evidence
     tracked = _tracked_state(repo)
     if not check("Tracked files", pending["tracked"], tracked, tracked == pending["tracked"], "Files must stay unchanged during review."):
         return incomplete("files in the repo changed while the review ran")
@@ -307,11 +356,14 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
     if flag_checks:
         check("Feature flags", "No blockers", len(blockers), not blockers, "Required remote flags need evidence.")
     if blockers:
-        return Verdict(records.BLOCKED, one_line("Required remote feature flags were not verified. " + ". ".join(blockers), 500), [], True)
+        return Verdict(records.BLOCKED, one_line("Required remote feature flags were not verified. " + ". ".join(blockers), 500), findings, True)
     findings.extend(warnings)
     # Tugboat's own findings: an added dependency that the tech radar holds, and what the stores will see.
     for key in ("radar_findings", "store_findings"):
         findings = findings + [finding for finding in pending.get(key, []) if isinstance(finding, dict)]
+    if not check("Host confirmation", "Signed response", "Verified" if proof else "Unavailable", proof is not None,
+                 "Only a confirmed response can complete a review."):
+        return Verdict(records.UNTESTED, "The host did not confirm the reviewer response. Findings are unverified.", findings)
     check("Review outcome", "No findings", len(findings), not findings, "Any finding fails the review.")
     return Verdict(records.FAILED if findings else records.PASSED, None, findings)
 
@@ -353,10 +405,19 @@ def record(
         raise TugError("this machine holds no task in this repo, so the analysis has nothing to belong to. `tug task start` starts one.")
     state, now = found
     commit = git("rev-parse", "HEAD", cwd=repo)
-    if pending and verdict.status in {records.PASSED, records.FAILED} and pending["commit"] != commit:
+    if pending and (verdict.findings or pending.get("review") or verdict.status in {records.PASSED, records.FAILED}) and pending["commit"] != commit:
         raise TugError("the candidate changed after review. Run `tug analysis prepare` again.")
     branch = _ask(repo, "symbolic-ref", "--quiet", "--short", "HEAD")
     revision = teamcopy.read_state(repo)["revision"]
+    if pending and pending.get("review"):
+        active = read_pending(repo)
+        if not active or active["preparation_id"] != pending["preparation_id"] or any(
+            item.record.get("review", {}).get("request", {}).get("run") == pending["preparation_id"]
+            for item in state.history
+        ):
+            raise TugError("This review run was replaced or already recorded.")
+        if revision != pending["team_repo_revision"]:
+            raise TugError("Team revision changed. Prepare a fresh review.")
     ownership = None
     if pending and "ownership" in pending and pending["commit"] == commit:
         if pending["task"] != state.task:
@@ -372,11 +433,19 @@ def record(
         "report": records.ANALYSIS,
         "status": verdict.status,
         "reason": verdict.reason,
-        "findings": verdict.findings if verdict.status == records.FAILED else [],
+        "findings": verdict.findings,
     }
     if ownership is not None:
         report["schema"] = records.schema_name(records.REPORT, records.OWNERSHIP_REPORT_VERSION[now.contract])
         report["ownership"] = ownership
+    if pending and pending.get("review"):
+        report["schema"] = records.schema_name(records.REPORT, records.REVIEW_VERSION[now.contract])
+        report["review"] = pending["review"]
+        if "proof" in report["review"]:
+            from tugboat import reviewcontract
+
+            reviewcontract.verify(report["review"], address, now.repo, pending.get("review_surface", "claude-code"))
+        reviewed = [row["path"] for row in report["review"]["response"]["coverage"] if row["status"] == "inspected"]
     stored = recordcheck.write(address, report)
     count = len(report["findings"])
     summary = {records.FAILED: f"{count} finding{'' if count == 1 else 's'}", records.PASSED: "no findings in the reviewed change"}.get(verdict.status, verdict.reason)
@@ -396,13 +465,19 @@ def record(
 
     taskreport.refresh(address, report, pending=pending, reviewed=reviewed)
     folder = _folder(repo)
-    for item in (folder / PENDING, folder / REVIEW, *folder.glob("*.diff")):
+    for item in (folder / PENDING, folder / "request.json", folder / REVIEW, *folder.glob("*.diff")):
         try:
             item.unlink()
         except OSError:
             pass
     saved = f"Recorded the analysis of {state.task['key']} at commit {commit[:12]}: {verdict.status}{f', {summary}' if summary else ''}. On this machine until it is published."
     lines = [saved]
+    if "review" in report:
+        from tugboat.reviewcontract import provenance
+
+        lines.append(provenance(report["review"]))
+        if count and verdict.status in {records.BLOCKED, records.UNTESTED}:
+            lines.append(f"Findings retained from the incomplete review: {count}.")
     if ownership is not None:
         lines.extend(ownership_lines(ownership))
     lines.extend(f"Warning ({item['rule']}). {one_line(item['detail'], 500)}" for item in report["findings"] if item["title"] == featureflags.TITLE)

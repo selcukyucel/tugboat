@@ -250,6 +250,23 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
                 for item in found
             )
             blocks.append(Table(("Severity", "Finding", "Where", "Rule", "Detail"), rows))
+        if review := report.get("review"):
+            from tugboat import reviewcontract
+
+            response = review["response"]
+            blocks.extend([Heading(2, "Independent review evidence"), Text(reviewcontract.provenance(review)),
+                           Facts((("Run", response["run"]), ("Response SHA-256", review["digest"]),
+                                  ("Prompt SHA-256", review["request"]["prompt"]), ("Base", review["request"]["base"]),
+                                  ("Candidate", response["candidate"]), ("Reviewer reason", response["reason"] or ""))),
+                           Table(("Path", "Coverage", "Source", "Reason"),
+                                 tuple((row["path"], row["status"], row["source"], row["reason"]) for row in response["coverage"]))])
+            for finding in response["findings"]:
+                blocks.append(Heading(3, f"{finding['id']} · {finding['title']}"))
+                blocks.append(Facts(tuple((key.replace("_", " ").capitalize(), str(finding[key]))
+                                          for key in reviewcontract.EXTRA if finding[key] is not None)))
+            for flag in response["feature_flags"]:
+                blocks.append(Facts((("Flag", flag["name"]), ("Owner", flag["owner"]), ("Gate", flag["gate"]),
+                                     ("Remote", str(flag["remote"])), ("Affected paths", ", ".join(flag["paths"])))))
         if (ownership := report.get("ownership")) is not None:
             blocks.append(Heading(2, "Owners of the changed areas"))
             if ownership["reason"] is not None:

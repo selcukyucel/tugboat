@@ -56,6 +56,7 @@ class View(NamedTuple):
     delegation_snapshot: dict | None = None
     delegation_lines: tuple[str, ...] = ()
     criteria: tuple[dict, ...] = ()
+    review: dict | None = None
 
 
 def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
@@ -162,7 +163,8 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     unpublished = len(recordstore.unpublished(address))
     exceptions = risks.lines(address, state.task, now.repo, commit, checkout=repo)
     return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit,
-                tuple(exceptions), review_plan, snapshot, tuple(proof), criteria)
+                tuple(exceptions), review_plan, snapshot, tuple(proof), criteria,
+                analysis_report.get("review") if analysis_report and reports["analysis"].current else None)
 
 
 def question(view: View) -> str:
@@ -192,11 +194,26 @@ def render(view: View) -> list[str]:
                 lines.append("  Reason: " + " and ".join(result.stale))
     lines.extend("  " + line for line in view.review_plan)
     lines.extend("  " + line for line in view.exceptions)
+    if view.review:
+        from tugboat.reviewcontract import provenance
+
+        lines.append("  " + provenance(view.review))
+        for row in view.review["response"]["coverage"]:
+            if row["status"] != "inspected":
+                lines.append(f"  {row['status']} {row['path']}: {one_line(row['reason'], 500)}")
+        for flag in view.review["response"]["feature_flags"]:
+            lines.append(f"  Flag {flag['name']} (remote={flag['remote']}), {flag['owner']}, {flag['gate']}: {', '.join(flag['paths'])}")
     for number, finding in enumerate(view.findings, start=1):
         line = f":{finding['line']}" if finding["line"] else ""
         where = f" ({finding['path']}{line})" if finding["path"] else ""
         lines.append(f"  Finding {number}, {finding['severity']}: {one_line(finding['title'], 160)}{where}")
-        if "evidence" in finding:
+        if "next_check" in finding:
+            from tugboat.reviewcontract import EXTRA
+
+            for key in (*EXTRA, "rule", "detail"):
+                if finding[key] is not None:
+                    lines.append(f"    {key.replace('_', ' ').capitalize()}: {one_line(finding[key], 2000)}")
+        elif "evidence" in finding:
             lines.append(f"    Security rule {finding['rule']}: {finding['detail']}")
             lines.append(f"    Evidence: {finding['evidence']}")
     for item in view.unmet:

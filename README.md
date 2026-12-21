@@ -270,6 +270,18 @@ TUG_TEST_HOST_DISCOVERY=1 python -m unittest discover -s tests -p test_host_disc
 The tests use temporary projects. They skip missing executables and do not start a review.
 See [host discovery checks](docs/review-delegation.md#host-discovery-checks) for the authenticated Copilot agent selector and VS Code tests.
 
+### Incomplete code reviews
+
+Run `tug checkpoint show` to see current findings and coverage gaps.
+A blocked or untested review can contain serious findings. A completed review with findings fails.
+Tugboat keeps findings from valid partial responses, including responses received after the time limit.
+Tugboat requires a signed host confirmation to complete or reuse a review.
+Without confirmation, Tugboat keeps the findings and records an untested or blocked result.
+File coverage comes from the reviewer. The confirmation cannot prove which files the reviewer read.
+
+Existing teams must update their approved reviewer definition to return [structured review evidence](docs/review-delegation.md#code-review-evidence).
+Run `tug sync` after team approval.
+
 ### Codex hooks
 
 **Team approval for bootstrap** is separate from hook trust and sync. Run `tug setup codex --check` to inspect the local register.

@@ -59,12 +59,18 @@ class WorkerCase(ReceiptCase):
             with patch.dict(os.environ, TUG_PUBLISHER_TEST="publisher-canary", SSH_AUTH_SOCK="publisher-canary"):
                 return worker.run(scope, role, definition, material, api_key=self.api_key)
 
-        given = run("reviewer", {"complete": True, "files_reviewed": ["Shop/Fee.swift"], "findings": [], "reason": None})
+        from test_analysis import AnalysisCase
+        given = run("reviewer", AnalysisCase.review(self, source="diff"))
         if requires_security:
             run("security-reviewer", result(scope["checks"][0]))
         pending = analysis.read_pending(self.ios)
-        verdict = analysis.judge(self.ios, given, pending)
-        analysis.record(self.ios, self.address, verdict, pending=pending, reviewed=given["files_reviewed"])
+        root = self.tmp / "publisher"
+        root.mkdir(mode=0o700)
+        self.key.rename(root / "host-key")
+        proof = json.loads(reviewhost.confirm_review(root, scope["team"], self.surface, worker.confirmation()))
+        verdict = analysis.judge(self.ios, {"response": given, "proof": proof}, pending)
+        self.assertEqual(verdict.status, "passed")
+        analysis.record(self.ios, self.address, verdict, pending=pending)
         state, _ = checkrun.held_task(self.ios, self.address, None)
         criteria = acceptance.take_criteria(self.ios, state.task, source, "- [ ] The fee shows.")
         acceptance.compare(self.ios, state, criteria, source=source)
@@ -76,9 +82,6 @@ class WorkerCase(ReceiptCase):
         material = {"checks": checks, "acceptance": records[scope["acceptance"]], "originals": ["The fee shows."], "tests": [TEST]}
         run("acceptance-verifier", assessment(scope))
         observation = worker.observation(scope, records[scope["analysis"]])
-        root = self.tmp / "publisher"
-        root.mkdir(mode=0o700)
-        self.key.rename(root / "host-key")
         # Simulate the worker account at the publisher boundary. No account changes.
         publisher = root, scope["team"], self.surface
         with patch.object(os, "geteuid", return_value=os.geteuid() + 1):

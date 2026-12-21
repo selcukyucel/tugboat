@@ -42,20 +42,48 @@ Do not report style that no rule covers.
 
 ## The report
 
-Start with one line: `Review: complete` or `Review: incomplete`, and why when it is incomplete.
+Return one JSON object without Markdown. Use the supplied request and request_digest.
+Copy the request run and candidate into the response. Do not change the digest.
+Use this format. Replace all example values.
 
-Then the findings, most serious first. For each one:
+```json
+{
+  "schema": "tug.review-response/1",
+  "request_digest": "<request_digest>",
+  "run": "<run>",
+  "candidate": "<candidate>",
+  "complete": false,
+  "reason": "The second file was unavailable.",
+  "coverage": [
+    {"path": "A.swift", "status": "inspected", "source": "diff", "reason": "Checked the changed calculation."},
+    {"path": "B.swift", "status": "omitted", "source": "none", "reason": "Missing from the diff."}
+  ],
+  "findings": [
+    {"id": "F1", "kind": "defect", "severity": "high", "confidence": "certain",
+     "title": "Empty cart causes a crash", "detail": "The fee lookup can return nil.",
+     "path": "A.swift", "revision": "<candidate>", "line": 12, "rule": null, "mode": null,
+     "evidence": "The caller unwraps the result.", "impact": "Checkout stops.",
+     "limitations": null, "next_check": "Test an empty cart."}
+  ],
+  "feature_flags": [
+    {"paths": ["A.swift"], "name": "checkout-fee", "owner": "Payments team", "remote": true, "gate": "Flags.swift"}
+  ]
+}
+```
 
-- **Where**: the file and the line.
-- **What**: one or two plain sentences.
-- **Kind**: `rule` with the rule ID and its mode, `decision` with the record ID, `note`, `defect`, `secret`, `scope`, or `test`.
-- **How sure**: `certain`, `likely`, or `unsure`. Say what you could not check.
-
-A break of a rule with mode `required` is a blocker. Say so.
-
-Then name the team repo revision that the rules come from. Then list what you did not review and why.
-
-If you found nothing, say "No findings" and list what you checked. Do not say the change is ready: that is the developer's call.
+1. Include each requested path once, including both names of a rename.
+2. Give each path a status of `inspected`, `partial` or `omitted` and a specific reason.
+3. Use `diff` or `file` for the source. Use `none` for omitted paths.
+4. Read the full file for binary content or a truncated diff. Report any gap.
+5. Use the base revision for deleted paths and the candidate for other paths. Use null for an unknown line.
+6. Give each finding a unique ID. Keep the ID if you report partial results.
+7. Use kind `rule`, `decision`, `note`, `defect`, `secret`, `scope` or `test`.
+8. Give the rule ID and mode for rule violations. Otherwise use null for both. Name decision IDs in the detail.
+9. Use severity `high`, `medium` or `low`. Use `high` for required rule violations.
+10. Use confidence `certain`, `likely` or `unsure`. State limitations or use null.
+11. Include only verified flag evidence. Use empty arrays when there are no findings or flags.
+12. Set complete to true only after full coverage. Use null for the reason on completion.
+13. Return all available findings on interruption. Give the reason for incomplete work.
 
 ## Limits
 

@@ -4,14 +4,27 @@ import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from tugboat import analysis, brief, checkrun, estate, recordstore, reportpage
-
 from test_estate import APPS
 from test_init import to_contract_2
 from test_rules import rule
+from test_signing import make_key
 from test_taskstart import KEY, StartCase
 
+from tugboat import analysis, brief, checkrun, estate, recordstore, reportpage
+
 FINDING = {"severity": "high", "title": "Force unwrap of the fee", "detail": "The fee can be nil when the cart is empty.", "path": "Shop/Fee.swift", "line": 2, "rule": None}
+
+
+def confirmed(case, key, response):
+    from test_delegation import signed
+
+    from tugboat import reviewcontract
+
+    pending = analysis.read_pending(case.ios)
+    evidence = reviewcontract.capture(pending["request"], response)
+    body = reviewcontract.statement(case.address.url, pending["repo"], pending.get("review_surface", "claude-code"),
+                                    evidence, {"actor": "reviewer", "context": "test-context", "invocation": pending["preparation_id"]})
+    return {"response": response, "proof": signed(key, body)}
 
 
 class AnalysisCase(StartCase):
@@ -19,6 +32,13 @@ class AnalysisCase(StartCase):
 
     def setUp(self):
         super().setUp()
+        from unittest.mock import patch
+
+        from tugboat import signing
+
+        self.review_key = make_key(self.tmp, "fixture-reviewer")
+        public = signing.parse_public_key(self.review_key.with_suffix(".pub").read_text())
+        self.enterContext(patch("tugboat.delegation._host_key", return_value=public))
         self.start_cli(KEY)
         time.sleep(0.01)
         (self.ios / "Shop/Fee.swift").write_text("let fees: [String: Int] = [:]\nlet fee = fees[\"cart\"]!\n", encoding="utf-8")
@@ -32,15 +52,26 @@ class AnalysisCase(StartCase):
         checkrun.record(self.ios, self.address, [checkrun.Outcome("build", "passed", None, 3, None)])
         time.sleep(0.01)
 
-    def analysis_cli(self, *argv, review=None):
+    def analysis_cli(self, *argv, review=None, sign=True):
         if review is not None:
+            if sign and analysis.read_pending(self.ios):
+                review = confirmed(self, self.review_key, review)
             given = self.tmp / "review.json"
             given.write_text(json.dumps(review), encoding="utf-8")
             argv = (*argv, "--file", os.fspath(given))
         return self.tug(self.ios, "analysis", *argv)
 
-    def review(self, complete=True, files=("Shop/Fee.swift",), findings=(), reason=None):
-        return {"complete": complete, "files_reviewed": list(files), "findings": list(findings), "reason": reason}
+    def review(self, complete=True, files=("Shop/Fee.swift",), findings=(), reason=None, source="file"):
+        pending = analysis.read_pending(self.ios)
+        request = pending["request"]
+        return {"schema": "tug.review-response/1", "run": request["run"], "candidate": request["candidate"],
+                "request_digest": pending["request_digest"], "complete": complete, "feature_flags": [],
+                "coverage": [{"path": path, "status": "inspected" if path in files else "omitted",
+                              "source": source if path in files else "none", "reason": f"Read {source}" if path in files else "No time"}
+                             for path in request["paths"]],
+                "findings": [dict(f, id=f"F{i}", kind="defect", mode=None, confidence="certain", evidence="Forced unwrap",
+                                  impact="Crash", revision=request["candidate"], limitations=None, next_check="Test empty cart")
+                             for i, f in enumerate(findings)], "reason": reason if complete else reason or "Interrupted"}
 
     def result(self):
         text = brief.build(self.ios, self.address)
@@ -110,7 +141,7 @@ class RecordTests(AnalysisCase):
         late = analysis.judge(self.ios, self.review(), analysis.read_pending(self.ios), now=datetime.now(timezone.utc) + timedelta(minutes=21))
         self.assertEqual((late.status, late.reason), ("untested", "the review took longer than 20 minutes"))  # a forced timeout
         self.assertEqual(analysis.judge(self.ios, self.review(), None).status, "untested")  # not set up
-        self.assertEqual(analysis.judge(self.ios, self.review(), analysis.read_pending(self.ios)), analysis.Verdict("passed", None, []))
+        self.assertEqual(analysis.judge(self.ios, confirmed(self, self.review_key, self.review()), analysis.read_pending(self.ios)), analysis.Verdict("passed", None, []))
 
     def test_a_file_or_a_commit_that_changed_during_the_review_gives_untested(self):
         (self.ios / "Shop/App.swift").write_text("// the reviewer must not write\n", encoding="utf-8")
@@ -168,6 +199,18 @@ class FeatureFlagTests(AnalysisCase):
         (finding,) = saved["findings"]
         self.assertEqual((finding["rule"], finding["path"], finding["severity"]), ("COM-005", "Shop/Fee.swift", "low"))
 
+    def test_blocked_flag_preserves_defect_and_gate_evidence(self):
+        self.adopt_flag_rules("required")
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        response = self.review(findings=[FINDING])
+        response["feature_flags"] = [{"paths": ["Shop/Fee.swift"], "name": "fee", "owner": "Payments team",
+                                      "remote": False, "gate": "Shop/App.swift"}]
+        self.assertEqual(self.analysis_cli("record", review=response)[0], 1)
+        report = next(r for r in self.mine() if r.get("report") == "analysis")
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["findings"], response["findings"])
+        self.assertIn("Payments team", reportpage.report_html(report))
+
     def test_a_required_rule_needs_remote_evidence_from_the_candidate_commit(self):
         self.adopt_flag_rules("required")
         flag = {"paths": ["Shop/Fee.swift"], "name": "checkout-fee", "owner": "Payments team", "remote": True, "gate": "Shop/App.swift"}
@@ -217,7 +260,7 @@ class OwnershipTests(AnalysisCase):
         self.assertIn(": passed, no findings", out)
         self.assertIn("shop-ios / payments: @sam", out)
         report = next(record for record in self.mine() if record.get("report") == "analysis")
-        self.assertEqual(report["schema"], "tug.report/4")
+        self.assertEqual(report["schema"], "tug.report/18")
         self.assertEqual(report["ownership"], {"reason": None, "owners": [
             {"app": "shop-ios", "module": None, "owner": "ios-team"},
             {"app": "shop-ios", "module": "checkout", "owner": "@pat"},
@@ -241,9 +284,112 @@ class OwnershipTests(AnalysisCase):
         code, out, err = self.analysis_cli("record", review=self.review())
         self.assertEqual((code, err), (0, ""), out)
         report = next(record for record in self.mine() if record.get("report") == "analysis")
-        self.assertEqual((report["schema"], report["tool"], report["status"]), ("tug.report/5", "tugboat", "passed"))
+        self.assertEqual((report["schema"], report["tool"], report["status"]), ("tug.report/19", "tugboat", "passed"))
         self.assertEqual(report["ownership"]["owners"], [])
         self.assertIn("invalid JSON", report["ownership"]["reason"])
+
+
+class ReviewEvidenceTests(AnalysisCase):
+    def test_partial_findings_survive_reload_and_edits_are_detected(self):
+        from copy import deepcopy
+
+        from tugboat import checkpoint, records
+        from tugboat.errors import DataError
+
+        (self.ios / "Shop/Other.swift").write_text("let other = 1\n")
+        self.git(self.ios, "add", "-A")
+        self.git(self.ios, "commit", "--quiet", "-m", "Add another file")
+        self.checks_ran()
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        response = self.review(findings=[FINDING, FINDING | {"title": "Second problem", "severity": "medium"}])
+        response["findings"][1]["limitations"] = "No device available"
+        self.analysis_cli("record", review=response)
+        report = next(r for r in self.mine() if r.get("report") == "analysis")
+        self.assertEqual(report["status"], "untested")
+        self.assertEqual(report["review"]["response"], response)
+        view = checkpoint.build(self.ios, self.address, *checkrun.held_task(self.ios, self.address, None))
+        self.assertEqual(list(view.findings), response["findings"])
+        for text in ("\n".join(checkpoint.render(view)), reportpage.report_html(report)):
+            for value in ("F0", "F1", "No device available", "Test empty cart", "Shop/Other.swift", "omitted"):
+                self.assertIn(value, text)
+        for remove in (False, True):
+            edited = deepcopy(report)
+            if remove:
+                edited["findings"].pop()
+            else:
+                edited["findings"][0]["severity"] = "low"
+            with self.assertRaises(DataError):
+                records.validate_record(edited)
+        self.assertNotEqual(self.analysis_cli("record", review=response)[0], 0)
+
+    def test_unsigned_or_edited_relay_cannot_pass_or_be_reused(self):
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        original = self.review(findings=[FINDING, FINDING | {"title": "Second defect"}])
+        envelope = confirmed(self, self.review_key, original)
+        reduced = [original["findings"][0] | {"severity": "low"}, original["findings"][1]]
+        for edits in ([], reduced):
+            altered = envelope | {"response": original | {"findings": edits}}
+            code, _, err = self.analysis_cli("record", review=altered, sign=False)
+            self.assertNotEqual(code, 0)
+            self.assertIn("confirmation does not match", err)
+        from tugboat import taskreport
+
+        stripped = original | {"findings": []}
+        forged = envelope["proof"] | {"receipt": envelope["proof"]["receipt"] | {"response": taskreport.identity(stripped)}}
+        code, _, err = self.analysis_cli("record", review={"response": stripped, "proof": forged}, sign=False)
+        self.assertNotEqual(code, 0)
+        self.assertIn("Invalid review host signature", err)
+        self.assertEqual(self.analysis_cli("record", review=stripped, sign=False)[0], 0)
+        self.assertIn("untested", self.result())
+        self.assertIn("Changed files", self.analysis_cli("prepare")[1])
+        self.assertEqual(self.analysis_cli("record", review=self.review())[0], 0)
+        self.assertIn("is current", self.analysis_cli("prepare")[1])
+
+    def test_interrupted_complete_response_cannot_pass_and_keeps_both_findings(self):
+        from tugboat import checkpoint
+
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        response = self.review(findings=[FINDING, FINDING | {"title": "Second problem"}], source="diff")
+        self.assertEqual(self.analysis_cli("record", review=response, sign=False)[0], 0)
+        view = checkpoint.build(self.ios, self.address, *checkrun.held_task(self.ios, self.address, None))
+        self.assertEqual(view.reports["analysis"].status, "untested")
+        self.assertEqual(list(view.findings), response["findings"])
+        self.assertEqual(view.review["response"], response)
+        self.assertNotIn("proof", view.review)
+
+    def test_late_result_and_bad_bindings(self):
+        from tugboat.errors import DataError
+
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        pending = analysis.read_pending(self.ios)
+        response = self.review(findings=[FINDING])
+        for bad in ({"candidate": pending["base"]}, {"coverage": []}, {"coverage": response["coverage"] * 2},
+                    {"run": "another"}, {"findings": [{}]}, {"request_digest": "wrong"}):
+            with self.assertRaises(DataError):
+                analysis.judge(self.ios, response | bad, pending)
+        started = datetime.fromisoformat(pending["started_at"])
+        late = analysis.judge(self.ios, response, pending, now=started + timedelta(minutes=21))
+        analysis.record(self.ios, self.address, late, pending=pending)
+        report = next(r for r in self.mine() if r.get("report") == "analysis")
+        self.assertEqual(report["status"], "untested")
+        self.assertEqual(report["findings"], response["findings"])
+
+    def test_cutoff_and_binary_require_more_than_diff(self):
+        from tugboat.errors import DataError
+
+        (self.ios / "large.txt").write_text("a" * (analysis.MAX_DIFF_BYTES + 1))
+        (self.ios / "data.bin").write_bytes(b"\0binary")
+        self.git(self.ios, "add", "-A")
+        self.git(self.ios, "commit", "--quiet", "-m", "Large change")
+        self.checks_ran()
+        self.assertEqual(self.analysis_cli("prepare")[0], 0)
+        pending = analysis.read_pending(self.ios)
+        self.assertTrue(pending["request"]["truncated"])
+        self.assertEqual(pending["request"]["binary"], ["data.bin"])
+        response = self.review(files=pending["files"])
+        response["coverage"][0]["source"] = "diff"
+        with self.assertRaises(DataError):
+            analysis.judge(self.ios, response, pending)
 
 
 if __name__ == "__main__":

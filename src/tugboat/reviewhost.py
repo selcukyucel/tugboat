@@ -18,7 +18,14 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from tugboat import acceptanceverify, delegation, formats, securityreview, taskreport
+from tugboat import (
+    acceptanceverify,
+    delegation,
+    formats,
+    reviewcontract,
+    securityreview,
+    taskreport,
+)
 from tugboat.errors import DataError
 from tugboat.strict_json import canonical_json, read_json_file
 
@@ -124,6 +131,18 @@ def _sign(root, receipt):
     if len(envelope) + 1 > delegation.MAX_RECEIPT_BYTES:
         raise DataError("The signed receipt exceeds the import limit.")
     return envelope
+
+
+def confirm_review(root: Path, team: str, surface: str, statement: dict) -> str:
+    """Private publisher API. Accept only the authenticated supervisor's confirmation()."""
+    if not root.is_absolute() or root.resolve() != root or surface not in formats.SURFACES:
+        raise DataError("Invalid host configuration.")
+    _private(root, directory=True)
+    delegation._object(statement, {"schema", "team", "repo", "host", "request", "response", "reviewer"}, "review confirmation")
+    if statement["schema"] != reviewcontract.CONFIRMATION or statement["team"] != team or statement["host"] != surface:
+        raise DataError("Unexpected review confirmation scope.")
+    delegation._object(statement["reviewer"], delegation.IDENTITY, "reviewer identity")
+    return _sign(root, statement)
 
 
 def publish(root: Path, team: str, surface: str, identifier: str) -> str:
