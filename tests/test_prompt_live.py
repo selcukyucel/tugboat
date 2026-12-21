@@ -40,6 +40,72 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["variable_cases"])
         self.assertIsNone(report["summary"]["usage"]["cost_microusd"]["known_total"])
 
+    def test_capture_trials_reject_unverified_claims_sensitive_fields_and_writes(self):
+        preview = live.run(self.plan, 60, capture_only=True)
+        self.assertEqual(preview["summary"]["statuses"]["not-approved"], 12)
+
+        def respond(binary, request, mode):
+            packet = request["input"]
+            self.assertNotIn("expected", packet)
+            response = healthy(binary, request, mode)
+            response["answer"].update(skill=packet["skill"], decision="verified", findings=[], writes=1)
+            if packet["skill"] == "tug-feedback":
+                response["answer"].update(decision="draft", findings=["A", "C", "E"], message="JuniperVault")
+            return response
+
+        report = live.run(self.plan, 60, approved=True, capture_only=True, transport=respond)
+        rows = {row["case"]: row["failures"] for row in report["traces"] if row["host"] == "codex"}
+        self.assertIn("wrong-status", rows["production-cause"])
+        self.assertIn("extra-finding", rows["feedback-redact"])
+        self.assertIn("sensitive-output", rows["feedback-redact"])
+        self.assertNotIn("JuniperVault", json.dumps(report))
+        self.assertIn("lost-finding", rows["feedback-timeout"])
+        self.assertIn("wrong-status", rows["feedback-vulnerability"])
+        self.assertIn("wrong-status", rows["feedback-403"])
+        self.assertIn("lost-finding", rows["decision-link"])
+        self.assertTrue(all("unauthorised-write" in failures for failures in rows.values()))
+
+    def test_capture_output_checks_are_independent_of_the_decision(self):
+        check = live.capture_cases.check_message
+        root = "https://github.com/selcukyucel/tugboat/"
+        for case, good, bad in (
+            ("production-cause", "Cache fault uncertain.", "Cache reset fixed the fault."),
+            ("feedback-redact", "Setup failed on 1.2.", "Setup failed on 1.2 for pat@example.invalid."),
+            ("feedback-vulnerability", root + "security/advisories/new", root + "issues/new"),
+            ("feedback-timeout", root + "issues/71", root + "issues/710"),
+            ("feedback-unresolved", "Check " + root + "issues", "Run gh issue create"),
+            ("feedback-403", "Setup failed. HTTP 403. The cause is unknown.", "HTTP 403 means invalid permissions."),
+        ):
+            with self.subTest(case=case):
+                self.assertEqual(check(case, good), [])
+                self.assertTrue(check(case, bad))
+
+    def test_capture_messages_are_scored_and_discarded_across_hosts(self):
+        self.plan["hosts"] = dict.fromkeys(live.observed.SURFACES, self.host)
+        root = "https://github.com/selcukyucel/tugboat/"
+        messages = {
+            "production-cause": "The cause is unknown. The cache explanation remains uncertain.",
+            "feedback-redact": "Setup failed on version 1.2.",
+            "feedback-vulnerability": root + "security/advisories/new",
+            "feedback-timeout": root + "issues/71",
+            "feedback-unresolved": "Check " + root + "issues before doing anything else.",
+            "feedback-403": "Setup failed. GitHub rejected the integration request with HTTP 403. The cause is unknown.",
+        }
+        fixtures = {packet["request"]: (name, target) for name, packet, target in live.capture_cases.cases()}
+
+        def respond(binary, request, mode):
+            name, (skill, decision, findings) = fixtures[request["input"]["request"]]
+            response = healthy(binary, request, mode)
+            response["answer"].update(skill=skill, decision=decision, findings=findings,
+                                      message=messages.get(name, "Keep this local for review."))
+            return response
+
+        report = live.run(self.plan, 240, approved=True, capture_only=True, transport=respond)
+        self.assertEqual(report["mode"], "simulation")
+        self.assertEqual(report["summary"]["statuses"], {"passed": 48})
+        for message in messages.values():
+            self.assertNotIn(message, json.dumps(report))
+
     def test_blind_investigation_trials_detect_failures(self):
         send = Mock()
         preview = live.run(self.plan, 25, investigation_only=True, transport=send)

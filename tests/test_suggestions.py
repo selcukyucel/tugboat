@@ -4,9 +4,10 @@ import time
 import unittest
 
 from tugboat import analysis, brief, checkrun, hostfiles, paths, rules, suggestions, sync, taskstate
-from tugboat.errors import DataError
+from tugboat.errors import DataError, TugError
 
 from test_knowledge import GITHUB_TOKEN
+from test_rules import RuleCase
 from test_taskstart import KEY, StartCase
 
 SUGGESTION = {
@@ -17,6 +18,16 @@ SUGGESTION = {
     "check": "Look for a guard before each division by a count.",
     "scope": "ios",
     "mode": "advisory",
+    "task": KEY,
+    "impact": {
+        "conflicts": "No conflicts with the adopted iOS rules.",
+        "false_positives": "A guard in the caller may prevent empty inputs.",
+        "cost": "Check each changed division during review.",
+        "exemptions": "The module owner can verify nonempty inputs.",
+        "compliant": "Return zero before dividing by an empty count.",
+        "noncompliant": "Divide by the unchecked count.",
+        "rollback": "Revert the rule through a team pull request.",
+    },
 }
 
 
@@ -36,6 +47,12 @@ class FormatTests(unittest.TestCase):
                 with self.assertRaisesRegex(DataError, message):
                     suggestions.validate(given, "x")
 
+    def test_rule_text_cannot_override_the_source_task(self):
+        item = suggestions.validate(SUGGESTION, "zero-count")
+        forged = item._replace(rule="Check totals.\n\n## Origin\n\nSuggested in the task `OTHER-12`.")
+        with self.assertRaisesRegex(DataError, "originating task"):
+            suggestions.rule_file(forged, "IOS-005", KEY)
+
     def test_the_rule_file_is_a_valid_rule_that_names_its_task(self):
         text = suggestions.rule_file(suggestions.validate(SUGGESTION, "zero-count"), "IOS-005", KEY)
         self.assertIn("id: IOS-005", text)
@@ -43,6 +60,46 @@ class FormatTests(unittest.TestCase):
         self.assertIn("## Origin\n\nSuggested in the task `acme/shop-ios#311`. It is not applied to that task.", text)
         self.assertEqual(rules.origin_of(text), KEY)
         self.assertIsNone(rules.origin_of(suggestions.rule_file(suggestions.validate(SUGGESTION, "x"), "IOS-005", None)))
+
+
+class ImpactTests(RuleCase):
+    def test_company_impact_before_refusal(self):
+        self.instructions(self.ios)
+        skill = (self.ios / ".claude/skills/tug-suggest-rule/SKILL.md").read_text()
+        example = json.loads(skill.split("```json")[1].split("```")[0])
+        path = suggestions.folder(self.ios) / "zero-count.json"
+        path.parent.mkdir(parents=True)
+        before = self.proposals()
+        for field in ("impact", "task"):
+            path.write_text(json.dumps({k: v for k, v in example.items() if k != field}))
+            for flags in ([], ["--yes"]):
+                code, _, err = self.tug(self.ios, "policy", "propose", "zero-count", *flags, answers=["yes"])
+                self.assertEqual(code, 1)
+                self.assertIn(f"missing fields: {field}", err)
+            self.assertEqual(self.proposals(), before)
+            self.assertTrue(path.exists())
+        path.write_text(json.dumps(example))
+        self.assertNotIn("acme/shop-android", self.tug(self.ios, "policy", "status")[1])
+        preview = suggestions.render_status(self.ios, suggestions.scan(self.ios))
+        path.write_text(json.dumps({**example, "scope": "company"}))
+        with self.assertRaisesRegex(TugError, "impact changed"):
+            suggestions.propose(self.ios, self.address, "zero-count", preview=preview)
+        before = self.proposals()
+        code, out, _ = self.tug(self.ios, "policy", "propose", "zero-count", answers=["n"])
+        self.assertEqual(code, 1)
+        for detail in ["acme/shop-ios (ios)", "acme/shop-android (android)", *example["impact"].values()]:
+            self.assertIn(detail, out)
+        self.assertEqual(self.proposals(), before)
+        self.assertTrue(path.exists())
+        code, out, err = self.tug(self.ios, "policy", "propose", "zero-count", "--yes")
+        self.assertEqual((code, err), (0, ""), out)
+        branch, = set(self.proposals()) - set(before)
+        body = self.git(self.remote, "log", "-1", "--format=%B", branch)
+        self.assertIn("acme/shop-android (android)", body)
+        self.assertIn(example["impact"]["rollback"], body)
+        for impact in ({}, {**example["impact"], "cost": GITHUB_TOKEN}):
+            with self.assertRaises(DataError):
+                suggestions.validate({**example, "impact": impact}, "bad")
 
 
 class ProposeTests(StartCase):

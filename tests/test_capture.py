@@ -90,6 +90,44 @@ class CaptureEvidenceTests(CaptureCase):
 
 
 class DraftTests(CaptureCase):
+    def test_compare_renamed_and_pending_notes_with_declined_content(self):
+        title = "Cart fee"
+        paths = ["Shop/Cart/**"]
+        self.adopt(note("cart/fee.md", title, paths, body="Round once."))
+        self.instructions(self.ios)
+        before = self.proposals()
+        self.write("copy.md", draft("Cart rounding", paths, body="Round once."))
+        self.assertIn("Review cart/fee.md", self.status())
+        self.assertEqual(self.capture("accept", "copy.md")[0], 1)
+        self.write("copy.md", draft(title, paths, body="Round twice."))
+        self.assertEqual(self.capture("drop", "copy.md")[0], 0)
+        self.write("other.md", draft("New title", paths, body="Round twice."))
+        self.assertIn("dropped before", self.lines()["other.md"])
+        state = self.ios / ".tugboat/capture.json"
+        old = json.loads(state.read_text())
+        old["dropped"][0].pop("content")
+        state.write_text(json.dumps(old))
+        self.assertIn("dropped before", self.lines()["other.md"])
+        self.write("new.md", draft("Cart fee", ["Shop/Cart/Fee.swift"], body="Round per item."))
+        status = self.status()
+        self.assertIn("A related note was declined", status)
+        self.assertIn("Prefer updating it", status)
+        self.write("second.md", draft("Line item fee", ["Shop/Cart/Fee.swift"], body="Round per item."))
+        self.assertIn("Compare the pending draft new.md", self.status())
+        self.assertEqual(self.capture("accept", "new.md", "second.md")[0], 0)
+        self.assertEqual(self.capture("propose", "--yes")[0], 1)
+        self.assertEqual(self.capture("drop", "second.md")[0], 0)
+        self.assertIn("dropped before", self.lines()["new.md"])
+        self.assertEqual(self.capture("propose", "--yes")[0], 1)
+        self.assertEqual(self.proposals(), before)
+
+    def test_another_repository_cannot_be_overwritten(self):
+        self.adopt(note("cart.md", "Cart fee", ["Cart/**"], repo="acme/shop-android"))
+        self.instructions(self.ios)
+        self.write("cart.md", draft("Cart fee", ["Cart/**"]))
+        self.assertIn("review the existing team note", self.status())
+        self.assertEqual(self.capture("accept", "cart.md")[0], 1)
+
     def test_with_no_draft_the_agent_is_told_where_a_draft_goes(self):
         self.assertEqual(self.status().strip(), "No draft note. A draft is a note file under .tugboat/capture/knowledge/, such as .tugboat/capture/knowledge/auth/token-refresh.md.")
 

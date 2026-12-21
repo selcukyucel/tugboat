@@ -593,6 +593,8 @@ def _configure_capture(parser: argparse.ArgumentParser) -> None:
     accept.add_argument("names", nargs="+", metavar="NAME", help="a draft, named by its path under knowledge/, such as auth/token-refresh.md")
     accept.add_argument("--evidence", action="append", default=[], metavar="PATH",
                         help="attach a reviewed app file to a single draft. Repeat for more files")
+    accept.add_argument("--reviewed-conflict", action="append", default=[], metavar="ID",
+                        help="identify a report reviewed with the owner. Repeat for each conflict")
     _configure_note_watches(accept)
     drop = actions.add_parser("drop", help="remove drafts the developer does not want", description="Remove drafts and remember their content, so the same proposal is not offered again.")
     drop.add_argument("names", nargs="+", metavar="NAME", help="a draft, named by its path under knowledge/")
@@ -619,7 +621,8 @@ def _capture(args: argparse.Namespace) -> int:
         from tugboat import estate, note_evidence
 
         sources = [note_evidence.source_path(estate.repo_path(repo, path)) for path in args.evidence]
-        for draft in capture.accept(repo, github, args.names, sources=sources, watches=_note_watches(args)):
+        for draft in capture.accept(repo, github, args.names, sources=sources, watches=_note_watches(args),
+                                    reviewed_conflicts=args.reviewed_conflict):
             print(f"Accepted {draft.name}. It goes into the next pull request, as it is now.")
         if sources:
             print("Saved the reviewed evidence for this draft.")
@@ -690,7 +693,7 @@ def _configure_policy(parser: argparse.ArgumentParser) -> None:
 
 
 def _policy(args: argparse.Namespace) -> int:
-    from tugboat import apprepo, checkrun, suggestions, teamcopy, teampr
+    from tugboat import apprepo, suggestions, teamcopy, teampr
     from tugboat.address import parse_team_repo_address
 
     repo = apprepo.find_app_repo(".")
@@ -701,14 +704,15 @@ def _policy(args: argparse.Namespace) -> int:
         print(suggestions.render_status(repo, suggestions.scan(repo)))
         return EXIT_OK
     address = parse_team_repo_address(state["team_repo"])
+    preview = suggestions.render_status(repo, [suggestions.selected(repo, args.name)])
+    print(preview)
     if not args.yes:
         print(f"This opens one pull request in {address.slug} that adds the rule suggested in {args.name}.")
         if not sys.stdin.isatty():
             raise TugError("a pull request needs a person to confirm it. Run this in a terminal, or pass --yes once the developer said yes. Nothing was proposed.")
         if input("Open this pull request? [y/N] ").strip().lower() not in {"y", "yes"}:
             raise TugError("stopped. Nothing was proposed.")
-    found = checkrun.held_task(repo, address, None)
-    proposal, rule_id = suggestions.propose(repo, address, args.name, found[0].task["key"] if found else None)
+    proposal, rule_id = suggestions.propose(repo, address, args.name, preview=preview)
     print(f"Rule {rule_id} is proposed.")
     print(teampr.render(proposal))
     return EXIT_OK

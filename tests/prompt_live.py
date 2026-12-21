@@ -12,6 +12,7 @@ import tempfile
 import time
 import uuid
 
+import capture_cases
 import investigation_cases
 import prompt_eval
 import prompt_selection
@@ -191,7 +192,7 @@ def measure(rows):
             "variable_cases": sum(len(set(values)) > 1 for values in repeated) if repeated else None}
 
 
-def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False, review_only=False, investigation_only=False):
+def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False, review_only=False, investigation_only=False, capture_only=False):
     require_int(max_requests, "request limit", minimum=1, maximum=960)
     if cap is not None:
         require_int(cap, "budget", minimum=1, maximum=10**12)
@@ -228,14 +229,15 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
             raise DataError("Supply an absolute executable and explicit model.")
     if cap is not None and not any(settings.get("mode") == "metered-adapter" for settings in hosts.values()):
         raise DataError("A currency cap cannot limit subscription usage. Set --max-requests.")
-    if investigation_only:
-        if review_only or on_demand:
+    if investigation_only or capture_only:
+        if review_only or on_demand or (capture_only and investigation_only):
             raise DataError("Select one trial layout.")
-        layout = "investigation"
+        layout = "capture" if capture_only else "investigation"
         pointer = hostfiles.pointer_text(parse_team_repo_address("git@github.com:acme/team.git"))
-        instructions = pointer + "\n" + investigation_cases.INSTRUCTIONS
-        scenarios = list(investigation_cases.cases())
-        fixture_digest = taskreport.identity([investigation_cases.INSTRUCTIONS, scenarios])
+        suite = capture_cases if capture_only else investigation_cases
+        instructions = pointer + "\n" + suite.INSTRUCTIONS
+        scenarios = list(suite.cases())
+        fixture_digest = taskreport.identity([suite.INSTRUCTIONS, scenarios])
     elif review_only:
         layout = "reviewer"
         pointer = instructions = review_cases.instructions()
@@ -308,7 +310,12 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
                         decision = review_cases.decision(answer)
                         questions = len(decision["questions"])
                     else:
+                        if capture_only:
+                            answer = dict(require_object(answer, "capture answer"))
+                            message = answer.pop("message", None)
                         failures = score(answer, expected)
+                        if capture_only:
+                            failures.extend(capture_cases.check_message(name, message))
                         decision = {**answer, "findings": sorted(answer["findings"])}
                         questions = answer["questions"]
                     row["decision_digest"] = taskreport.identity(decision)
@@ -338,6 +345,7 @@ if __name__ == "__main__":
     parser.add_argument("--cap-microusd", type=int, help="required only for explicit metered adapters")
     parser.add_argument("--trials", type=int, default=1)
     layout = parser.add_mutually_exclusive_group()
+    layout.add_argument("--capture-only", action="store_true", help="evaluate lessons, decisions, rules and feedback")
     layout.add_argument("--investigation-only", action="store_true", help="evaluate bootstrap, risks and option order")
     layout.add_argument("--review-only", action="store_true", help="evaluate five regressions and five clean controls")
     layout.add_argument("--on-demand", action="store_true", help="evaluate the compact instructions on the same fixtures")
@@ -346,7 +354,7 @@ if __name__ == "__main__":
     try:
         result = run(read_json_file(args.plan), args.cap_microusd, args.trials,
                      approved=args.approved, max_requests=args.max_requests, on_demand=args.on_demand, review_only=args.review_only,
-                     investigation_only=args.investigation_only)
+                     investigation_only=args.investigation_only, capture_only=args.capture_only)
     except DataError as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

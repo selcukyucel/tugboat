@@ -372,6 +372,41 @@ class NoteEvidenceTests(RuleCase):
         self.assertNotIn(self.title, self.instructions(self.ios))
         self.assertIn("evidence file is invalid", self.lookup(self.source))
 
+    def test_capture_requires_review_of_each_current_conflict(self):
+        observed = "Shop/Endpoint.swift"
+        self.change_app(observed, "let endpointRetries = 0\n")
+        self.adopt(note(self.name, self.title, [self.source], body=self.body))
+        self.instructions(self.ios)
+        entries = json.loads(self.lookup("--snapshot", self.name, self.source))
+        self.adopt(self.evidence_policy(entries))
+        self.instructions(self.ios)
+        path = self.ios / ".tugboat/capture/knowledge" / self.name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(note(self.name, "Login retry policy", [self.source], body="Do not retry.")[1])
+
+        def capture(*args):
+            return self.tug(self.ios, "capture", *args)
+
+        before = self.proposals()
+        self.assertEqual(capture("accept", self.name)[0], 0)
+        self.lookup("--report-conflict", self.name, observed, "--reason", "The endpoint has zero retries.")
+        first, = note_conflicts.reports(self.ios, "acme/shop-ios")
+        self.assertIn("Owner review required", capture("status")[1])
+        self.assertEqual(capture("propose", "--yes")[0], 1)
+        self.assertEqual(capture("accept", self.name)[0], 1)
+        accept = ("accept", self.name, "--evidence", observed)
+        self.assertEqual(capture(*accept, "--reviewed-conflict", "wrong")[0], 1)
+        self.assertEqual(capture(*accept, "--reviewed-conflict", first)[0], 0)
+        self.lookup("--report-conflict", self.name, self.source, "--reason", "The client disables retries.")
+        self.assertEqual(capture("propose", "--yes")[0], 1)
+        self.assertEqual(capture(*accept, "--reviewed-conflict", first)[0], 1)
+        self.assertEqual(self.proposals(), before)
+        ids = note_conflicts.reports(self.ios, "acme/shop-ios")
+        flags = [arg for key in ids for arg in ("--reviewed-conflict", key)]
+        self.assertEqual(capture(*accept, "--evidence", self.source, *flags)[0], 0)
+        code, out, err = capture("propose", "--yes")
+        self.assertEqual(code, 0, (out, err))
+
     def test_local_conflict_hides_only_the_reported_note_version_and_evidence_scope(self):
         observed = "Shop/Endpoint.swift"
         self.change_app(observed, "let endpointRetries = 3\n")

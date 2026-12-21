@@ -134,7 +134,8 @@ def propose(address: TeamRepoAddress, identifier: str, row: dict, revision: str)
                           name=f"note-conflict-{identifier[:12]}", create_at=revision)
 
 
-def active(repo: Path, github: str | None, versions: set[tuple[str, str]]) -> dict[tuple[str, str], str]:
+def active_reports(repo: Path, github: str | None, versions: set[tuple[str, str]]) -> dict[tuple[str, str], dict[str, str]]:
+    """Keep every applicable report so a correction can acknowledge the exact set."""
     if not versions:
         return {}
     matching = [(key, row) for key, row in reports(repo, github).items()
@@ -157,8 +158,16 @@ def active(repo: Path, github: str | None, versions: set[tuple[str, str]]) -> di
                 ancestry[evidence["commit"]] = False
         if checkout.commit is None or same_file or ancestry.get(evidence["commit"]):
             version = (row["note"], row["evidence"]["note_sha256"])
-            if row.get("status") == "confirmed":
-                result[version] = f"conflict confirmed by the team ({key})"
-            else:
-                result.setdefault(version, f"disputed by a local report ({key})")
+            result.setdefault(version, {})[key] = row.get("status", "local")
+    return result
+
+
+def active(repo: Path, github: str | None, versions: set[tuple[str, str]]) -> dict[tuple[str, str], str]:
+    result = {}
+    for version, reports in active_reports(repo, github, versions).items():
+        confirmed = [key for key, status in reports.items() if status == "confirmed"]
+        if confirmed:
+            result[version] = f"conflict confirmed by the team ({confirmed[0]})"
+        else:
+            result[version] = f"disputed by a local report ({next(iter(reports))})"
     return result

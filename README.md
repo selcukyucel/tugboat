@@ -453,6 +453,9 @@ The agent can also offer once per conversation after helping with a confusing Tu
 It can offer after an internal error, unexpected behaviour, or a Tugboat failure that persists after a suggested fix.
 Routine setup problems and app test failures do not trigger the offer.
 
+The agent removes credentials, personal data and private project details before showing a draft.
+Use [private reporting](https://github.com/selcukyucel/tugboat/security/advisories/new) for suspected vulnerabilities.
+
 Reply “Yes” to get a draft in chat. The agent gives you a title, the responses and a link to the matching form.
 Even when you ask the agent to submit feedback, you make the final submission. Tugboat blocks agents from creating tracker issues.
 
@@ -468,8 +471,9 @@ GitHub rejected the integration request. “Resource not accessible by integrati
 Your browser and GitHub CLI can use different accounts or permissions.
 A local Tugboat hook denial means Tugboat stopped the action before GitHub received it.
 
-Ask the agent to **Show my original feedback draft and the matching form** if you need the draft again.
+Ask the agent to **Show my sanitised feedback draft and the matching form** if you need the draft again.
 If the result was uncertain, check [existing issues](https://github.com/selcukyucel/tugboat/issues) before submitting again.
+If you find the report, use its link. The agent must never retry through another connection.
 
 1. Open the matching GitHub form above.
 2. Paste the title and each response into its field.
@@ -941,17 +945,45 @@ tug capture propose --task SHOP-123
 ```
 
 - **Accepted means accepted as it is.** A draft that is edited after it was accepted must be accepted again. It does not go into a pull request before that.
-- **A dropped note does not come back.** Dropping removes the draft and remembers what it said: its title, its paths, and its text. A new draft with the same content is marked "dropped before" and is not offered again. Another file name, owner, date, or line breaks do not make it new. Other content does.
+- **Dropping a note removes its draft.** Tugboat remembers a digest of the text and paths.
+  Changing the title, filename, owner, date or line breaks cannot bypass that decision.
+  Changing the title of an accepted draft still requires new acceptance.
 - **The dropped list is shown to the agent**, so it does not write the same note again in other words. The tool cannot check a rewording. The agent is told not to do it.
 - **One pull request.** The default includes all accepted drafts. Use `--note NAME` to include one accepted draft. Use `--task` to include the task's name.
 - **A draft with the path of a note that is in the team repo** is proposed as a change to that note. A draft with the same content as the team repo's note is not proposed.
 - Without `--yes`, `tug capture propose` asks a person in a terminal before it opens the pull request.
 
+Run `tug capture status` to check for a related draft or a renamed team note.
+Tugboat compares titles and paths within the app repository. It blocks identical team copies and duplicate content in one proposal.
+The agent checks meaning and accessible proposal history, including superseded and declined notes.
+It reports gaps when history is unavailable. A matching title alone cannot prove duplication.
+
+Review the owner, source revision, scope, evidence, conflicts and change that would require another review.
+If code contradicts the note, ask the owner to review both sources before any correction.
+Keep private incident details and temporary chat information out of notes.
+
+For an update to a disputed note, follow these steps.
+
+1. Run `tug capture status` to identify active reports.
+2. Run `tug notes --conflicts` to read the reports.
+3. Review each report and the proposed correction with the owner.
+4. Run `tug capture accept NAME --evidence PATH --reviewed-conflict ID` after the owner agrees.
+   Use the draft name, verified app file and report ID. Repeat each option for additional files or reports.
+5. Review the exact proposal before approving a pull request.
+
+Tugboat checks the report IDs again before proposal. A new conflict requires another review.
+The command cannot verify who reviewed the evidence.
+
+Accepting a draft saves a local decision. Opening a pull request and publishing task records each require separate permission.
+Only a human merge changes team guidance.
+
 The decisions are kept in `.tugboat/capture.json` in the app repo, on that machine. Another machine does not know what was dropped here.
 
 ## Bug learning loop
 
-After you close the checkpoint for a production bug fix, `tug-bug-learning` drafts a blameless note. You can also ask for it after a completed fix. The note records the production symptom, the evidence, and the test, review check, or signal that could have caught the bug.
+After you close the checkpoint for a production bug fix, `tug-bug-learning` drafts a blameless note. You can also ask for it after a completed fix. The agent first confirms that the defect affected a released version and the fix is complete.
+It separates the symptom, trigger, verified cause, competing explanations and corrective change.
+Deployment success alone leaves the cause uncertain. The note cites regression results and what the check cannot establish.
 
 Choose a knowledge note for a lesson about specific code. Choose a rule suggestion for a preventive check that applies to future changes. Review the full draft before you approve its team repo pull request. A person reviews and merges the pull request. The bug fix keeps its original review results.
 
@@ -981,7 +1013,18 @@ paths: ["Tests/**"]
 
 **The agent follows the records in force.** Sync writes a list into the instruction file: the accepted records that hold in this repo, each with its ID, title, affected paths, and file. A record about another repo is not listed. The agent is told to read a record before it works on the code the record affects, to follow the choice, and to stop and tell the developer when a task needs another choice.
 
-**The agent drafts a record when a task makes such a choice**, with the skill `tug-decision-record`, which ships with the tool. The developer makes the choice. The agent writes it down.
+**The agent drafts a record when a task makes such a choice**, with the skill `tug-decision-record`, which ships with the tool. The developer makes the choice. An agent recommendation alone cannot establish agreement.
+Review the problem, alternatives, constraints, evidence, consequences, reversibility, owner and conditions for review.
+For a replacement, preserve the earlier record. Use the following procedure with the actual IDs and filenames.
+
+1. Copy the earlier record into the decision draft folder under its original filename.
+2. Change only its status field to `superseded`.
+3. Append `Superseded by: DEC-0003` on a separate line after the original body.
+4. Include `Supersedes: DEC-0001` on a separate line in the new accepted record.
+5. Run `tug decision status` to check both links.
+6. After approval, run `tug decision propose DEC-0001-use-combine.md DEC-0003-use-swift-testing.md`.
+
+For a single new decision, use the normal draft workflow.
 
 1. The agent writes the draft in the app repo, under `.tugboat/capture/decisions/`. Git does not see that folder.
 2. `tug decision status` lists the drafts, names each one that is not valid, and gives the next free ID.
@@ -2674,6 +2717,14 @@ When the work shows that the team needs a rule it does not have, the agent can s
 tug policy status                     # the suggestions, with their four parts and the ID each would get
 tug policy propose zero-count --yes   # one team repo pull request, after the developer said yes
 ```
+
+Review the affected repositories and platforms in `tug policy status` before approving a proposal.
+The preview uses the synced project profile. Repositories outside that profile need separate review.
+Check conflicts, false positives, enforcement cost, exemptions, compliant and noncompliant examples, and rollback.
+The pull request includes this assessment. Declining leaves the suggestion local.
+Every proposal requires an explicit source task and all seven impact fields, including proposals from older drafts.
+Use the [rule draft example](src/tugboat/skills/tug-suggest-rule/SKILL.md) to update an incomplete draft.
+The `--yes` option skips the interactive question. It cannot bypass validation.
 
 - **A suggestion keeps four things apart:** the observed fact (what happened in this task), the evidence (a file and a line, a check, a finding), the proposed rule, and its scope (company, iOS, or Android) with its mode. The agent writes it as a small JSON file into `.tugboat/capture/policies/`. Text that looks like a secret is refused.
 - **`tug policy propose`** writes the rule file with the next free ID of its scope, as `status: adopted`, and opens one pull request whose description has the four parts as sections. Without a terminal it needs `--yes`, which the agent passes only after the developer said yes.

@@ -9,18 +9,25 @@ A knowledge note says what the code does not say for itself: how a module works,
 
 You propose. The developer decides on each note. A person merges the pull request. Do not accept a note for the developer.
 
-## Steps
+## Compare before drafting
 
-1. Run `tug capture status`. It lists drafts left from before, and the proposals that were dropped before in this repo. Do not write a note that says the same as a dropped one.
+1. Run `tug capture status`. Compare pending drafts and previous drops, including renamed or reworded lessons.
+2. Run `tug notes <path>...` for the affected files. Read only matching available notes.
+   Use `tug notes --show <name>` when the evidence policy applies. Respect withheld content.
+3. Check `tug notes --inspect` and `tug notes --conflicts` for review warnings.
+4. Check accessible team pull requests and history for pending, superseded and declined notes within authorised scope.
+   Report missing history. Never assume a complete search. Follow replacement links to the current note.
+5. Compare the subject, claim, repository, module and covered paths across all sources.
+   Skip repeated content. Respect earlier refusals. Prefer updating a related current note at its original path.
+   For a pending change, point to it instead of creating another proposal. Never revive a superseded version.
+6. Verify the lesson against current code. For conflicts, show both references and request owner review before any rewrite.
+7. Keep only reusable, non-obvious facts. Exclude transient chat facts, credentials, personal data and private incident material.
+   If nothing qualifies, stop without a draft.
 
-2. List what you had to find out in this session that a note should keep. A good note passes all three tests:
-   - It was not obvious from the code, its comments, or an existing note. Run `tug notes <path>...` for the files you worked on, and read what is there.
-   - Somebody who works on these files again will need it.
-   - You checked it against the code in this session. Do not write a guess.
+## Review the draft
 
-   If nothing passes, say so and stop. No note is a good result.
-
-3. Write each note as one draft file under `.tugboat/capture/knowledge/`, in a folder for its area, with a short name in small letters and hyphens: `.tugboat/capture/knowledge/auth/token-refresh.md`. To correct a note that is already in the team repo, use that note's own path and write its full new text.
+1. Write each new draft under `.tugboat/capture/knowledge/`. Use short lower-case names with hyphens, such as `auth/token-refresh.md`.
+   For an approved correction, write the full replacement in the matching draft path.
 
    ```
    ---
@@ -31,7 +38,8 @@ You propose. The developer decides on each note. A person merges the pull reques
    last_verified: 2026-11-14
    ---
 
-   The note, in plain sentences.
+   State the verified behaviour. Cite the source revision, evidence paths and check result.
+   Name the change that requires another review.
    ```
 
    | Field | What to write |
@@ -42,24 +50,25 @@ You propose. The developer decides on each note. A person merges the pull reques
    | `paths` | The code the note is about, as narrow as it can be. The note is offered only for work on these paths. |
    | `last_verified` | Today's date |
 
-   Write short, plain sentences. At most a page. No secret, no token, no password, no personal data. No copy of this conversation: write what was learned, not how the session went.
+2. Run `tug capture status` again. Resolve validation errors and related matches before offering a draft.
+3. Show the full text, source revision, owner, scope, evidence, conflicts and freshness trigger.
+4. Ask for one choice per draft. Wait for the developer.
+   - On acceptance, run `tug capture accept <name>`. With an approved evidence policy, add `--evidence <file>` per verified source.
+     For a disputed correction, first obtain owner review of every report listed by `tug capture status`.
+     Accept only that correction. Add `--reviewed-conflict ID` for each reviewed report and `--evidence <file>` for each verified source.
+     Stop if a report changes or the owner has not reviewed it.
+   - After edits, repeat validation and review.
+   - On rejection, run `tug capture drop <name>`. Do not propose it.
 
-4. Run `tug capture status` again. Fix every draft it calls not valid. Remove a draft it says was dropped before or is already in the team repo.
+Use the path relative to `knowledge/` for `<name>`. Local acceptance grants no permission to open a pull request.
 
-5. Show the developer each new draft: its title, its paths, and its full text. Ask for each one: accept, edit, or drop. Wait for the answer. Do not decide for them.
-   - Accept: run `tug capture accept <name>`.
-   - Edit: change the draft file as the developer says, show it again, and ask again.
-   - Drop: run `tug capture drop <name>`.
+## Propose accepted notes
 
-   The name is the path under `knowledge/`, such as `auth/token-refresh.md`.
-
-6. When every draft is accepted or dropped, tell the developer that the accepted notes go into one pull request in the team repo, and that a person merges it. Then run:
-
-   ```sh
-   tug capture propose --yes
-   ```
-
-   Add `--task "<story key or short name>"` when the work had one. Show the developer what the command printed, with the link to the pull request.
+1. Show the exact accepted set and team repository. Ask separately for permission to open that pull request.
+2. Stop on refusal or uncertainty. Repeat review if the set, content or evidence changes.
+3. Run `tug capture propose --yes` only for approval covering all accepted drafts.
+   For one selected note, use `tug capture propose --note <name> --yes`. Include `--task "<story key>"` when known.
+4. Report the returned link. Leave publication of task records and human merge separate.
 
 ## Limits
 

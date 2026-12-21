@@ -5,9 +5,8 @@ The agent writes each proposed note as a draft in the app repo, under
 accepts, edits, or drops each draft. The accepted ones go to the team repo
 in one pull request, and a person merges it.
 
-A dropped draft is remembered by its content: the title, the paths, and the
-text. The same content is not offered again. A draft that says something
-else is a new proposal.
+A dropped draft is remembered by its paths and text, even after a title change.
+A draft that says something else is a new proposal.
 
 Nothing here runs by itself. The developer asks for a capture, so coding
 steps are not interrupted.
@@ -22,10 +21,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import apprepo, formats, frontmatter, note_evidence, paths, teamcopy, teampr
+from tugboat import apprepo, formats, frontmatter, globmatch, knowledge, note_conflicts, note_evidence, paths, teamcopy, teampr
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
-from tugboat.strict_json import pretty_json, read_json_file
+from tugboat.strict_json import canonical_json, pretty_json, read_json_file
 from tugboat.validate import require_text
 
 FOLDER = "capture"
@@ -50,6 +49,16 @@ class Draft(NamedTuple):
     fingerprint: str | None
     replaces: bool  # the team repo has a note at this path, with other content
     problem: str | None  # why the draft is not valid
+    review: tuple[str, ...] = ()
+    content: str | None = None
+    conflicts: tuple[str, ...] = ()
+    declined: tuple[str, ...] = ()
+
+    @property
+    def approval(self) -> str | None:
+        if not self.conflicts:
+            return self.fingerprint
+        return hashlib.sha256(canonical_json([self.fingerprint, list(self.conflicts)]).encode()).hexdigest()
 
     @property
     def team_path(self) -> str:
@@ -74,10 +83,29 @@ def drafts_folder(repo: Path) -> Path:
     return apprepo.local_folder(repo) / FOLDER / NOTES
 
 
-def fingerprint(note: dict[str, Any]) -> str:
-    """What a note says: its title, its paths, and its text. The owner, the date, and line breaks do not count."""
-    parts = [" ".join(note["title"].split()), "\n".join(sorted(note["paths"])), " ".join(note["text"].split())]
+def _digest(title: str, paths: list[str] | tuple[str, ...], body: str) -> str:
+    parts = [" ".join(title.split()), "\n".join(sorted(paths)), " ".join(body.split())]
     return hashlib.sha256("\n\0".join(parts).encode("utf-8")).hexdigest()
+
+
+def fingerprint(note: dict[str, Any]) -> str:
+    """Acceptance includes the title. Duplicate detection omits it."""
+    return _digest(note["title"], note["paths"], note["text"])
+
+
+def _declined(note: dict, content: str, dropped: list[dict]) -> tuple[str, ...]:
+    matches = []
+    for entry in dropped:
+        if "content" in entry:
+            same = entry["content"] == content
+        else:
+            # Older versions included the title. Replay that digest with the saved title.
+            if isinstance(entry.get("paths"), list) and sorted(note["paths"]) != sorted(map(str, entry["paths"])):
+                continue
+            same = entry["fingerprint"] == _digest(entry["title"], note["paths"], note["text"])
+        if same:
+            matches.append(entry["fingerprint"])
+    return tuple(matches)
 
 
 # ------------------------------------------------------------------- state
@@ -168,7 +196,6 @@ def scan(repo: Path, github: str | None) -> list[Draft]:
     """Every draft in the repo's capture folder, with where it stands."""
     folder = drafts_folder(repo)
     state = _read_state(repo)
-    dropped = {entry["fingerprint"] for entry in state["dropped"]}
     copy = teamcopy.copy_path(repo)
     drafts: list[Draft] = []
     if not folder.is_dir() or folder.is_symlink():
@@ -200,21 +227,75 @@ def scan(repo: Path, github: str | None) -> list[Draft]:
             status = NEW
             if approved.is_file() and not approved.is_symlink():
                 try:
-                    same = fingerprint(formats.validate_note(*frontmatter.parse(approved.read_text(encoding="utf-8")))) == mark
-                except (OSError, UnicodeDecodeError, DataError):
-                    same = False
+                    original = _read(approved, github)
+                except (OSError, DataError):
+                    drafts.append(Draft(name, INVALID, None, (), None, False,
+                                        "review the existing team note and repository scope before replacing it"))
+                    continue
+                same = fingerprint(original) == mark
                 replaces = not same
                 status = SAME if same else NEW
-            if status == NEW:
-                was = state["accepted"].get(name)
-                if was == mark:
-                    status = ACCEPTED
-                elif was is not None:
-                    status = CHANGED
-                elif mark in dropped:
-                    status = DROPPED
-            drafts.append(Draft(name, status, note["title"], tuple(note["paths"]), mark, replaces, None))
-    return drafts
+            content = _digest("", note["paths"], note["text"])
+            declined = _declined(note, content, state["dropped"])
+            drafts.append(Draft(name, status, note["title"], tuple(note["paths"]), mark, replaces, None,
+                                content=content, declined=declined))
+    return _compare(repo, github, drafts, state) if drafts else []
+
+
+def _related(draft: Draft, title: str, paths: tuple[str, ...]) -> bool:
+    # Hints only. Similar titles and overlapping paths cannot prove equivalence.
+    if not draft.title or " ".join(draft.title.casefold().split()) != " ".join(title.casefold().split()):
+        return False
+    return any(globmatch.matches(a, b) or globmatch.matches(b, a) for a in draft.paths for b in paths)
+
+
+def _compare(repo: Path, github: str | None, drafts: list[Draft], state: dict) -> list[Draft]:
+    approved = knowledge.notes_of(knowledge.load(repo).notes, github)
+    targets = {draft.name for draft in drafts if draft.replaces}
+    versions = {(knowledge.name_of(n), n.sha256) for n in approved if knowledge.name_of(n) in targets}
+    digests = {}
+    reports = note_conflicts.active_reports(repo, github, versions)
+    conflicts = {name: tuple(sorted(ids)) for (name, _), ids in reports.items()}
+    result = []
+    for draft in drafts:
+        if draft.status in (INVALID, SAME):
+            result.append(draft)
+            continue
+        draft = draft._replace(conflicts=conflicts.get(draft.name, ()))
+        was = state["accepted"].get(draft.name)
+        if draft.declined:
+            draft = draft._replace(status=DROPPED)
+        elif was == draft.approval:
+            draft = draft._replace(status=ACCEPTED)
+        elif was is not None:
+            draft = draft._replace(status=CHANGED)
+        hints = []
+        if draft.conflicts and draft.status != ACCEPTED:
+            hints.append("Owner review required. Check `tug notes --conflicts` before accepting this correction.")
+            hints.extend(f"Conflict: {key}" for key in draft.conflicts)
+        for note in approved:
+            name = knowledge.name_of(note)
+            if name == draft.name:
+                continue
+            if name not in digests and sorted(note.paths) == sorted(draft.paths):
+                digests[name] = _digest("", note.paths, knowledge.text_of(repo, note))
+            identical = digests.get(name) == draft.content
+            if identical or _related(draft, note.title, note.paths):
+                hints.append(f"Review {name} with {note.owner}. Prefer updating it to adding another note.")
+            if identical:
+                draft = draft._replace(status=SAME)
+        for other in drafts:
+            if other.name == draft.name or not other.title or other.declined or other.status == SAME:
+                continue
+            if draft.content == other.content or _related(draft, other.title, other.paths):
+                hints.append(f"Compare the pending draft {other.name} before acceptance.")
+        for prior in state["dropped"]:
+            paths = prior.get("paths")
+            if isinstance(paths, list) and all(isinstance(path, str) for path in paths) and _related(draft, prior["title"], tuple(paths)):
+                hints.append("A related note was declined. Check for new evidence before offering a change.")
+                break
+        result.append(draft._replace(review=tuple(hints)))
+    return result
 
 
 def _clean_name(given: str) -> str:
@@ -251,7 +332,7 @@ def _remove(repo: Path, draft: Draft) -> None:
 
 
 def accept(repo: Path, github: str | None, names: list[str], *, sources: list[str] | None = None,
-           watches: dict | None = None) -> list[Draft]:
+           watches: dict | None = None, reviewed_conflicts: list[str] | None = None) -> list[Draft]:
     """The developer accepted these drafts as they are now. A later edit must be accepted again."""
     picked = _pick(scan(repo, github), names)
     for draft in picked:
@@ -261,6 +342,10 @@ def accept(repo: Path, github: str | None, names: list[str], *, sources: list[st
             raise TugError(f"the team repo already has {draft.name} with this content, so there is nothing to accept. Nothing was accepted.")
     state = _read_state(repo)
     evidence = state.get("evidence", {})
+    if reviewed_conflicts or any(d.conflicts for d in picked):
+        if len(picked) != 1 or set(reviewed_conflicts or []) != set(picked[0].conflicts) or not sources:
+            raise TugError("review the conflict with the owner. Accept one correction with --evidence and "
+                           "--reviewed-conflict ID for each current report. Nothing was accepted.")
     if watches and any(watches.values()) and not sources:
         raise TugError("add --evidence for the app files that support the watched note")
     if sources:
@@ -274,11 +359,11 @@ def accept(repo: Path, github: str | None, names: list[str], *, sources: list[st
         evidence[draft.name] = note_evidence.reviewed_snapshot(repo, github, sources, hashlib.sha256(raw).hexdigest(),
                                                              prior=manifest["notes"].get(draft.name), **(watches or {}))
     for draft in picked:
-        state["accepted"][draft.name] = draft.fingerprint
+        state["accepted"][draft.name] = draft.approval
         if not sources:
             evidence.pop(draft.name, None)
         # The developer took it after all, so it is no longer a dropped proposal.
-        state["dropped"] = [entry for entry in state["dropped"] if entry["fingerprint"] != draft.fingerprint]
+        state["dropped"] = [entry for entry in state["dropped"] if entry["fingerprint"] not in draft.declined]
     if evidence:
         state["evidence"] = evidence
     else:
@@ -289,15 +374,18 @@ def accept(repo: Path, github: str | None, names: list[str], *, sources: list[st
 
 def drop(repo: Path, github: str | None, names: list[str]) -> list[Draft]:
     """The developer does not want these. The drafts are removed and their content is remembered."""
-    picked = _pick(scan(repo, github), names)
+    drafts = scan(repo, github)
+    picked = _pick(drafts, names)
     state = _read_state(repo)
     known = {entry["fingerprint"] for entry in state["dropped"]}
     for draft in picked:
-        state["accepted"].pop(draft.name, None)
-        state.get("evidence", {}).pop(draft.name, None)
-        if draft.fingerprint and draft.fingerprint not in known:
+        for other in drafts:
+            if other.name == draft.name or (draft.content and other.content == draft.content):
+                state["accepted"].pop(other.name, None)
+                state.get("evidence", {}).pop(other.name, None)
+        if draft.fingerprint and not draft.declined and draft.fingerprint not in known:
             state["dropped"].append(
-                {"fingerprint": draft.fingerprint, "name": draft.name, "title": draft.title, "paths": list(draft.paths), "date": today().isoformat()}
+                {"fingerprint": draft.fingerprint, "content": draft.content, "name": draft.name, "title": draft.title, "paths": list(draft.paths), "date": today().isoformat()}
             )
             known.add(draft.fingerprint)
         _remove(repo, draft)
@@ -306,12 +394,18 @@ def drop(repo: Path, github: str | None, names: list[str]) -> list[Draft]:
 
 
 def ready_to_propose(drafts: list[Draft], name: str | None) -> list[Draft]:
+    candidates = _pick(drafts, [name]) if name is not None else drafts
+    for draft in candidates:
+        if draft.conflicts and draft.status == CHANGED:
+            raise TugError(f"{draft.name} has changed conflict reports. Review with the owner and accept again.")
     if name is not None:
-        draft, = _pick(drafts, [name])
+        draft, = candidates
         if draft.status != ACCEPTED:
             raise TugError(f"{draft.name} is not accepted as it is now. Review and accept it before proposing it.")
         return [draft]
     notes = [draft for draft in drafts if draft.status == ACCEPTED]
+    if len({draft.content for draft in notes}) != len(notes):
+        raise TugError("two accepted drafts have the same content. Select one with --note or remove the duplicate")
     if not notes:
         changed = [draft.name for draft in drafts if draft.status == CHANGED]
         hint = f" {', '.join(changed)} changed after it was accepted: accept it again." if changed else ""
@@ -422,7 +516,9 @@ def render_status(repo: Path, drafts: list[Draft]) -> str:
     lines = []
     if drafts:
         lines.append(f"Drafts in {DRAFTS}/:")
-        lines.extend(draft_line(draft) for draft in drafts)
+        for draft in drafts:
+            lines.append(draft_line(draft))
+            lines.extend(f"  {hint}" for hint in draft.review)
     else:
         lines.append(f"No draft note. A draft is a note file under {DRAFTS}/, such as {DRAFTS}/auth/token-refresh.md.")
     dropped = dropped_before(repo)
