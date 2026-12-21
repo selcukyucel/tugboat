@@ -475,7 +475,7 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
         "agent": {"produced": False, "files": []},
     }
     recordcheck.write(address, event)
-    taskreport.refresh(address, report, notes=judged.notes)
+    taskreport.refresh(address, report, repo=repo, notes=judged.notes)
     pages = apprepo.local_folder(repo) / PAGES
     pages.mkdir(parents=True, exist_ok=True)
     stem = f"acceptance-{commit[:12]}"

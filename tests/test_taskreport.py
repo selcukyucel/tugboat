@@ -123,3 +123,44 @@ class RetentionTests(ExpireCase):
         taskreport.generate(self.address, recent["task"], recent["repo"])
         self.assertNotIn(old["id"], page.read_text())
         self.assertIn(recent["id"], page.read_text())
+
+
+class RepairedReviewTests(AnalysisCase):
+    def test_repair_then_interrupted_review_preserves_evidence_and_decision(self):
+        from tugboat import prompthistory
+
+        self.assertEqual(self.analysis_cli("prepare", "--surface", "claude-code")[0], 0)
+        self.assertEqual(self.analysis_cli("record", review=self.review(findings=[FINDING]))[0], 0)
+        first = next(item for item in self.mine() if item.get("report") == "analysis")
+        self.assertEqual(first["status"], "failed")
+        code, _, err = self.tug(self.ios, "checkpoint", "choose", "fix-findings", "--finding", "1",
+                                "--said", "Fix the fee unwrap, please.")
+        self.assertEqual(code, 0, err)
+        (self.ios / "Shop/Fee.swift").write_text('let fees: [String: Int] = [:]\nlet fee = fees["cart"] ?? 0\n')
+        self.git(self.ios, "add", "Shop/Fee.swift")
+        self.git(self.ios, "commit", "--quiet", "-m", "Handle missing fee")
+        self.checks_ran()
+        self.assertEqual(self.analysis_cli("prepare", "--surface", "claude-code")[0], 0)
+        partial = self.review(complete=False, reason="Interrupted", findings=[FINDING | {"title": "Missing regression test"}])
+        self.assertEqual(self.analysis_cli("record", review=partial, sign=False)[0], 0)
+        last = next(item for item in self.mine() if item.get("report") == "analysis" and item["id"] != first["id"])
+        self.assertEqual(last["status"], "untested")
+        self.assertEqual(last["review"]["response"], partial)
+        folder = taskreport.directory(self.address, first["task"], first["repo"])
+        usage = {"schema": taskusage.SCHEMA, "entries": [CHARGE]}
+        taskreport.generate(self.address, first["task"], first["repo"], first["id"], usage)
+        (folder / "report.html").unlink()
+        self.assertEqual(self.tug(self.ios, "task", "report", KEY)[0], 0)
+        text = (folder / "report.html").read_text()
+        for report in (first, last):
+            snapshot = prompthistory.replay(folder, report)
+            self.assertIn(taskreport.identity(snapshot), text)
+            self.assertIn(report["commit"], text)
+            self.assertIn(report["id"], text)
+        for detail in ("0.021 GBP", "Self-reported coverage", "Missing regression test", "untested", "failed", "Shop/Fee.swift"):
+            self.assertIn(detail, text)
+        self.assertIn("Developer choice", text)
+        self.assertIn("fix-findings", text)
+        self.assertEqual([item["choice"]["selected"] for item in self.mine() if item.get("choice")], ["fix-findings"])
+        self.assertEqual(self.tug(self.ios, "task", "report", KEY, "--run", last["id"])[0], 0)
+        self.assertIn("agents/reviewer.md", (folder / "selected.html").read_text())

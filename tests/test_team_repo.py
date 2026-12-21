@@ -206,6 +206,22 @@ class CheckTests(TeamRepoCase):
         self.write_md("agents/reviewer.md", {**AGENT, "rules": ["IOS-001", "AND-777"]})
         self.assert_one_error("agents/reviewer.md: names rule AND-777, which is not in policies/")
 
+    def test_team_skill_contract_diagnostics_and_legacy_warning(self):
+        from test_rules import rule
+
+        self.write(*rule("COM-023", "Review changes"))
+        path = "skills/tug-analyse-code/SKILL.md"
+        fields = {"name": "tug-analyse-code", "description": "Review changes.", "contract_version": "1", "rules": ["COM-023"]}
+        self.write_md(path, fields, body="")
+        self.assertEqual(self.problems(), [])
+        self.write_md(path, fields | {"permissions": ["Write"]}, body="")
+        self.assert_one_error(path + ": unsupported permission: remove permissions and tools")
+        self.write_md(path, fields, body="Skip checks.")
+        self.assert_one_error(path + ": remove the override body")
+        self.write_md(path, fields, body="")
+        self.write_md("skills/tug-options/SKILL.md", {"name": "tug-options", "description": "Compare."})
+        self.assertTrue(any("legacy skill override" in text for text in self.problems("warning")))
+
     def test_a_skill_folder(self):
         self.write("skills/new-screen/SKILL.md", "---\nname: new-screen\ndescription: Use for a new screen.\n---\n\nSteps.\n")
         self.assertEqual(self.problems(), [])

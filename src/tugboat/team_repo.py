@@ -281,6 +281,18 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
             if profile and not any(repo["platform"] == platform for repo in profile["app_repos"]):
                 check.warning(path, f"names only {platform} rules, and the project profile has no {platform} repo. No agent tool will get the definition.")
 
+    from tugboat import promptcontracts
+
+    adopted = {key for key, status in rule_statuses.items() if status == "adopted"}
+
+    def check_skill(path: Path):
+        fields, body = _read_markdown(path)
+        result = formats.validate_skill_header(fields)
+        rendered = promptcontracts.override(fields, body, adopted=adopted)
+        if rendered is None and (promptcontracts.ROOT / "skills" / result["name"]).is_dir():
+            check.warning(path, "legacy skill override has no contract. Migrate to contract_version: 1 with rule IDs.")
+        return result
+
     skills = root_path / "skills"
     if skills.is_dir():
         for folder in sorted(item for item in skills.iterdir() if item.is_dir()):
@@ -288,7 +300,7 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
             if not path.exists():
                 check.error(folder, "has no SKILL.md")
                 continue
-            skill = check.attempt(path, lambda path=path: formats.validate_skill_header(_read_markdown(path)[0]))
+            skill = check.attempt(path, lambda path=path: check_skill(path))
             if skill is None:
                 continue
             if skill["name"] != folder.name:
