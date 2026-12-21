@@ -1720,6 +1720,8 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
 
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
 
+    route = actions.add_parser("route", help="look up an explicit intent without starting a task")
+    route.add_argument("intent")
     report = actions.add_parser("report", help="build offline task pages or list local tasks")
     report.add_argument("key", nargs="?", metavar="KEY")
     report.add_argument("--repo", metavar="OWNER/REPO")
@@ -1771,6 +1773,13 @@ def _task(args: argparse.Namespace) -> int:
     from tugboat import apprepo, publish, taskstart, teamcopy
     from tugboat.address import parse_team_repo_address
 
+    if args.action == "route":
+        from tugboat import promptcontracts
+
+        target = promptcontracts.route(args.intent)
+        print({"discussion": "Read only. Answer the question without starting a task.",
+               "implement": "Follow story selection and readiness. Run tug task start KEY once for the chosen story."}.get(target, target))
+        return EXIT_OK
     if args.action == "remove":
         return _task_remove(args)
     repo = apprepo.find_app_repo(".")
@@ -1831,6 +1840,7 @@ def _task(args: argparse.Namespace) -> int:
         if done.workspace != repo:
             print(taskstart.set_up_worktree(done.workspace, address))
             print(f"Open the new worktree in your agent tool to work there: {done.workspace}")
+        _capture_task_prompts(done, address)
         _print_reassessment(done.workspace, address, args.key)
         return _offer_publish(address, "the claim" if len(done.written) == 2 else "the resume event") if done.written else EXIT_OK
     started = taskstart.start(repo, address, args.key, login=args.login, branch=args.branch, worktree=args.worktree, base=args.base, session=args.session, surface=args.surface)
@@ -1841,7 +1851,16 @@ def _task(args: argparse.Namespace) -> int:
         print(f"Open the new worktree in your agent tool to work there: {started.workspace}")
     if not started.written:
         return EXIT_OK
+    _capture_task_prompts(started, address)
     return _offer_publish(address, "the claim" if len(started.written) == 2 else "the resume event")
+
+
+def _capture_task_prompts(result, address):
+    from tugboat import prompthistory, records
+
+    for saved in result.written:
+        if saved.record.get("step") in (records.STARTED, records.RESUMED):
+            prompthistory.capture(result.workspace, address, saved.record)
 
 
 def _task_remove(args: argparse.Namespace) -> int:

@@ -696,7 +696,7 @@ def record(repo: Path, address, outcomes: list[Outcome], *, key: str | None = No
                 result = f"exit {outcome.exit_code}" if outcome.exit_code is not None else "timeout"
                 log = outcome.log.name if outcome.log else "unavailable"
                 notes.append(f"{outcome.name} · {outcome.selection} · {outcome.command} · {result} · log {log}")
-        taskreport.refresh(address, report, notes=notes)
+        taskreport.refresh(address, report, repo=repo, notes=notes)
 
     try:
         write(True)

@@ -151,6 +151,24 @@ class RecordTests(AnalysisCase):
         verdict = analysis.judge(self.ios, self.review(), analysis.read_pending(self.ios))
         self.assertEqual(verdict.reason, "the candidate changed while it was reviewed: a new commit was made")
 
+    def test_changed_contract_prevents_reuse_and_retains_interrupted_findings(self):
+        from unittest.mock import patch
+        from tugboat import promptcontracts
+
+        pending = analysis.read_pending(self.ios)
+        response = self.review(findings=[FINDING])
+        changed = promptcontracts.manifest()
+        changed["prompts"]["reviewer"]["contract"]["version"] += 1
+        with patch.object(promptcontracts, "manifest", return_value=changed):
+            verdict = analysis.judge(self.ios, response, pending)
+            self.assertEqual(verdict.status, "untested")
+            self.assertEqual(verdict.findings, response["findings"])
+            self.assertIn("review prompts changed", verdict.reason)
+        self.assertEqual(self.analysis_cli("record", review=self.review())[0], 0)
+        self.assertIn("is current", self.analysis_cli("prepare")[1])
+        with patch.object(promptcontracts, "manifest", return_value=changed):
+            self.assertIn("Changed files", self.analysis_cli("prepare")[1])
+
     def test_an_unchanged_candidate_reuses_its_report_and_a_changed_one_is_analysed_again(self):
         self.analysis_cli("record", review=self.review())
         code, out, _ = self.analysis_cli("prepare")

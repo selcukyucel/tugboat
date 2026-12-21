@@ -136,7 +136,9 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
     checks = sorted((result.name, result.report, result.status, result.current,
                      taskreport.identity(history[result.report]) if result.report in history else None)
                     for result in current.results if result.kind == records.CHECKS) if current else []
+    prompts = review_prompts(repo, surface)
     inputs = taskreport.identity({
+        "prompts": prompts,
         "base": base, "tree": git("rev-parse", f"{commit}^{{tree}}", cwd=repo),
         "contract": reviewcontract.REQUEST, "policy": plan, "definition": definition, "team": now.team_repo_revision,
         "criteria": criteria.digest if criteria else None, "checks": checks,
@@ -146,7 +148,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         folder = taskreport.directory(address, state.task, now.repo)
         previous = taskreport.observation(folder, earlier.report)
         evidence_current = checks and all(digest and valid for _, _, _, valid, digest in checks)
-        if (not fresh and definition and previous.get("inputs") == inputs and evidence_current
+        if (not fresh and definition and prompts and previous.get("inputs") == inputs and evidence_current
                 and reviewcontract.reusable(history.get(earlier.report, {}), address)):
             taskreport.reuse(address, state.task, now.repo, earlier, commit, surface)
             return Prepared(commit, base, files, None, earlier, plan=plan)
@@ -175,6 +177,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         "previous_report": earlier.report if earlier else None,
         "stale_reasons": stale,
         "review_inputs": inputs,
+        "review_prompts": prompts,
         "reviewer_digest": definition,
         "ownership": ownership,
         "tracked": _tracked_state(repo),
@@ -240,6 +243,26 @@ def _store(repo: Path, base: str) -> tuple[tuple[str, ...], list[dict[str, Any]]
     except (GitError, OSError) as error:
         return (f"The store and privacy checks did not run: {error}.",), []
     return tuple(storecheck.describe(items)), storecheck.findings(items)
+
+
+def review_prompts(repo: Path, surface: str | None) -> str | None:
+    """Bind reuse to the installed skill and its versioned dependencies."""
+    from tugboat import hostfiles, promptcontracts, taskreport
+
+    folder = hostfiles.CODEX_SKILLS if surface == "codex" else hostfiles.SKILLS_FOLDER
+    path = f"{folder}/tug-analyse-code/SKILL.md"
+    if not hostfiles.safe_target(repo, path):
+        return None
+    try:
+        digest = hashlib.sha256((repo / path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+    if hostfiles.read_manifest(repo).get(path) != digest:
+        return None
+    entries = promptcontracts.manifest()["prompts"]
+    skill = entries["tug-analyse-code"]
+    dependencies = {name: entries[name]["contract"] for name in skill["contract"]["handoffs"]}
+    return taskreport.identity({"installed": digest, "skill": skill, "dependencies": dependencies})
 
 
 def reviewer_installed(repo: Path, surface: str | None = None) -> bool:
@@ -338,6 +361,10 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
         address = parse_team_repo_address(team["team_repo"])
         reviewcontract.verify(evidence, address, pending["repo"], pending.get("review_surface", "claude-code"))
     pending["review"] = evidence
+    prompts = review_prompts(repo, pending.get("review_surface"))
+    if not check("Review prompts", pending.get("review_prompts"), prompts,
+                 bool(prompts and prompts == pending.get("review_prompts")), "The skill and contracts must stay unchanged."):
+        return incomplete("review prompts changed or are unavailable. Run tug sync and prepare a fresh review")
     tracked = _tracked_state(repo)
     if not check("Tracked files", pending["tracked"], tracked, tracked == pending["tracked"], "Files must stay unchanged during review."):
         return incomplete("files in the repo changed while the review ran")
@@ -463,7 +490,7 @@ def record(
     recordcheck.write(address, event)
     from tugboat import taskreport
 
-    taskreport.refresh(address, report, pending=pending, reviewed=reviewed)
+    taskreport.refresh(address, report, repo=repo, pending=pending, reviewed=reviewed)
     folder = _folder(repo)
     for item in (folder / PENDING, folder / "request.json", folder / REVIEW, *folder.glob("*.diff")):
         try:

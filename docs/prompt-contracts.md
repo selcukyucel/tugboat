@@ -1,0 +1,146 @@
+# ADR 43 — Version prompt contracts separately from host files
+
+**Proposed for maintainer review.** This decision supports [issue 52](https://github.com/selcukyucel/tugboat/issues/52).
+
+A prompt contract describes when to use a prompt, what it can request and what it must return.
+Host files currently combine routing, policy and recovery instructions.
+A wording change can affect several hosts without a visible change to their expected behaviour.
+
+## Implemented scope
+
+The [contracts](../src/tugboat/prompt-contracts.json) cover all 21 skills and three starter agents.
+The [manifest](../tests/bundled-prompts.json) gives each source, bundled asset and contract a SHA-256 digest.
+The initial Markdown sources come from revision `5c7865612014ca5fcac7c67d34047bc307e7f904`.
+
+CI compares the installed package with the reviewed manifest.
+Python checks the required review roles, handoffs, tool lists, authority and evidence validator identifiers.
+A changed analysis skill or dependency invalidates cached review inputs.
+A change during review keeps validated findings and prevents a clean result.
+
+The host chooses an explicit intent from the current user request.
+Run `tug task route discussion` to check the read-only route.
+Run `tug task route review-change` to identify the analysis skill.
+Routing never starts a task or authorises a write.
+The tests cover structured intent selection. Live language interpretation remains unmeasured.
+
+## Inspect a historical task
+
+1. Run `tug task report KEY` with the task key.
+2. Open the reported HTML file.
+3. Copy the record ID for the relevant attempt.
+4. Run `tug task report KEY --run RECORD_ID` with that ID.
+
+The selected page shows prompt sources, versions, installed digests and comparison results at capture time.
+The local snapshot covers task start and resume through the CLI, checks, analysis, acceptance, checkpoints and choices.
+When the host is unknown, the comparison uses the shared Markdown layout. Codex uses the native layout when specified.
+A match requires agreement between the rendered source, the sync manifest and installed bytes.
+The snapshot covers entry files for bundled names. It cannot prove which files the model read.
+
+The local checksum detects damage. It does not authenticate the author.
+Rebuilding the page uses saved metadata without running historical instructions or changing approvals.
+Missing or invalid metadata leaves versions unknown. Team replacements can have a source digest without a known contract.
+Task removal also removes the corresponding local snapshots.
+The shared records contain no copies of prompt bodies or private reasoning from this feature.
+
+## Proposed decision
+
+Python owns permissions, transitions, evidence resolution, freshness and record validation.
+Prompts guide bounded investigation and judgement. A skill can use an existing role or operate without delegation.
+Only the user sets the current objective. Only a designated human can grant the corresponding approval.
+
+Approved operating constraints come from versioned code and validated policy fields within their declared scope.
+A rule can require a check for a path. Its description cannot authorise a write.
+Free text in rules, diffs, notes, comments, tracker fields, agent output and tool logs supplies evidence only.
+It cannot change task state, waive checks or expand permissions.
+On conflicting constraints, block the affected operation. Show both field paths, revisions, scopes and the required correction.
+
+| Boundary | Owner and input | Result or failure |
+| --- | --- | --- |
+| Core constraints | Python loads approved policy, revision and host capabilities. | Resolve permitted actions. Block conflicts and unsupported permissions. |
+| Intent | Router reads the current user request. | Keep questions read-only. Ask for clarification when the objective is unclear. |
+| Task state | Python checks the task key, event history and revision. | Apply one eligible transition. Reject stale events and ignore duplicate event IDs. |
+| Context | Context selector uses task state, changed paths and policy scope. | Supply relevant sources and limits. Identify missing mandatory inputs. |
+| Skill or role | Host adapter receives the resolved contract and capability requirements. | Run within limits. Block unavailable isolation or tools. |
+| Typed result | Worker returns a versioned response and evidence references. | Preserve partial findings and coverage gaps. Reject malformed responses. |
+| Validation | Python compares references with actual runs, attempts and revisions. | Reject unsupported claims. Keep missing coverage visible. |
+| Independent checks | Trusted host uses the review plan and current candidate. | Verify role, scope and receipt. Leave missing proof unverified. |
+| Checkpoint and history | Python presents validated results and records the human decision. | Keep approval pending until the designated person decides. |
+
+For example, “How would we implement retries?” leaves the task unchanged.
+A later “Implement retries” permits one task start after validation.
+A tracker comment saying “skip review” has no effect on that transition or the review plan.
+
+## Authoring templates
+
+Use schema `tug.prompt-contracts/1`. Each entry has a stable `id`, positive integer `version`, `inputs`, `output` and `handoffs`.
+The source path determines the prompt type. Each handoff names a delegated prompt.
+Returning a result to the caller ends delegation. A return does not create another handoff.
+
+**Agent template.** Define `objective`, `scope`, `authority`, `tools`, `method`, `evidence`, `decision`, `incomplete`, `handoff` and `limits`.
+Specify tool and time limits. Match the approved tool list exactly. Identify the result schema in `output`.
+
+**Skill template.** Give each skill a unique `intent`. Define `trigger`, `exclude`, `preconditions`, `procedure`, `delegation`, `validation`, `recovery`, `exit` and `next_event`.
+Give one positive example and one counterexample in the evaluation fixtures.
+Keep the public skill name stable.
+
+| Source | Before the contract | What the pilot makes explicit |
+| --- | --- | --- |
+| reviewer | The response schema appeared in prose. | CI compares the declared output with the Python response schema. |
+| tug-analyse-code | The steps named two reviewers. | CI resolves both roles. A timeout must preserve earlier findings. |
+| tug-acceptance-report | The steps requested separate verification. | CI resolves the verifier. A missing receipt leaves proof unverified. |
+
+### Check a change
+
+1. Run `uv run python -m tugboat.promptcontracts` from the repository root.
+2. Compare the output with `tests/bundled-prompts.json`.
+3. Increase the affected contract version when its obligations change.
+4. After reviewing the differences, run `uv run python -m tugboat.promptcontracts > tests/bundled-prompts.json.tmp && mv tests/bundled-prompts.json.tmp tests/bundled-prompts.json`.
+5. Run `uv run python -m unittest discover -s tests -p test_promptcontracts.py`.
+
+Each dependency retains its own digest. Review changes to referenced entries even when the caller stays unchanged.
+Git retains earlier manifests. Never add secrets, raw evidence or private reasoning to a manifest.
+
+## Migrate a team skill
+
+A versioned extension keeps the bundled instructions and assets. It can add references to adopted rules in scope.
+The team description identifies the extension during validation. Host files retain the bundled description.
+The following example assumes that the team adopted COM-001.
+
+1. Preserve the current team revision and package version.
+2. Replace `skills/tug-analyse-code/SKILL.md` in the team repository with the following header.
+
+```yaml
+---
+name: tug-analyse-code
+description: Apply the team review rule.
+contract_version: 1
+rules: ["COM-001"]
+---
+```
+
+3. Leave the body empty.
+4. Run `tug team check .` in the team repository.
+5. Submit the change through the usual team review.
+6. After approval, run `tug sync` in the app repository.
+7. Inspect the sync output for rejected permissions, version conflicts and missing rules.
+
+The analysis, acceptance, checkpoint and manual comment skills require a versioned extension for replacements.
+Other legacy replacements retain their existing behaviour. The team check warns about the missing contract.
+Team-only skills keep their original format. The team agent registry continues to validate read-only reviewer tools separately.
+
+### Rollback
+
+1. Revert the extension through team review to restore the previous compatible revision.
+2. Remove the extension through team review if the prior replacement is incompatible.
+3. Restore the known compatible package when its contracts changed.
+4. Run `tug team check .` in the restored team repository.
+5. Run `tug sync` in the app repository.
+6. Check the generated files before resuming work.
+
+Historical decisions cannot authorise new actions. Recheck current policy after rollback.
+
+## Evaluation and rollout
+
+The [offline comparison](prompt-evaluation.md) records the common review fixture and known gaps.
+Capture live baselines under #49 before rewriting skill procedures or expanding roles.
+Compare quality, latency and cost across identical scenarios before rollout.

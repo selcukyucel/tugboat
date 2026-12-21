@@ -12,6 +12,11 @@ Tugboat supports Claude Code, GitHub Copilot CLI and GitHub Copilot in VS Code.
 Early. This version can start and check a team repo, set up an app repo with `tug init`, save the project's choices in the team repo, keep a read-only copy of the team content inside the app repo, and generate the files the agent tools load. The Claude Code and Copilot integrations sync at session start. They check writes and shell commands before execution. It works out where the work on a task stopped from the task records on the machine, and shows that at the start of a session and with `tug status`.
 A command that is not written yet is listed and answers "not built yet". Nothing here is ready for daily use.
 
+[Prompt contracts](docs/prompt-contracts.md) cover all bundled skills and starter agents.
+Run `tug task report KEY --run RECORD_ID` to inspect the installed prompt versions recorded for one attempt.
+Team maintainers must migrate overrides for analysis, acceptance, checkpoint and comment drafting before updating.
+See the [migration and rollback instructions](docs/prompt-contracts.md#migrate-a-team-skill).
+
 ## Join a team
 
 Version 0.73.0 adds the [Start here guide](src/tugboat/starter/onboarding/README.md), an activity menu and resumable onboarding.

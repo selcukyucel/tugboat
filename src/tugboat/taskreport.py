@@ -223,6 +223,26 @@ def page(folder, items, run=None, *, address=None):
                 ("Author", item.get("author")), ("Host", item.get("surface") or detail.get("host")),
                 ("Session", item.get("session")), ("Tugboat", item.get("tool_version"))]
         blocks.append(Facts(tuple((label, clean(value)) for label, value in rows)))
+        if stage in (records.STARTED, records.RESUMED, records.CHECKS, records.ANALYSIS, records.ACCEPTANCE, records.CHECKPOINT, records.CHOICE_MADE):
+            from tugboat import prompthistory
+
+            snapshot = prompthistory.replay(folder, item)
+            if snapshot is None:
+                blocks.append(Text("Prompt manifest unavailable or invalid. Historical versions unknown."))
+            else:
+                prompts = snapshot["prompts"]
+                matched = sum(entry["status"] == "matched" for entry in prompts.values())
+                blocks.append(Text(f"Prompt manifest {identity(snapshot)} · {matched}/{len(prompts)} installed files matched. "
+                                   "This observation does not establish use or grant approval."))
+                if run:
+                    rows = []
+                    for name, entry in sorted(prompts.items()):
+                        contract = entry.get("contract") or {}
+                        rows.append(tuple(clean(v) for v in (name, entry.get("origin"), entry.get("source"),
+                                                            contract.get("version"), contract.get("sha256"),
+                                                            entry.get("source_sha256"), entry.get("rendered_sha256"), entry["status"])))
+                    blocks.append(Table(("Prompt", "Origin", "Source", "Version", "Contract digest", "Source digest",
+                                         "Installed digest", "Comparison"), tuple(rows)))
         entries = taskusage.read(folder, item["id"])
         if entries:
             blocks.append(costs.add(stage, entries))
@@ -359,9 +379,13 @@ def reuse(address, task, app, earlier, commit, host):
         print(f"Could not update local reuse history ({type(error).__name__}).", file=sys.stderr)
 
 
-def refresh(address, record, *, pending=None, reviewed=None, notes=()):
+def refresh(address, record, *, repo=None, pending=None, reviewed=None, notes=()):
     """Failure to update a local view must never invalidate a saved task event."""
     try:
+        if repo is not None:
+            from tugboat import prompthistory
+
+            prompthistory.capture(repo, address, record, pending.get("review_surface") if pending else None)
         if pending:
             observe(address, record, pending, reviewed)
         if notes:
@@ -389,7 +413,7 @@ def _forget(address, task, ids):
         for file in folder.iterdir():
             run_id = file.name.split(".")[0]
             if file.name in ("report.html", "selected.html", "label.json") or (
-                re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}(?:\.usage|\.tests|\.delegation|\.[a-f0-9]{64}\.note)?\.json", file.name) and run_id in ids
+                re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}(?:\.prompts|\.usage|\.tests|\.delegation|\.[a-f0-9]{64}\.note)?\.json", file.name) and run_id in ids
             ):
                 file.unlink(missing_ok=True)
     index(address)

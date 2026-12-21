@@ -18,6 +18,11 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install .
+      - name: Check bundled prompt contracts and source digests
+        working-directory: tests
+        run: |
+          python -m unittest test_promptcontracts test_promptflow test_loop \
+            test_team_repo.CheckTests.test_team_skill_contract_diagnostics_and_legacy_warning
       - name: Check host files, reviewer validation, diagnostics and removal
         working-directory: tests
         run: python -m unittest test_codex_inventory test_hostfiles test_analysis test_doctor test_remove test_taskreport test_tracker_workflows
