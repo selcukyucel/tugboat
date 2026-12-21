@@ -3,10 +3,31 @@
 For a developer guide, ask the coding agent to **bootstrap the project**.
 The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current agent to analyse code.
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
-You can ask the agent to resume a partial guide at the same revision.
-The guide stays private. At the end, the agent offers up to ten findings as team notes and up to three missing rules.
-You choose each one. Notes go through `tug-capture-notes` and rules through `tug-suggest-rule`, both as team pull requests.
-The offer leaves out security weaknesses, unchecked claims and differences from existing rules.
+Ask **How does bootstrap work?** for help without a scan.
+
+## Request a private guide
+
+1. Type **Bootstrap the Checkout module** to limit discovery to Checkout and its direct dependencies.
+2. Review the reported commit, scope and module count.
+3. Open the local HTML link to check source references and gaps.
+
+The agent traces a success and a failure through the implementation and tests.
+A missing module makes both guides partial. A narrower follow-up can reuse the inventory at the same commit and team revision.
+The agent checks earlier references and preserves human edits in existing files.
+
+The agent sends a [single draft](../src/tugboat/skills/tug-bootstrap/rendering.md) to `tug guide`.
+Tugboat writes Markdown and HTML under `.tugboat/capture/bootstrap/<commit>/`.
+It checks that Git ignores both paths. It refuses links, tracked files and existing drafts.
+For uncommitted analysis or unsafe destinations, the agent keeps the findings in chat.
+You can also request chat output only.
+
+## Request team proposals separately
+
+Discovery ends without any publication, note drafts or rule suggestions.
+Ask **Review the verified guide findings for possible team notes and rules** to start a separate review.
+The agent lists up to ten notes and three rules. Select only the items you want to share.
+Notes use `tug-capture-notes`. Rules use `tug-suggest-rule`. Each procedure requires its own approval.
+The agent omits security weaknesses, unchecked claims and conflicts with existing rules.
 
 ## Enable bootstrap in Codex
 

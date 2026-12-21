@@ -12,6 +12,7 @@ import tempfile
 import time
 import uuid
 
+import investigation_cases
 import prompt_eval
 import prompt_selection
 import review_cases
@@ -190,7 +191,7 @@ def measure(rows):
             "variable_cases": sum(len(set(values)) > 1 for values in repeated) if repeated else None}
 
 
-def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False, review_only=False):
+def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transport=invoke, on_demand=False, review_only=False, investigation_only=False):
     require_int(max_requests, "request limit", minimum=1, maximum=960)
     if cap is not None:
         require_int(cap, "budget", minimum=1, maximum=10**12)
@@ -227,7 +228,15 @@ def run(config, cap=None, repeats=1, *, approved=False, max_requests=48, transpo
             raise DataError("Supply an absolute executable and explicit model.")
     if cap is not None and not any(settings.get("mode") == "metered-adapter" for settings in hosts.values()):
         raise DataError("A currency cap cannot limit subscription usage. Set --max-requests.")
-    if review_only:
+    if investigation_only:
+        if review_only or on_demand:
+            raise DataError("Select one trial layout.")
+        layout = "investigation"
+        pointer = hostfiles.pointer_text(parse_team_repo_address("git@github.com:acme/team.git"))
+        instructions = pointer + "\n" + investigation_cases.INSTRUCTIONS
+        scenarios = list(investigation_cases.cases())
+        fixture_digest = taskreport.identity([investigation_cases.INSTRUCTIONS, scenarios])
+    elif review_only:
         layout = "reviewer"
         pointer = instructions = review_cases.instructions()
         fixture_digest = taskreport.identity(review_cases.PAIRS)
@@ -329,13 +338,15 @@ if __name__ == "__main__":
     parser.add_argument("--cap-microusd", type=int, help="required only for explicit metered adapters")
     parser.add_argument("--trials", type=int, default=1)
     layout = parser.add_mutually_exclusive_group()
+    layout.add_argument("--investigation-only", action="store_true", help="evaluate bootstrap, risks and option order")
     layout.add_argument("--review-only", action="store_true", help="evaluate five regressions and five clean controls")
     layout.add_argument("--on-demand", action="store_true", help="evaluate the compact instructions on the same fixtures")
     parser.add_argument("--approved", action="store_true", help="allow live calls for this reviewed plan")
     args = parser.parse_args()
     try:
         result = run(read_json_file(args.plan), args.cap_microusd, args.trials,
-                     approved=args.approved, max_requests=args.max_requests, on_demand=args.on_demand, review_only=args.review_only)
+                     approved=args.approved, max_requests=args.max_requests, on_demand=args.on_demand, review_only=args.review_only,
+                     investigation_only=args.investigation_only)
     except DataError as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))

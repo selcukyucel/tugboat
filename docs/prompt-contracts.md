@@ -249,3 +249,27 @@ Only a new matching observation resolves that conflict. A local pass alone suppl
 For sprint calculations, omit the budget and sprint end when the board is unknown. Keep verified issue dates.
 
 Run `PYTHONPATH=src:tests python -m unittest test_pullrequest test_storyreport test_changelog test_tracker_team test_planning test_promptcontracts` for offline regression checks.
+
+## Scoped investigation contracts
+
+Version 2 covers bootstrap, inversion reports and options.
+The host checks access, verifies source references and looks for evidence against each material claim.
+The CLI validates the supplied data. It cannot verify that the agent read a source or identified every module.
+
+- Bootstrap loads [discovery](../src/tugboat/skills/tug-bootstrap/discovery.md) and [rendering](../src/tugboat/skills/tug-bootstrap/rendering.md) on demand.
+  Keep [proposals](../src/tugboat/skills/tug-bootstrap/proposals.md) separate. A help request uses the discussion route.
+  The renderer derives status from coverage and gaps. Only a fully reviewed inventory without gaps reports complete coverage.
+- [Inversion drafts](../src/tugboat/skills/tug-inversion-report/SKILL.md) supply an assessment for every scenario or omit all assessments for legacy input.
+  Omit `basis` from input. The renderer checks the trigger against its criterion or the agreed outcome.
+  It ignores case, repeated whitespace and a final period. Paraphrases can remain hypothetical.
+  Omitted likelihood defaults to unknown. A known frequency needs a qualitative label and `likelihood_source`.
+  The display groups urgent, important and routine risks. Preserve input order for ties and original numbers for assumption checks.
+- [Options drafts](../src/tugboat/skills/tug-options/SKILL.md) use exact names for recommendations. Replace earlier numeric references with names and supply `reconsider`.
+  Each option needs `added_paths` and `checks`. The check keys are `constraints` and all applicable required rule IDs.
+  Every check needs a reason and a result of `meets`, `conflict` or `unknown`.
+  The CLI compares the local team revision with the last fetched revision. Missing or stale policy prevents recommendations.
+  Forbidden path matches override claims of compliance. Prose rules still require the agent to interpret the supplied evidence.
+  Each exclusion needs a name, reason and source. One choice requires at least one exclusion.
+  Keep names unique across both lists. Use a null recommendation and a specific gap for insufficient evidence.
+
+Run `PYTHONPATH=src:tests uv run python -m unittest test_guide test_inversion test_options test_capture test_promptcontracts` to check the procedures offline.

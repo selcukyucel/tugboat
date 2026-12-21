@@ -6,6 +6,7 @@ from unittest import mock
 
 from tugboat import inversion
 from tugboat.errors import DataError
+from tugboat.strict_json import parse_json
 
 from test_init import TEAM, InitCase
 from test_knowledge import GITHUB_TOKEN
@@ -29,6 +30,22 @@ JIRA_REPORT = ".tugboat/reports/inversion/jira/SHOP-123/report.html"
 
 
 class DraftTests(unittest.TestCase):
+    def test_derive_support_and_unknown_frequency(self):
+        risk = DRAFT["risks"][0]
+        evidence = dict(priority="important", evidence="Missing response timing data", impact="Fee invisible",
+                        detectability="Delay the quote", reversibility="Retry", mitigation="Refresh", reason="Checkout blocked")
+
+        def assess(criterion, **changes):
+            scenario = risk | {"assessment": evidence | changes}
+            return inversion.validate(DRAFT | {"criteria": [criterion], "risks": [scenario]}).risks[0].assessment
+
+        result = assess(DRAFT["criteria"][0])
+        self.assertEqual((result.basis, result.likelihood), ("hypothetical", "unknown"))
+        self.assertEqual(assess(risk["condition"] + " Show the fee.").basis, "supported")
+        for changes in ({"basis": "supported"}, {"likelihood": "rare"}, {"likelihood": "99.97%"}):
+            with self.assertRaises(DataError):
+                assess(DRAFT["criteria"][0], **changes)
+
     def test_risks_must_have_a_check_and_reference_the_agreed_scope(self):
         risk = DRAFT["risks"][0]
         for changes, reason in (
@@ -61,6 +78,30 @@ class CommandTests(InitCase):
         file = self.tmp / "report.json"
         file.write_text(json.dumps(draft), encoding="utf-8")
         return self.tug(self.ios, "inversion", key, "--file", str(file))
+
+    def test_priorities(self):
+        self.save_story(JIRA)
+        skill = (self.ios / ".claude/skills/tug-inversion-report/SKILL.md").read_text()
+        draft = parse_json(skill.split("<<'JSON'")[1].split("\n   JSON")[0])
+        original = draft["risks"][0]
+        assessment = original["assessment"]
+        minor = {**original, "failure": "Flicker", "assessment": {**assessment, "priority": "routine",
+                 "impact": "Minor delay", "likelihood": "frequent", "likelihood_source": "Slow network trials, 18 of 20 runs"}}
+        major = {**original, "failure": "An order commits without a fee", "assessment": {**assessment,
+                 "priority": "urgent", "likelihood": "rare", "likelihood_source": "One failover in six months", "reversibility": "Irreversible after settlement",
+                 "reason": "Settlement prevents recovery.", "mitigation": "Block purchase until the fee arrives."}}
+        draft["risks"] = [minor, major, original]
+        self.assertEqual(self.write_report("SHOP-123", draft)[0], 0)
+        html = (self.ios / JIRA_REPORT).read_text()
+        self.assertLess(html.index("Scenario 2"), html.index("Scenario 3"))
+        self.assertLess(html.index("Scenario 3"), html.index("Scenario 1"))
+        for expected in ("frequent", "rare", "Irreversible", "unknown", "hypothetical", "Block purchase", "Flicker"):
+            self.assertIn(expected, html)
+        self.assertEqual(inversion.validate(draft).risks[0].failure, "Flicker")
+        for change in ({"priority": 0.99}, {"mitigation": ""}, {"basis": "supported"}, {"reason": GITHUB_TOKEN},
+                       {"likelihood": "99.972%"}, {"likelihood": "frequent", "likelihood_source": ""}):
+            with self.assertRaises(DataError):
+                inversion.validate({**draft, "risks": [{**original, "assessment": {**assessment, **change}}]})
 
     def test_a_picked_story_gets_escaped_html_before_the_task_starts(self):
         given = {**GITHUB, "stories": [{**GITHUB["stories"][0], "title": "Delivery fee <script>alert(1)</script>"}]}

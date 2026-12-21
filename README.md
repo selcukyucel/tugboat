@@ -525,6 +525,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug qa-pack prepare`, `record` | Makes the QA handoff pack of the task's commit: the judged criteria from the acceptance report, what changed, risks, exploratory tests, build, and feature flags, with a readable page | Works. Run by the skill `tug-qa-pack`. |
 | `tug pr record`, `show` | Links the developer's own app repo pull request to the task and records its check results, bound to its head commit; the brief shows them | Works. Run by the skill `tug-pr-status`. |
 | `tug analysis prepare`, `record` | Sets up the code analysis of your task's candidate, and records the reviewer agent's report after Tugboat's own checks | Works. Run by the skill `tug-analyse-code`. Seen on Claude Code. |
+| `tug guide` | Saves private Markdown and HTML guides from one JSON draft | Reads standard input. Leaves existing files unchanged. |
 | `tug bootstrap` | [Inspect one app snapshot](#bootstrap-an-app) and draft guidance about patterns, risks and migrations | Shared history and selective reassessment in 0.76.0. |
 | `tug checks run` | Runs the profile's build, test, and lint, gives each passed, failed, blocked, or untested, and records the results for your task | Works for iOS and Android. |
 | `tug doctor observe` | The part of the setup check that an agent runs inside a session, through the skill `tug-setup-check` | Works |
@@ -571,8 +572,10 @@ It traces real features and failures, compares style across modules and checks t
 The [guide template](src/tugboat/skills/tug-bootstrap/assets/report.md) includes file references, exceptions, risks and gaps in coverage.
 The agent saves a local draft under `.tugboat/capture/bootstrap/` when possible. It links to an offline HTML review with section navigation and search.
 It does not create a scan record, adopt rules or publish the guide.
-At the end, the agent offers selected findings as team notes through `tug-capture-notes`, and missing rules through `tug-suggest-rule`.
-You choose each one, and a team reviewer merges the pull request.
+Both formats show the same missing modules and source references. Unsafe destinations keep the guide in chat.
+Ask **How does bootstrap work?** for an explanation without a scan.
+To share selected findings later, ask **Which verified findings could we propose to the team?**
+You choose each proposal separately. The team reviews each pull request.
 
 For Codex, check [team approval](docs/bootstrap.md#enable-bootstrap-in-codex) first.
 The starter register lists Claude Code and Copilot. A maintainer can propose Codex through a team repository pull request.
@@ -1699,6 +1702,8 @@ Routine work needs no extra step.
 
 The agent gathers evidence and drafts the options. It compares benefits, costs, risks, verification and how to reverse each choice.
 It separates facts from assumptions and identifies work that can continue.
+The agent checks your proposal against the same rules and dependencies as each alternative.
+It cites exclusions, explains a single viable choice and names the observation that would change its recommendation.
 For a proposed shortcut, it explains affected components, missing evidence and permitted alternatives.
 A recommendation needs a reason and references to supplied facts. When evidence is insufficient, the agent identifies what to find out first.
 You can suggest another approach or combine options. Required checks and the developer checkpoint still apply.
@@ -1712,7 +1717,13 @@ For GitHub, use the full issue key, such as `acme/shop-ios#311`.
 The [skill example](src/tugboat/skills/tug-options/SKILL.md) shows the complete draft.
 The `story` object uses the same format as `tug stories inspect`.
 Set `comparison` to `null` to show readiness alone.
-Supply 2 to 10 distinct options for a comparison. Number facts and options from one.
+Supply up to ten distinct options. Explain exclusions if only one option remains.
+Use the exact option name for `recommendation.option`. Replace numbers in earlier drafts before running the command.
+Number facts from one. Add the observation that would change the choice in `recommendation.reconsider`.
+List proposed new files in `added_paths`. Use an empty list for no additions.
+Supply `checks` for the shared constraints and each applicable required rule.
+Tugboat excludes conflicts, unknown results and additions that match forbidden paths.
+A recommendation needs current local rules for the app. The command makes no network requests.
 Set `recommendation` to `null` when the evidence cannot support a choice.
 Put the most useful question first in `missing`.
 
@@ -2163,6 +2174,14 @@ The calendar changes the team revision. Existing decisions require fresh review 
 ### Inversion report
 
 For a risky story, use `tug-inversion-report` during planning, after you agree on the outcome. The skill records how the outcome or an existing criterion could fail. Each scenario names the condition, the observable failure, and a way to check it within the agreed scope.
+
+The report shows impact, likelihood, ease of detection and reversibility together.
+Each scenario gives a mitigation and a reason for its priority. Unknown likelihood stays unknown.
+Tugboat marks a trigger hypothetical unless its words appear in the linked criterion or outcome.
+This check identifies a text match. It cannot confirm that a failure occurred.
+Use `rare`, `occasional` or `frequent` with a source for the observation. Otherwise use `unknown`.
+The agent revisits priorities when the scope changes.
+Scenario numbers follow the original draft even when the report lists urgent risks first.
 
 The skill sends the draft to `tug inversion KEY`. Tugboat uses the story's saved title and link and writes one HTML file under `.tugboat/reports/inversion/`. It prints the path. You can run it before starting the task. The report stays in the app repo's local Tugboat folder.
 

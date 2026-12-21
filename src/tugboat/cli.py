@@ -1712,6 +1712,14 @@ def _question(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _guide(_args: argparse.Namespace) -> int:
+    from tugboat import apprepo, guide
+
+    for path in guide.write(apprepo.find_app_repo("."), _local_json("-")):
+        print(path)
+    return EXIT_OK
+
+
 def _configure_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("key", metavar="KEY", help="a Jira key or a full GitHub issue key such as owner/name#123")
     parser.add_argument("--file", metavar="FILE", default="-", help="JSON draft, or - for standard input (the default)")
@@ -1719,12 +1727,27 @@ def _configure_options(parser: argparse.ArgumentParser) -> None:
 
 
 def _options(args: argparse.Namespace) -> int:
-    from tugboat import options, profile
+    from tugboat import apprepo, detect, options, paths, profile, rules, teamcopy
+    from tugboat.address import parse_team_repo_address
 
-    working = profile.load(_team_repo_of(args.team_repo), read_only=True)
+    address = _team_repo_of(args.team_repo)
+    working = profile.load(address, read_only=True)
     if working.profile is None:
         raise TugError("this project has no profile yet. Run `tug init` first.")
-    print(options.render(working.profile, args.key, _local_json(args.file)))
+    policy = None
+    try:
+        repo = apprepo.find_app_repo(".")
+    except TugError:
+        repo = None
+    if repo:
+        state = teamcopy.read_state(repo)
+        remote = detect.remote_address(repo)
+        entry = profile.find_repo(working.profile, remote.slug) if remote else None
+        if (state and entry and parse_team_repo_address(state["team_repo"])[:3] == address[:3]
+                and teamcopy.copy_path(repo).is_dir()
+                and state["revision"] == teamcopy.approved_revision(paths.team_repo_clone(address))):
+            policy = rules.load(repo, entry["platform"])
+    print(options.render(working.profile, args.key, _local_json(args.file), policy=policy))
     return EXIT_OK
 
 
@@ -2860,6 +2883,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
     Command("assumption", "Track assumptions and review changed evidence", _assumption, _configure_assumption),
     Command("question", "Keep independent story questions and answers across sessions", _question, _configure_question),
+    Command("guide", "Save a private Markdown and HTML guide from JSON on standard input", _guide),
     Command("options", "Preview alternatives for a story without starting work or recording a choice", _options, _configure_options),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),
     Command("task", "Start, resume, release or trace a story with `tug task`", _task, _configure_task),
