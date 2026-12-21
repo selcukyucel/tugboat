@@ -26,4 +26,4 @@ version = { attr = "tugboat.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-tugboat = ["starter/signers", "starter/**/*.md", "starter/**/*.json", "starter/**/*.yml", "skills/**/*.md", "skills/**/*.html"]
+tugboat = ["vscode/worker.js", "starter/signers", "starter/**/*.md", "starter/**/*.json", "starter/**/*.yml", "skills/**/*.md", "skills/**/*.html"]

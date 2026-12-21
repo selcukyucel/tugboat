@@ -21,3 +21,13 @@ jobs:
       - name: Check host files, reviewer validation, diagnostics and removal
         working-directory: tests
         run: python -m unittest test_codex_inventory test_hostfiles test_analysis test_doctor test_remove test_taskreport test_tracker_workflows
+      - name: Check independent reviews and signed receipts without live hosts
+        working-directory: tests
+        env:
+          TUG_TEST_HOST_DISCOVERY: '0'
+          TUG_TEST_VSCODE_WORKER: '0'
+        run: |
+          node --version
+          python -m unittest test_reviewplan test_securityreview test_acceptanceverify \
+            test_delegation test_reviewhost test_checkpoint test_codexreview \
+            test_claudereview test_copilotreview test_vscodereview test_offline_workers

@@ -52,6 +52,10 @@ class View(NamedTuple):
     drafts: tuple[str, ...]  # notes and decision records waiting to be proposed
     commit: str
     exceptions: tuple[str, ...] = ()
+    review_plan: tuple[str, ...] = ()
+    delegation_snapshot: dict | None = None
+    delegation_lines: tuple[str, ...] = ()
+    criteria: tuple[dict, ...] = ()
 
 
 def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
@@ -89,14 +93,59 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     unmet = tuple(f"{item['status']}: {item['text']}" for item in (acceptance_report or {}).get("criteria", []) if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}) if acceptance_report and reports["acceptance"].current else ()
 
     statuses = [result.status for result in checks if result.current] + [reports[name].status for name in ("analysis", "acceptance") if reports[name] is not None and reports[name].current]
+    review_plan = ()
+    snapshot = None
+    proof = []
+    security = verification = None
+    criteria = tuple((acceptance_report or {}).get("criteria", []))
+    if not missing:
+        from tugboat import acceptanceverify, analysis, delegation, hostfiles, reviewplan, securityreview
+        from tugboat.gitrun import GitError
+
+        entry = hostfiles.repo_entry(repo, address)
+        base = analysis.candidate_base(repo, state, entry.get("default_branch") if entry else None)
+        try:
+            files = reviewplan.changed_files(repo, base, commit) if base else ()
+        except GitError:
+            files = ()
+        plan = reviewplan.evaluate(address, files, candidate=(repo, base, commit) if files else None)
+        try:
+            snapshot = delegation.snapshot(repo, address, state, now, commit, base, plan, reports, files)
+            proof, security, verification = delegation.status(repo, address, snapshot, criteria)
+        except TugError as error:
+            proof = [f"Delegation unverified. {error}"]
+        if not proof:
+            proof = [f"{role}: delegation unverified." for role in plan.roles]
+        for module, label in ((analysis, "code analysis"), (acceptance, "acceptance report")):
+            pending = module.read_pending(repo)
+            if pending and pending.get("task") == state.task and pending.get("commit") == commit:
+                snapshot = None
+                statuses.append(records.BLOCKED)
+                proof = [f"A new {label} is pending. Finish it before verifying delegation.",
+                         "Previous results remain visible for inspection.", *proof]
+        if securityreview.ROLE in plan.roles:
+            security = security or securityreview.missing()
+            statuses.append(security.status)
+            findings += security.findings
+        verification = verification or acceptanceverify.evaluate(None, None, None, criteria)
+        review_plan = (
+            *plan.lines(), *proof, *(security.lines if security else ()), *verification.lines,
+            "Inspect the original criteria and test evidence. Request missing tests through tug checks run.",
+        )
     if missing:
         recommended, reason = None, f"the {', the '.join(dict(STEPS)[name] for name in missing)} {'is' if len(missing) == 1 else 'are'} not there or not current for this commit: run {'it' if len(missing) == 1 else 'them'} first"
+    elif security and security.status == records.FAILED:
+        recommended, reason = "fix-findings", "the security review found a problem"
+    elif verification and verification.status == records.FAILED:
+        recommended, reason = "fix-findings", "the independent verifier found an unmet criterion"
     elif records.FAILED in statuses:
         recommended, reason = "fix-findings", "something failed: a check, a finding of the analysis, or a criterion that is not met"
     elif records.BLOCKED in statuses or records.UNTESTED in statuses:
         recommended, reason = "inspect-findings", "a result is blocked or untested, so nothing shows that the change works yet"
+    elif verification and verification.status == records.PASSED and all(status == records.PASSED for status in statuses):
+        recommended, reason = "leave-unchanged", "the current checks, required reviews and independent criterion verification passed"
     else:
-        recommended, reason = "leave-unchanged", "every check passed, the analysis has no finding, and every criterion is met"
+        recommended, reason = "inspect-findings", "the reports do not establish independent review and acceptance verification"
     alternatives = tuple(choice for choice in WORDS if choice != recommended)
 
     github = detect.remote_address(repo)
@@ -107,7 +156,7 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     unpublished = len(recordstore.unpublished(address))
     exceptions = risks.lines(address, state.task, now.repo, commit, checkout=repo)
     return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit,
-                tuple(exceptions))
+                tuple(exceptions), review_plan, snapshot, tuple(proof), criteria)
 
 
 def question(view: View) -> str:
@@ -135,15 +184,20 @@ def render(view: View) -> list[str]:
             lines.append(f"  {label.capitalize()}: {'stale' if not result.current else result.status}{f'. {one_line(result.summary, 200)}' if result.summary else ''}")
             if result.stale:
                 lines.append("  Reason: " + " and ".join(result.stale))
+    lines.extend("  " + line for line in view.review_plan)
     lines.extend("  " + line for line in view.exceptions)
     for number, finding in enumerate(view.findings, start=1):
         line = f":{finding['line']}" if finding["line"] else ""
         where = f" ({finding['path']}{line})" if finding["path"] else ""
         lines.append(f"  Finding {number}, {finding['severity']}: {one_line(finding['title'], 160)}{where}")
+        if "evidence" in finding:
+            lines.append(f"    Security rule {finding['rule']}: {finding['detail']}")
+            lines.append(f"    Evidence: {finding['evidence']}")
     for item in view.unmet:
         lines.append(f"  Criterion {one_line(item, 200)}")
     if view.recommended is None:
-        lines.append(f"Before a choice: {view.reason}.")
+        lines.append(f"Before other choices: {view.reason}.")
+        lines.append("You can still inspect the findings or fix one named problem.")
     else:
         lines.append(f"Recommended: {WORDS[view.recommended]}, because {view.reason}.")
         lines.append("Or: " + "; ".join(WORDS[choice] for choice in view.alternatives) + ".")
@@ -182,7 +236,7 @@ def save_question(address, state, now, view: View, repo: Path) -> None:  # noqa:
     recordcheck.write(address, event, keep=True)
     from tugboat import taskreport
 
-    taskreport.refresh(address, event, notes=view.exceptions)
+    taskreport.refresh(address, event, notes=(*view.exceptions, *view.delegation_lines))
     questions.remember(address, event, now.contract)
 
 
@@ -209,7 +263,7 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
         raise TugError(f"'{choice}' is not a choice. The choices: {', '.join(WORDS)}.")
     if not is_a_choice(said):
         raise TugError("what the developer said chooses nothing: silence, a greeting, or a bare yes is no choice. Ask again, and wait.")
-    if view.recommended is None:
+    if view.recommended is None and choice not in {"inspect-findings", "fix-findings"}:
         raise TugError(f"the reports are not all current for this commit ({view.reason}). Run them, then the checkpoint again.")
     note = detail
     if choice == "fix-findings":
@@ -220,7 +274,7 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
                 raise TugError(f"there is no finding {finding}. The checkpoint lists {len(view.findings)}.")
             picked = view.findings[finding - 1]
             note = f"finding {finding}: {picked['title']}"
-        next_action = f"Fix {note}, and nothing else. Commit it, then run the checks, the code analysis, and the acceptance report again."
+        next_action = f"Fix {note}, and nothing else. Commit it, then run the checks, the code analysis, and the acceptance report again. Repeat all required independent reviews before the next checkpoint."
     else:
         next_action = {
             "inspect-findings": "Go through the findings and the blockers with the developer, in detail.",

@@ -239,6 +239,7 @@ class RunTests(Folder):
         self.put("new-report.xml", report(("a", None), ("b", None), ("c", "skipped")))
         outcomes, _ = self.run_steps()
         self.assertEqual((outcomes[1].status, outcomes[1].summary), ("passed", "2 of 3 tests passed, 1 skipped"))
+        self.assertEqual(outcomes[1].passed_tests, ("com.shop.FeeTest.a", "com.shop.FeeTest.b"))
         (self.repo / "new-report.xml").unlink()
         outcomes, _ = self.run_steps()
         self.assertEqual((outcomes[1].status, outcomes[1].summary), ("untested", "Gradle wrote no test report, so whether any test ran cannot be told"))

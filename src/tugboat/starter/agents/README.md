@@ -30,3 +30,13 @@ A definition changes only through a pull request here.
 
 `reviewer.md` ships with the starter layout. It reviews a finished change against the adopted rules, the decision records, and the knowledge notes, and reports findings.
 It may use `Read`, `Grep`, and `Glob` only. It has no edit tool, no write tool, and no shell, so it can change no file. The agent that calls it must hand it the list of changed files and the diff.
+
+## Security review and acceptance verification
+
+The `security-reviewer` examines sensitive changes and control evidence.
+The `acceptance-verifier` independently checks each original criterion against observed behaviour and test evidence.
+All three roles permit only `Read`, `Grep` and `Glob`.
+Use separate read-only contexts. Never substitute the implementing agent.
+
+Set `always` in `permissions/security-review.json` to `true` to require security review on every change.
+Add project-specific patterns to `paths`. A missing or invalid policy requires security review.

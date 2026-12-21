@@ -53,6 +53,7 @@ class Prepared(NamedTuple):
     store: tuple[str, ...] = ()  # what the change does to what the App Store and Google Play see
     ownership: dict[str, Any] | None = None
     feature_flags: tuple[str, ...] = ()
+    plan: tuple[str, ...] = ()
 
 
 def _folder(repo: Path) -> Path:
@@ -94,9 +95,9 @@ def candidate_base(repo: Path, state, default_branch: str | None, *, allow_uncha
     return None
 
 
-def prepare(repo: Path, address, state, now, *, default_branch: str | None, surface: str | None = None) -> Prepared:  # noqa: ANN001
+def prepare(repo: Path, address, state, now, *, default_branch: str | None, surface: str | None = None, fresh: bool = False) -> Prepared:  # noqa: ANN001
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
-    from tugboat import brief, estate, featureflags, paths, taskstate
+    from tugboat import acceptance, brief, estate, featureflags, paths, reviewplan, taskreport, taskstate
 
     if _ask(repo, "status", "--porcelain", "--untracked-files=no"):
         raise TugError("tracked files have changes that are not committed. The analysis is of a commit: commit first, then run it again.")
@@ -107,21 +108,40 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         evidence_cutoff=taskstate.cutoff(),
     )  # fmt: skip
     earlier = next((result for result in (current.results if current else ()) if result.name == RESULT), None)
-    if earlier is not None and earlier.current and earlier.status in {records.PASSED, records.FAILED}:
-        from tugboat import taskreport
-
-        taskreport.reuse(address, state.task, now.repo, earlier, commit, surface)
-        return Prepared(commit, "", (), None, earlier)
     base = candidate_base(repo, state, default_branch)
     if base is None:
         raise TugError("there is no change to analyse: this commit is where the task started, and the default branch was not fetched.")
-    files = tuple(path for path in git("diff", "--name-only", "--no-renames", "-z", base, commit, cwd=repo).split("\0") if path)
+    files = reviewplan.changed_files(repo, base, commit)
     if not files:
         raise TugError("there is no change to analyse between the base and this commit.")
+    plan = tuple(reviewplan.evaluate(address, files, candidate=(repo, base, commit)).lines())
+    criteria = acceptance.observation(repo, state.task)
+    definition = reviewer_digest(repo, surface)
+    pending = read_pending(repo)
+    if pending and pending.get("task") == state.task and pending.get("commit") == commit:
+        fresh = True
+    history = {item.record["id"]: item.record for item in state.history}
+    checks = sorted((result.name, result.report, result.status, result.current,
+                     taskreport.identity(history[result.report]) if result.report in history else None)
+                    for result in current.results if result.kind == records.CHECKS) if current else []
+    inputs = taskreport.identity({
+        "base": base, "tree": git("rev-parse", f"{commit}^{{tree}}", cwd=repo),
+        "policy": plan, "definition": definition, "team": now.team_repo_revision,
+        "criteria": criteria.digest if criteria else None, "checks": checks,
+    })
+    stale = list(earlier.stale) if earlier else []
+    if earlier and earlier.report and earlier.current and earlier.status in {records.PASSED, records.FAILED}:
+        folder = taskreport.directory(address, state.task, now.repo)
+        previous = taskreport.observation(folder, earlier.report)
+        evidence_current = checks and all(digest and valid for _, _, _, valid, digest in checks)
+        if not fresh and definition and previous.get("inputs") == inputs and evidence_current:
+            taskreport.reuse(address, state.task, now.repo, earlier, commit, surface)
+            return Prepared(commit, base, files, None, earlier, plan=plan)
+        stale.append("Fresh review requested." if fresh else "Review inputs changed or could not be verified.")
     folder = _folder(repo)
     folder.mkdir(parents=True, exist_ok=True)
     diff = folder / f"{commit[:12]}.diff"
-    text = git("diff", "--no-color", "-M", base, commit, cwd=repo, timeout=60.0)
+    text = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "-M", base, commit, "--", cwd=repo, timeout=60.0)
     if len(text.encode("utf-8")) > MAX_DIFF_BYTES:
         text = text.encode("utf-8")[:MAX_DIFF_BYTES].decode("utf-8", "ignore") + "\n[The diff was cut here at 2 MB. Read the changed files themselves for the rest.]\n"
     diff.write_text(text + "\n", encoding="utf-8")
@@ -136,15 +156,17 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         "base": base,
         "team_repo_revision": now.team_repo_revision,
         "files": list(files),
+        "review_plan": list(plan),
         "previous_report": earlier.report if earlier else None,
-        "stale_reasons": list(earlier.stale) if earlier else [],
+        "stale_reasons": stale,
+        "review_inputs": inputs,
+        "reviewer_digest": definition,
         "ownership": ownership,
         "tracked": _tracked_state(repo),
         "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     if surface:
         pending["review_surface"] = surface
-        pending["reviewer_digest"] = reviewer_digest(repo, surface)
     lines, found = _radar(repo, address, base)
     pending["radar_findings"] = found
     store_lines, store_found = _store(repo, base)
@@ -152,7 +174,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
     flag_checks = featureflags.affected(repo, now.platform, state.task["key"], files)
     pending["feature_flag_rules"] = flag_checks
     (folder / PENDING).write_text(pretty_json(pending), encoding="utf-8")
-    return Prepared(commit, base, files, diff, None, lines, store_lines, ownership, tuple(featureflags.describe(flag_checks)))
+    return Prepared(commit, base, files, diff, None, lines, store_lines, ownership, tuple(featureflags.describe(flag_checks)), plan)
 
 
 def ownership_lines(ownership: dict[str, Any]) -> list[str]:
@@ -195,17 +217,17 @@ def reviewer_installed(repo: Path, surface: str | None = None) -> bool:
     return reviewer_digest(repo, surface) is not None
 
 
-def reviewer_digest(repo: Path, surface: str | None) -> str | None:
+def reviewer_digest(repo: Path, surface: str | None, role: str = "reviewer") -> str | None:
     from tugboat import aitools, hostfiles, observed
 
     register = aitools.load(repo)
     if surface and (register.problem or register.excludes(surface)):
         return None
-    path = REVIEWER
+    path = f".claude/agents/{role}.md"
     if surface == observed.CODEX:
         if not register.lists_codex():
             return None
-        path = f"{hostfiles.CODEX_AGENTS}/reviewer.toml"
+        path = f"{hostfiles.CODEX_AGENTS}/{role}.toml"
     if not hostfiles.safe_target(repo, path):
         return None
     try:
@@ -245,8 +267,8 @@ def judge(repo: Path, given: object, pending: dict[str, Any] | None, *, now: dat
         decisions.append([rule, str(expected), str(actual), "passed" if passed else "failed", reason])
         return passed
 
-    if "review_surface" in pending:
-        digest = reviewer_digest(repo, pending["review_surface"])
+    if "reviewer_digest" in pending or "review_surface" in pending:
+        digest = reviewer_digest(repo, pending.get("review_surface"))
         if not check("Reviewer definition", pending.get("reviewer_digest"), digest,
                      bool(digest and pending.get("reviewer_digest") == digest), "The approved definition must stay unchanged."):
             return blocked("the approved reviewer is missing or changed since preparation", pending)

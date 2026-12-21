@@ -2,7 +2,7 @@ import json
 import tomllib
 from unittest import mock
 
-from tugboat import agentdefs, aitools, analysis, doctor, hostfiles, observed, remove
+from tugboat import agentdefs, aitools, analysis, doctor, formats, hostfiles, observed, remove, team_repo
 from test_hostfiles import HostCase, SKILL
 
 
@@ -12,6 +12,24 @@ class CodexInventoryTests(HostCase):
             "schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry(tool) for tool in tools],
             "models": [], "mcp_servers": [],
         }))
+
+    def test_review_roles_are_read_only_and_missing_roles_are_reported(self):
+        self.approve(*observed.SURFACES)
+        self.apply()
+        checks = doctor.check_inventory(self.app, self.address)
+        for name in observed.NAMES.values():
+            self.assertTrue(any(f"{name}: missing review roles" in check.text for check in checks))
+        starter = team_repo.starter_layout()
+        for role in formats.REVIEW_ROLES:
+            path = f"agents/{role}.md"
+            self.push(path, starter[path])
+        self.assertEqual(self.apply().problems, ())
+        for role in formats.REVIEW_ROLES:
+            spec = tomllib.loads((self.app / f".codex/agents/{role}.toml").read_text())
+            self.assertEqual(spec["sandbox_mode"], "read-only")
+            for surface in observed.SURFACES:
+                self.assertTrue(analysis.reviewer_digest(self.app, surface, role))
+        self.assertFalse(any("missing review roles" in check.text for check in doctor.check_inventory(self.app, self.address)))
 
     def test_platform_filters_and_custom_agent(self):
         self.add_agent_and_skill()

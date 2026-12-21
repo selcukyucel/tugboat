@@ -985,9 +985,12 @@ def _checks(args: argparse.Namespace) -> int:
         address = parse_team_repo_address(state["team_repo"])
         for line in changesize.inspect(repo, address, key=args.key):
             print(line)
+        from tugboat.gitrun import git
+
         remote = detect.remote_address(repo)
+        candidate = git("rev-parse", "HEAD", cwd=repo)
         outcomes = checkrun.run(repo, build, remote.slug if remote else repo.name, only=tuple(args.step or ()), minutes=args.minutes)
-        print(checkrun.record(repo, address, outcomes, key=args.key, session=args.session, surface=args.surface))
+        print(checkrun.record(repo, address, outcomes, key=args.key, session=args.session, surface=args.surface, candidate=candidate))
         _print_reassessment(repo, address, args.key)
         return EXIT_OK
     if args.action == "show":
@@ -2111,9 +2114,19 @@ def _bootstrap(args: argparse.Namespace) -> int:
 
 def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    delegation = actions.add_parser("delegation", help="show the review snapshot or verify a signed host receipt")
+    delegation.add_argument("--surface", choices=sorted(formats.SURFACES), required=True)
+    delegation.add_argument("--key", metavar="KEY")
+    exchange = delegation.add_mutually_exclusive_group()
+    exchange.add_argument("--initial", action="store_true", help="show the prepared inputs before the code and security reviews")
+    exchange.add_argument("--request-id", action="store_true", help="print only the snapshot fingerprint for the host publisher")
+    exchange.add_argument("--file", type=str, metavar="FILE", help="signed host receipt to verify and save")
+    plan = actions.add_parser("plan", help="preview independent reviews before editing")
+    plan.add_argument("paths", nargs="*", help="planned repository-relative paths")
     prepare = actions.add_parser("prepare", help="set up the code analysis of your task's candidate: the changed files and the diff", description="Work out the candidate of the task this machine holds: the commit, the base, the changed files, and the diff, written into `.tugboat/analysis/` for the reviewer agent to read. When the last analysis is still current, says so and sets nothing up. Run by the skill `tug-analyse-code`.")
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
     prepare.add_argument("--surface", choices=sorted(formats.SURFACES), help="check the reviewer for this host")
+    prepare.add_argument("--fresh", action="store_true", help="prepare a new code review even when the previous analysis is current")
     record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Record the reviewer agent's report, as JSON on standard input or in a file: complete, files_reviewed, findings, reason. Only a complete review of every changed file, of the same candidate, in time, can be passed.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     record.add_argument("--blocked", metavar="REASON", help="record that the review could not run, and why, instead of a report")
@@ -2136,6 +2149,47 @@ def _analysis(args: argparse.Namespace) -> int:
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` first.")
     address = parse_team_repo_address(state["team_repo"])
+    if args.action == "plan":
+        from tugboat import reviewplan
+
+        print("Preliminary plan. Preparation checks the committed diff.")
+        print(*reviewplan.evaluate(address, tuple(args.paths)).lines(), sep="\n")
+        return EXIT_OK
+    if args.action == "delegation":
+        from tugboat import checkpoint, delegation, taskreport
+        from tugboat.strict_json import pretty_json, read_json_file
+
+        found = checkrun.held_task(repo, address, args.key)
+        if found is None:
+            raise TugError("Start or resume the task before verifying delegation.")
+        view = checkpoint.build(repo, address, *found)
+        if args.initial:
+            print(pretty_json(delegation.initial(repo, address, *found, view, args.surface)), end="")
+            return EXIT_OK
+        snapshot = view.delegation_snapshot
+        if snapshot is None:
+            raise TugError("Delegation unverified. " + (" ".join(view.delegation_lines) or view.reason))
+        try:
+            if args.file is None:
+                request = delegation.request(repo, address, snapshot, args.surface)
+                if args.request_id:
+                    print(taskreport.identity(request))
+                else:
+                    print(pretty_json(request), end="")
+            else:
+                proof = read_json_file(Path(args.file), max_bytes=delegation.MAX_RECEIPT_BYTES)
+                result = delegation.verify(repo, address, snapshot, proof, view.criteria, surface=args.surface, store=True)
+                print(*result.lines, sep="\n")
+
+                if result.security:
+                    print(*result.security.lines, sep="\n")
+                    for finding in result.security.findings:
+                        print(f"Security finding ({finding['severity']}): {finding['title']} in {finding['path']}")
+                print(*result.acceptance.lines, sep="\n")
+                taskreport.refresh(address, snapshot)
+        except OSError as error:
+            raise TugError("Could not access the local delegation history.") from error
+        return EXIT_OK
     if args.action == "prepare":
         found = checkrun.held_task(repo, address, args.key)
         if found is None:
@@ -2146,7 +2200,8 @@ def _analysis(args: argparse.Namespace) -> int:
             print(f"Blocked: no reviewer agent in this repo. {said}")
             return EXIT_ERROR
         entry = hostfiles.repo_entry(repo, address)
-        prepared = analysis.prepare(repo, address, task_state, now, surface=args.surface, default_branch=entry.get("default_branch") if entry else None)
+        prepared = analysis.prepare(repo, address, task_state, now, surface=args.surface, fresh=args.fresh, default_branch=entry.get("default_branch") if entry else None)
+        print(*prepared.plan, sep="\n")
         if prepared.reuse is None:
             from tugboat import checkpoint
 

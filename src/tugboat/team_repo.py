@@ -175,7 +175,9 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
                 check.warning(feature.reusable, f"is not there, and the project profile selects the {feature.label}. The check in each app repo would fail.")
     matches("permissions/protected-paths.json", check.json_file("permissions/protected-paths.json", formats.validate_protected_paths), "protected-paths")
     check.json_file("permissions/ai-tools.json", formats.validate_ai_tools)
-    from tugboat import decisionpolicy, radar, risks, waiting
+    from tugboat import decisionpolicy, delegation, radar, reviewplan, risks, waiting
+    check.json_file(delegation.FILE, delegation.validate_hosts, required=False)
+    check.json_file(reviewplan.FILE, reviewplan.validate, required=False)
     check.json_file(waiting.FILE, waiting.validate, required=False)
     check.json_file(radar.FILE, radar.validate, required=False)
     authority = check.json_file(decisionpolicy.FILE, lambda data: decisionpolicy.validate(data, profile), required=False)

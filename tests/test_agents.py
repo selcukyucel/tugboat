@@ -17,9 +17,12 @@ class ReviewerTests(unittest.TestCase):
     def setUp(self):
         self.reviewer = formats.validate_agent(*frontmatter.parse(team_repo.starter_layout()["agents/reviewer.md"]))
 
-    def test_the_starter_ships_one_definition_a_reviewer_that_can_change_no_file(self):
+    def test_the_starter_ships_three_read_only_review_roles(self):
         agents = [path for path in team_repo.starter_layout() if path.startswith("agents/") and not path.endswith("README.md")]
-        self.assertEqual(agents, ["agents/reviewer.md"])
+        self.assertCountEqual(agents, [f"agents/{role}.md" for role in formats.REVIEW_ROLES])
+        for path in agents:
+            definition = formats.validate_agent(*frontmatter.parse(team_repo.starter_layout()[path]))
+            self.assertEqual(set(definition["tools"]), READ_ONLY_TOOLS)
         self.assertEqual(self.reviewer["name"], "reviewer")
         self.assertEqual(set(self.reviewer["tools"]), READ_ONLY_TOOLS)  # no edit tool, no write tool, no shell
         self.assertEqual(self.reviewer["rules"], [])
@@ -52,12 +55,12 @@ class RegistryTests(RuleCase):
     def test_after_sync_the_reviewer_is_in_the_one_agents_folder_and_git_sees_nothing(self):
         for root in (self.ios, self.android):
             section = self.section(root)
-            self.assertEqual(self.installed(root), ["reviewer.md"])
+            self.assertEqual(self.installed(root), ["acceptance-verifier.md", "reviewer.md", "security-reviewer.md"])
             fields, body = frontmatter.parse((root / ".claude/agents/reviewer.md").read_text(encoding="utf-8"))
             self.assertEqual((fields["name"], fields["tools"]), ("reviewer", "Read, Grep, Glob"))  # the form every agent tool reads
             self.assertNotIn("rules", fields)
             self.assertIn("You review one finished change in this repo.", body)
-            self.assertIn("The team approved 1 agent definition for this repo. Each is installed in `.claude/agents/`.", section)
+            self.assertIn("The team approved 3 agent definitions for this repo. Each is installed in `.claude/agents/`.", section)
             self.assertIn("- `reviewer`: Reviews a finished change against the team's rules and decision records and reports findings.", section)
             self.assertIn("Tools: Read, Grep, Glob.", section)
             self.assertIn("A definition changes only through a pull request in the team repo.", section)
@@ -76,9 +79,9 @@ class RegistryTests(RuleCase):
         )
         ios = self.section(self.ios)
         android = self.section(self.android)
-        self.assertEqual(self.installed(self.ios), ["both.md", "reviewer.md", "swift-checker.md"])
-        self.assertEqual(self.installed(self.android), ["both.md", "kotlin-checker.md", "reviewer.md"])
-        self.assertIn("The team approved 3 agent definitions for this repo.", ios)
+        self.assertEqual(self.installed(self.ios), ["acceptance-verifier.md", "both.md", "reviewer.md", "security-reviewer.md", "swift-checker.md"])
+        self.assertEqual(self.installed(self.android), ["acceptance-verifier.md", "both.md", "kotlin-checker.md", "reviewer.md", "security-reviewer.md"])
+        self.assertIn("The team approved 5 agent definitions for this repo.", ios)
         self.assertIn("- `swift-checker`: Does the swift-checker job. Tools: Read, Grep. Rules: IOS-005, COM-005.", ios)
         self.assertNotIn("kotlin-checker", ios)
         self.assertNotIn("swift-checker", android)
@@ -96,13 +99,13 @@ class RegistryTests(RuleCase):
         self.git(self.work, "commit", "--quiet", "-m", "remove the reviewer")
         self.git(self.work, "push", "--quiet", "origin", "HEAD:main")
         section = self.section(self.ios)
-        self.assertIn("The team repo has no approved agent definition for this repo.", section)
-        self.assertEqual(self.installed(self.ios), [])
+        self.assertNotIn("- `reviewer`:", section)
+        self.assertEqual(self.installed(self.ios), ["acceptance-verifier.md", "security-reviewer.md"])
 
     def test_a_definition_that_is_not_valid_is_named_and_not_installed(self):
         self.adopt(("agents/broken.md", "---\nname: broken\n---\n\nx\n"), agent("writer", tools=["Read", "bad tool"]))
         section = self.section(self.ios)
-        self.assertEqual(self.installed(self.ios), ["reviewer.md"])
+        self.assertEqual(self.installed(self.ios), ["acceptance-verifier.md", "reviewer.md", "security-reviewer.md"])
         self.assertNotIn("broken", section)
         self.assertIn("Note: agent 'broken' was not installed: agent definition is missing fields", self.sync_out)
         self.assertIn("Note: agent 'writer' was not installed: agent definition tools item 'bad tool' is not a valid tool name", self.sync_out)

@@ -513,6 +513,9 @@ def validate_decision(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
     }
 
 
+REVIEW_ROLES = ("reviewer", "acceptance-verifier", "security-reviewer")
+
+
 def validate_agent(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
     """agents/<name>.md: one approved agent definition."""
     label = "agent definition"
@@ -523,6 +526,8 @@ def validate_agent(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
         if not _TOOL_NAME.fullmatch(tool):
             raise DataError(f"agent definition tools item '{tool}' is not a valid tool name")
         tools.append(tool)
+    if fields["name"] in REVIEW_ROLES and set(tools) - {"Read", "Grep", "Glob"}:
+        raise DataError("review agents can only use Read, Grep and Glob")
     rules = [
         validate_rule_id(item, "agent definition rules item")
         for item in require_list(fields["rules"], "agent definition rules", maximum=200)
