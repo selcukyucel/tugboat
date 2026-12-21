@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest import mock
 
-from tugboat import pretool
+from tugboat import observed, pretool
 
 from test_knowledge import GITHUB_TOKEN
 from test_pretool import HookCommandTests
@@ -44,18 +44,12 @@ class NameTests(unittest.TestCase):
 
 
 class DecideTests(unittest.TestCase):
-    def test_each_comment_is_asked_about_on_claude_code_and_shows_where_it_goes(self):
-        asked = decide(*GITHUB_COMMENT)
-        self.assertEqual(asked.action, pretool.ASK)
-        self.assertEqual(asked.reason, 'Tugboat: this posts one comment on acme/shop-ios#311 in the tracker, where the team reads it. The developer confirms each comment. It begins: "Gap list: - no acceptance criteria"')
-        self.assertIn("one comment on SHOP-123", decide(*JIRA_COMMENT).reason)
-
-    def test_on_copilot_no_comment_is_posted_by_the_agent(self):
-        for tool, tool_input in (GITHUB_COMMENT, JIRA_COMMENT):
-            refused = decide(tool, tool_input, "copilot")
-            self.assertEqual(refused.action, pretool.DENY)
-            self.assertIn("cannot ask the developer to confirm each comment", refused.reason)
-            self.assertIn("they post it themselves", refused.reason)
+    def test_direct_comments_have_no_account_bound_confirmation(self):
+        for tool, args in (GITHUB_COMMENT, JIRA_COMMENT):
+            for host in ("claude", "copilot"):
+                refused = decide(tool, {**args, "approved": True}, host)
+                self.assertEqual(refused.action, pretool.DENY)
+                self.assertIn("Manual posting only", refused.reason)
 
     def test_a_transition_an_assignment_or_a_field_change_is_denied_everywhere(self):
         for tool, tool_input in (
@@ -77,8 +71,8 @@ class DecideTests(unittest.TestCase):
         self.assertIn("what would be sent to the tracker", refused.reason)
         self.assertNotIn(GITHUB_TOKEN, refused.reason)
 
-    def test_a_tracker_tool_whose_name_says_nothing_is_asked_about_or_denied(self):
-        self.assertEqual(decide("mcp__github__issue", {}).action, pretool.ASK)
+    def test_a_tracker_tool_whose_name_says_nothing_is_denied(self):
+        self.assertEqual(decide("mcp__github__issue", {}).action, pretool.DENY)
         self.assertEqual(decide("mcp__github__issue", {}, "copilot").action, pretool.DENY)
 
 
@@ -109,8 +103,8 @@ class ShellTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(pretool.shell_tracker_action(command), action)
 
-    def test_a_shell_comment_is_asked_about_and_a_shell_transition_denied(self):
-        self.assertEqual(decide("Bash", {"command": "gh issue comment 311 --body hi"}).action, pretool.ASK)
+    def test_a_shell_comment_and_transition_are_denied(self):
+        self.assertEqual(decide("Bash", {"command": "gh issue comment 311 --body hi"}).action, pretool.DENY)
         self.assertEqual(decide("Bash", {"command": "gh issue comment 311 --body hi"}, "copilot").action, pretool.DENY)
         self.assertEqual(decide("Bash", {"command": "jira issue move SHOP-123 Done"}).action, pretool.DENY)
         self.assertEqual(decide("Bash", {"command": "gh issue view 311"}).action, pretool.ALLOW)
@@ -119,10 +113,12 @@ class ShellTests(unittest.TestCase):
 class HookTests(HookCommandTests):
     """The whole hook, as the agent tools call it, in an app repo that is set up."""
 
-    def test_the_hook_asks_about_a_comment_and_denies_a_transition(self):
+    def test_the_hook_denies_direct_comments_and_transitions(self):
         tool, tool_input = GITHUB_COMMENT
         code, output, _ = self.call({"hook_event_name": "PreToolUse", "cwd": os.fspath(self.ios), "tool_name": tool, "tool_input": tool_input, "transcript_path": "/x.jsonl"})
-        self.assertEqual((code, output["hookSpecificOutput"]["permissionDecision"]), (0, "ask"))
+        self.assertEqual((code, output["hookSpecificOutput"]["permissionDecision"]), (0, "deny"))
+        self.assertIn("comment_denied", observed.read(self.ios)[observed.CLAUDE])
+        self.assertNotIn(tool_input["body"], str(observed.read(self.ios)))
         code, output, _ = self.call({"hook_event_name": "PreToolUse", "cwd": os.fspath(self.ios), "tool_name": "mcp__atlassian__transitionJiraIssue", "tool_input": {"issueIdOrKey": "SHOP-1"}})
         self.assertEqual(output["permissionDecision"], "deny")
         code, output, _ = self.call({"hook_event_name": "PreToolUse", "cwd": os.fspath(self.ios), "tool_name": "mcp__github__list_issues", "tool_input": {"owner": "acme"}})

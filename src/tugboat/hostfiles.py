@@ -216,7 +216,7 @@ Do the steps in this order. Do not skip one, and do not start the next before th
 6. **The acceptance report**: after the code analysis, run the skill `tug-acceptance-report` without waiting to be asked. A criterion is met only on evidence that shows the behaviour; a passing build or a clean analysis is no such evidence. The report grants no product acceptance. Give a fresh read-only `acceptance-verifier` the original criteria, candidate, report and test evidence. Request extra tests through `tug checks run`. Report missing or unverified delegation. Never substitute your own review.
 7. **The checkpoint**: after the acceptance report, run the skill `tug-checkpoint`: show the developer the reports, one recommendation, and the other choices, and wait. Only the developer's explicit choice counts; silence or a greeting chooses nothing. Do no repair, publish nothing, and propose nothing until they say so.
 8. **After the choice**: one repair is one correction, and then steps 4 to 7 run again. After `leave-unchanged` for a completed production bug fix, use `tug-bug-learning`. The developer approves any resulting pull request separately.
-9. **Hand over to QA**, when the developer says the work is ready for QA or asks for a handoff: the skill `tug-qa-pack`. It posts nothing unless the developer confirms the comment.
+9. **Hand over to QA**, when the developer says the work is ready for QA or asks for a handoff: the skill `tug-qa-pack`. Use `tug-post-comment` for a manual draft only.
 
 If the developer starts a visual development record, use the `tug-visual-record` skill at planning, implementation, verification, and review.
 

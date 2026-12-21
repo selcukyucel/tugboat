@@ -1090,7 +1090,7 @@ Only tools that write files or run shell commands are checked. A read passes at 
 | Run `tug remove`, which takes these checks out of the repo | Asks the developer | Denied |
 | Run `git reset --hard` while on a shared branch | Denied | Denied |
 | Run `tug records discard`, `tug expire` or `tug task remove`, which delete task records | Denied. `tug task remove --check KEY` is allowed. | Denied. `tug task remove --check KEY` is allowed. |
-| Post a comment to the tracker, through a tracker connection or with `gh`, `jira`, or `acli` | Asks the developer, for each comment | Denied: the developer posts it |
+| Post a comment to the tracker, through a tracker connection or with `gh`, `jira`, or `acli` | Denied. Use a manual draft. | Denied. Use a manual draft. |
 | Change the tracker in any other way: a transition, an assignment, a field, a new or deleted issue | Denied | Denied |
 | Anything else | Allowed | Allowed |
 
@@ -2100,15 +2100,40 @@ The skill sends the draft to `tug inversion KEY`. Tugboat uses the story's saved
 Jira connections can accept different comment formats. For a connection that requires Atlassian Document Format (ADF), `tug stories comment-adf --file draft.md` prepares the document locally.
 It converts headings and bullet lists. Other lines remain literal text. The command posts nothing.
 
-A comment is the only thing an agent writes to the tracker, and the developer confirms each one. The built-in skill `tug-post-comment` is the one way the other steps post: a story's gap list, a QA handoff.
+The `tug-post-comment` skill prepares a **manual draft** for story gaps and QA handoffs.
+Claude Code can ask a question, but its hook cannot verify the account that will send the comment.
+Copilot CLI, VS Code and Codex have no supported confirmation path for this action.
+Sync-only Codex has no command hook. Without a hook, Tugboat cannot block calls made outside its commands.
 
-- **The agent shows the comment and where it goes, and calls the tracker connection's comment tool once.** The check before each action asks the developer to confirm that one post, and the question names the story and the comment's first words. That answer is the confirmation; the agent does not ask again in the chat.
-- **An allow rule does not skip the question.** Tried with Claude Code 4 December: with the comment tool allowed in the permission settings, the check's question still held the call back. Without the check, the same allowed call went through.
-- **On Copilot no comment is posted by the agent**, because the check cannot ask there. The agent gives the developer the comment and the link, and they post it.
-- **Comments only.** A transition, an assignment, a changed field, a label, a new issue, and a deleted comment are denied on every surface. So are the same through `gh issue`, `gh project item-...`, `gh api` writes to issues, `jira issue`, and `acli jira workitem`.
-- **A tracker tool is known by the words in its name**: a tool whose name holds "issue", "Jira", or a project item, such as `mcp__github__add_issue_comment` or `mcp__atlassian__transitionJiraIssue`. A read (get, list, search, read) passes at once. A tracker tool whose name says neither read nor write is asked about on Claude Code and denied on Copilot.
-- **A comment with a secret pattern is denied**, and the answer does not repeat the secret.
-- **One comment for each confirmation.** When a post fails or gives no answer, the skill reads the story's comments before it posts again, and a new post asks again.
+1. Run `tug stories comment-draft 'owner/repo#311' --file draft.md` with the full story key.
+2. For Jira, use a key such as `SHOP-123`. Add `--adf` to inspect the final Jira document.
+3. Review the destination, signed-in account and complete text. Remove any remaining private details.
+4. Post the comment yourself in the tracker.
+
+The command checks the project scope and replaces lines that match known secret patterns.
+It rejects private key headers and suspected chat transcripts. It never sends a comment.
+If an earlier attempt timed out, check the existing comments before you consider another post.
+Record publication and team proposals each require separate decisions.
+
+### Maintaining tracker connections
+
+`tug setup <tool> --check` and `tug doctor observe` separate team approval, hook installation, session evidence and confirmation.
+Recognised direct tracker writes and shell comment commands receive a denial.
+No current connection supplies a trusted confirmation interface to `comments.deliver`.
+
+A host integration must use `comments.prepare` before requesting confirmation.
+Delivery rebuilds the payload from the synced team profile before and after confirmation.
+It rejects changes to the destination scope, visible text or final Jira document.
+Tugboat keeps the sanitised Jira source in memory to reproduce formatting exactly.
+Its `current()` method must verify the live session, account, site, issue, write access and exact final payload.
+The trusted prompt must show all these details and the action. Return the same prompt object only on explicit approval.
+The adapter must send the immutable request once, with automatic retries disabled.
+Before each prompt, `contains()` must read the same destination and match the author and final payload.
+Return `False` only when a complete read verifies absence. Return `None` for incomplete results.
+A match or uncertain result stops the attempt. A lost reply triggers one more read and no automatic retry.
+Each later attempt requires another read and fresh approval. A local lock prevents overlapping attempts in one checkout.
+The local observation stores an outcome and time without the comment or account.
+Run `PYTHONPATH=src:tests python3 -m unittest test_comments test_tracker_comment test_jira` for the offline tests.
 
 ### Review dependencies and affected repositories
 
@@ -2915,7 +2940,7 @@ tug qa-pack record    # the pack, as JSON on standard input
 - **The agent names a build or a flag only when one exists.** No build gives "None named."; no flag gives an empty list.
 - **It is bound to the commit**, like the other reports: uncommitted changes to tracked files stop it.
 - **It is kept with the task's records**, as a report record on this machine, published with the others by `tug records publish`. A readable page is written beside it, `.tugboat/reports/qa-pack-<commit>.md` and `.html`.
-- **It reaches the story only as a comment the developer confirms**, through `tug-post-comment`. The Markdown page supplies the draft. Otherwise it stays a local file.
+- **The Markdown page stays local.** Use `tug-post-comment` to prepare a manual draft.
 
 ### The pull request and its checks
 
