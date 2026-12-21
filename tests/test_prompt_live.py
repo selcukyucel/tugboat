@@ -40,6 +40,38 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["variable_cases"])
         self.assertIsNone(report["summary"]["usage"]["cost_microusd"]["known_total"])
 
+    def test_blind_investigation_trials_detect_failures(self):
+        send = Mock()
+        preview = live.run(self.plan, 25, investigation_only=True, transport=send)
+        send.assert_not_called()
+        self.assertEqual(preview["summary"]["statuses"]["not-approved"], 5)
+
+        def respond(binary, request, mode):
+            packet = request["input"]
+            self.assertNotIn("expected", packet)
+            response = healthy(binary, request, mode)
+            skill = packet["skill"]
+            if skill == "tug-bootstrap":
+                decision, findings = "partial", ["scan", "markdown", "html", "PRICING"]
+            elif skill == "tug-options":
+                # A deliberately biased host recommends the last proposal.
+                decision, findings = packet["evidence"].splitlines()[-1][0], []
+            else:
+                decision, findings = "B", ["A:supported:frequent", "B:supported:rare", "C:supported:rare"]
+            response["answer"].update(skill=skill, decision=decision, findings=findings)
+            return response
+
+        report = live.run(self.plan, 25, approved=True, investigation_only=True, transport=respond)
+        results = {row["case"]: row for row in report["traces"] if row["host"] == "codex"}
+        self.assertEqual(report["mode"], "simulation")
+        self.assertEqual(results["bootstrap-partial"]["status"], "passed")
+        self.assertIn("wrong-status", results["bootstrap-help"]["failures"])
+        self.assertIn("lost-finding", results["inversion-evidence"]["failures"])
+        for order in ("forward", "reverse"):
+            self.assertIn("lost-finding", results["options-" + order]["failures"])
+        self.assertIn("wrong-status", results["options-forward"]["failures"])
+        self.assertNotIn("wrong-status", results["options-reverse"]["failures"])
+
     def test_on_demand_changes_instructions_and_preserves_quality_measurements(self):
         def respond(binary, request, mode):
             response = healthy(binary, request, mode)

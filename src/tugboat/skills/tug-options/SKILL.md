@@ -28,13 +28,18 @@ Without a story key, discuss the options directly. Do not require a task for ord
 ## Compare the alternatives
 
 1. Name the shared constraints and the work that can continue independently.
-2. Compare two or more genuinely different, permitted options against those constraints.
-3. Include any relevant alternative or combination proposed by the user.
-4. Describe each benefit, cost, risk, verification step and way to reverse the change.
-5. State when an option cannot be reversed.
-6. Suggest a contact without inferring decision authority.
-7. Recommend one option only when specific supplied facts support it.
-8. Send the draft to `tug options KEY` on standard input.
+2. Include the user proposal. Exclude prohibited or infeasible choices with a reason and current source in `excluded`.
+   Include proposed added files in `added_paths`. Use [] only for no additions.
+   Supply `checks` for `constraints` and each applicable required rule ID in the synced policy.
+   Give each check a reason and result of meets, conflict or unknown. Never treat missing evidence as compliance.
+   Tugboat excludes conflicts, unknown results and forbidden added paths. Recheck the policy after a sync.
+3. Compare materially different permitted choices under identical constraints. Trace each dependency to its operational impact.
+4. Give evidence, assumptions, dependencies, benefit, cost, operational risk, verification and reversibility for each choice.
+5. Check the strongest counterexample to each choice against current rules and test coverage. Mark gaps explicitly.
+6. Reverse the proposal order mentally. Withhold advice if the same evidence no longer supports the same choice.
+7. Recommend by exact name with cited facts. State which observation would change the recommendation in `reconsider`.
+8. Stop when a decisive fact supports the choice or a specific gap blocks it. Give one practical next check.
+9. Suggest a contact without inferring authority. For a known story, send the draft to `tug options KEY` on standard input.
 
 ```sh
 tug options SHOP-123 <<'JSON'
@@ -50,13 +55,20 @@ tug options SHOP-123 <<'JSON'
     "can_continue":"Layout and accessibility tests with sample data.",
     "waiting":"Live integration and tax calculations.",
     "contact":"Pricing team",
+    "excluded":[{"name":"Ship a fixed fee","reason":"Production requires live fees.","source":"Team rule PAY-2"}],
     "options":[
-      {"name":"Wait for pricing","benefit":"Avoid temporary data.","cost":"Pause layout work.",
+      {"name":"Wait for pricing","added_paths":[],
+       "checks":{"constraints":{"result":"meets","reason":"Production waits for actual quotes."}},
+       "benefit":"Avoid temporary data.","cost":"Pause layout work.",
+       "evidence":"Pricing is late (fact 1).","dependencies":"Quote API","assumptions":"Pricing will arrive before release.",
        "risk":"Delay delivery.","verify":"Confirm the service date.","reverse":"Resume work."},
-      {"name":"Use sample data for layout only","benefit":"Check accessibility now.","cost":"Maintain fixtures.",
+      {"name":"Use sample data for layout only","added_paths":["Tests/Fee.swift"],
+       "checks":{"constraints":{"result":"meets","reason":"Fixtures only run in tests."}},
+       "benefit":"Check accessibility now.","cost":"Maintain fixtures.",
+       "evidence":"Fixture support (fact 2).","dependencies":"Layout tests","assumptions":"Fixtures remain test-only.",
        "risk":"Live rounding remains untested.","verify":"Check VoiceOver with long amounts.","reverse":"Remove fixtures."}
     ],
-    "recommendation":{"option":2,"facts":[1,2],"reason":"Fixtures isolate layout from live pricing."}
+    "recommendation":{"option":"Use sample data for layout only","reconsider":"Pricing becomes available for live tests.","facts":[1,2],"reason":"Fixtures isolate layout from live pricing."}
   }
 }
 JSON
@@ -64,9 +76,9 @@ JSON
 
 Use the same `story` structure as `tug stories inspect`. Use full GitHub keys such as `acme/shop-ios#311` throughout.
 Use `links: null` for unavailable links. Use `[]` only for a verified empty list.
-Number facts and options from one. Limit each text value to one line of 500 characters.
+Number facts from one. Limit each text value to one line of 500 characters.
 Use empty lists for absent facts, assumptions or gaps. Never invent evidence to fill a field.
-If only one action is permitted, explain that limit directly. Do not invent alternatives.
+For one viable choice, supply the exclusions. For none, explain the blockers directly. Do not invent alternatives.
 When evidence is insufficient or conflicts prevent a choice, set `recommendation` to `null`.
 Put the most useful missing fact or unresolved question first in `missing`.
 

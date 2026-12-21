@@ -76,15 +76,18 @@
     "tug-bootstrap": {
       "assets": {
         "assets/report.md": "a6d07a8a7c76b1ebf20901a8181933c02d7a4a1ba476a48bcc36750b61f3651c",
-        "assets/review.html": "83f9b1d32ef4474d7b430295f6afecfcc8ff056a1ea95b4fd3a727cf72f65bc9"
+        "assets/review.html": "83f9b1d32ef4474d7b430295f6afecfcc8ff056a1ea95b4fd3a727cf72f65bc9",
+        "discovery.md": "3ce336a3a50621e116157bc643a1499ae7a484503f96ed8e00caed049aa19521",
+        "proposals.md": "c393acc769d5f6f2ed6996ed407d26833b51694e59823cb50e09e38f710dbc29",
+        "rendering.md": "76f3229cc73c52dada0a6be6845f93bbcf012a4f38a843493922b24a025a39ca"
       },
       "contract": {
         "handoffs": [],
-        "sha256": "eda80cc85e1eef0a42a3a4a75256a7661ae9906e6b83360c6b8d632618f2c865",
-        "version": 1
+        "sha256": "c45336e6c58241cc031f15b5d20479e4382bed230ee518ff3dd29380bffbbc14",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "5f3790ec5fa98afbef8311dfc82b2db013341c35dfd2b33c79b0c20fbd8696c9",
+      "sha256": "5f112b31cbce86a1841f19b1d7ccd72221ec44c4b96388429475d8c98e60c7c3",
       "source": "skills/tug-bootstrap/SKILL.md"
     },
     "tug-bug-learning": {
@@ -160,21 +163,21 @@
     "tug-inversion-report": {
       "contract": {
         "handoffs": [],
-        "sha256": "e59f6a0fe5c3bfb26fd6ff3f6742f8b03a479ad28fbe55a2299892774de0dec4",
-        "version": 1
+        "sha256": "af38c89e9e6bdad05780f7a5bec8a1291d21655461c4990b5c2be2c406b947fe",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "41274561d724d8d3df84de81e34eb109729423251b6d0161c76b01a341f34303",
+      "sha256": "fcb80e594cbed289ed6b9ed1bfd7ce5ae8cd8b0b4df78e4182c6162e42adf8c0",
       "source": "skills/tug-inversion-report/SKILL.md"
     },
     "tug-options": {
       "contract": {
         "handoffs": [],
-        "sha256": "1b45742f20308b53df7a0d3496fc2e2343c4ffcf30f250c063b95acf58bc153d",
-        "version": 1
+        "sha256": "8b8a789477c5f456a2b5a4913b131e34b9ef6924d96392269eb76d3c9c40bdd1",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "bd00c6f76d076ca9e6ae4da4e9ba5895cb569aac752eea137a347350c43046f9",
+      "sha256": "8f6953f868ccfb8041153ac97870ef8cbb1c1dcc1fc3021ba4a7d01813ae935c",
       "source": "skills/tug-options/SKILL.md"
     },
     "tug-pick-story": {

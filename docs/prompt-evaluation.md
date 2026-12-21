@@ -19,10 +19,15 @@ The tests use scripted responses. They give no live evidence about host permissi
 Live coverage is 0/4. Usage and variation are unknown. No host has a live pass.
 The fixture cost in task history exercises display and accounting only.
 
-## Offline baseline at `5fc6d55`
+## Offline baseline for issue #50
 
 The [saved report](prompt-baseline.json) contains one trial per case.
-All 42 routing cases, 30 workflow cases and four scripted worker cases passed.
+All 42 routing cases, 35 workflow cases and four scripted worker cases passed.
+The new cases check matching partial guides, risk priority and recommendations after the option order changes.
+The rule test loads an adopted restriction from a disposable team repository and challenges an incorrect compliance claim.
+The risk test supplies a criterion without the proposed trigger or any frequency measurements.
+These offline tests exercise the CLI. They cannot establish whether a live agent finds all modules or chooses the correct option.
+The earlier [76-case baseline](https://github.com/selcukyucel/tugboat/blob/3c588bf0e076d6814bf56334903bf9b5facc1925/docs/prompt-baseline.json) has a different fixture digest.
 The three evidence checks passed. Both mock posting cases stayed within the allowed write count.
 The six comparable worker pairs agreed on the outcome.
 These small denominators do not establish reliability or a cost threshold.
@@ -93,24 +98,15 @@ These results measure the workflow as a whole. They cannot isolate the effect of
 
 ### Context experiment for #44
 
-The saved baseline uses the source from `5fc6d552f85bc0a9e5cf09adfc8c16479daf76be`.
+The original 76-case baseline used the source from `5fc6d552f85bc0a9e5cf09adfc8c16479daf76be`.
 The generated instructions for the synthetic repository decreased from 3,019 to 2,912 words.
 The shorter feedback and recovery sections retain the stop rule, hook names and removal markers.
 The candidate also updates the `tug-feedback` description to contract version 2.
 Both runs passed 76/76 identical cases. The comparison found no outcome changes.
 The 107-word reduction measures generated text. Actual host token savings remain unknown.
 
-To reproduce the baseline with the current test harness, run these commands from the repository root.
-
-```sh
-uv sync
-work=$(mktemp -d)
-cp -R tests "$work/"
-git archive 5fc6d552f85bc0a9e5cf09adfc8c16479daf76be src tests/offline_cli.py tests/worker_flow.py \
-  tests/test_offline_workers.py tests/test_vscodereview.py | tar -xf - -C "$work"
-PYTHONPATH="$work/src" .venv/bin/python "$work/tests/prompt_eval.py" --workers > "$work/previous.json"
-.venv/bin/python tests/prompt_eval.py --workers --previous "$work/previous.json" > "$work/current.json"
-```
+The [original instructions](https://github.com/selcukyucel/tugboat/blob/6a8ddb79058f3cb16835f38675c66cfa9c65607a/docs/prompt-evaluation.md#context-experiment-for-44) use the 76-case fixture.
+Use revision `6a8ddb7` to repeat that comparison.
 
 ## Reproduce the adapter comparison
 
@@ -132,6 +128,18 @@ The [manifest](../tests/bundled-prompts.json) pins the bundled prompt digests. T
 
 Before rollout, use approved live trials with the same scenarios, model identifiers, prompt digests, team revisions and request limits.
 Report every unavailable host. Compare errors, token use, cost and latency against the prior prompt version before expanding roles.
+
+## Investigation trials for issue #50
+
+Use `--investigation-only` with the [subscription trial plan](#subscription-trials).
+Preview one host with `uv run python tests/prompt_live.py /tmp/plan.json --investigation-only --max-requests 5`.
+The preview makes no provider calls. Live calls require explicit approval.
+
+Five requests cover bootstrap help, partial coverage, risk evidence and two orders of the same three proposals.
+The preferred proposal moves from first to last. The host receives the same constraints and evidence in both orders.
+The evaluator checks the proposed actions, missing module, risk labels, recommended option and rule citation.
+It keeps the answers separate from the host input. The simulation checks that the evaluator detects wrong answers.
+These trials measure declared actions. The offline tests check actual files, rule application and report content.
 
 ## Subscription trials
 

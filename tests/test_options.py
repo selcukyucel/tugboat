@@ -6,7 +6,7 @@ import json
 import unittest
 from unittest import mock
 
-from tugboat import formats, frontmatter, options, profile
+from tugboat import formats, frontmatter, options, profile, rules
 from tugboat.errors import DataError
 
 from test_formats import PROFILE
@@ -17,9 +17,12 @@ from test_sync import run
 
 JIRA = {"key": "SHOP-123", "links": [{"kind": "blocked-by", "key": "SHOP-122", "state": "open"}], "platforms": ["iOS"]}
 GITHUB = {"key": "acme/shop-ios#311", "links": [{"kind": "blocked-by", "key": "acme/shop-ios#310", "state": "open"}], "platforms": ["iOS"]}
-WAIT = {"name": "Wait for pricing", "benefit": "Avoid temporary data.", "cost": "Layout work stops.",
+POLICY = rules.RuleSet("ios", (), 0, ())
+WAIT = {"added_paths": [], "checks": {"constraints": {"result": "meets", "reason": "Wait for live fees."}},
+        "name": "Wait for pricing", "benefit": "Avoid temporary data.", "cost": "Layout work stops.",
         "risk": "Delay the story.", "verify": "Confirm the service date.", "reverse": "Resume development."}
-SAMPLE = {"name": "Use sample data for layout only", "benefit": "Check accessibility now.", "cost": "Maintain fixtures.",
+SAMPLE = {"added_paths": ["Tests/Fee.swift"], "checks": {"constraints": {"result": "meets", "reason": "Only test data changes."}},
+          "name": "Use sample data for layout only", "benefit": "Check accessibility now.", "cost": "Maintain fixtures.",
           "risk": "Live rounding remains untested.", "verify": "Check VoiceOver with long amounts.", "reverse": "Remove the fixtures."}
 DELAY = {
     "question": "How can checkout work continue?",
@@ -32,18 +35,46 @@ DELAY = {
     "waiting": "Live integration and tax calculations.",
     "contact": "Pricing team",
     "options": [WAIT, SAMPLE],
-    "recommendation": {"option": 2, "facts": [1, 2], "reason": "Fixtures isolate layout from live pricing."},
+    "recommendation": {"option": SAMPLE["name"], "reconsider": "Live pricing becomes available.",
+                       "facts": [1, 2], "reason": "Fixtures isolate layout from live pricing."},
 }
 
 
-def preview(**changes):
-    return options.render(PROFILE, JIRA["key"], {"story": JIRA, "comparison": {**DELAY, **changes}})
+def preview(policy=POLICY, **changes):
+    return options.render(PROFILE, JIRA["key"], {"story": JIRA, "comparison": {**DELAY, **changes}}, policy=policy)
 
 
 class AdviceTests(unittest.TestCase):
+    def test_alternative_order(self):
+        recommendation = {**DELAY["recommendation"], "option": SAMPLE["name"],
+                          "reconsider": "Live pricing is ready."}
+        excluded = [{"name": "Ship fixtures", "reason": "Live fees required", "source": "PAY-2"}]
+        for choices in ([WAIT, SAMPLE], [SAMPLE, WAIT], [SAMPLE]):
+            text = preview(options=choices, recommendation=recommendation, excluded=excluded)
+            self.assertIn(f"Recommendation: {choices.index(SAMPLE) + 1}. {SAMPLE['name']}", text)
+            self.assertIn("Reconsider if: Live pricing is ready.", text)
+            self.assertIn("Excluded: Ship fixtures — Live fees required [PAY-2]", text)
+        with self.assertRaises(DataError):
+            preview(excluded=excluded, recommendation={**recommendation, "option": "Ship fixtures"})
+        with self.assertRaises(DataError):
+            preview(excluded=[{**excluded[0], "name": SAMPLE["name"]}])
+
+    def test_conflicts_and_unknowns_cannot_be_recommended(self):
+        for result in ("unknown", "conflict"):
+            bad = SAMPLE | {"checks": {"constraints": {"result": result, "reason": "Live fees required."}}}
+            with self.assertRaisesRegex(DataError, "permitted option"):
+                preview(options=[WAIT, bad])
+            text = preview(options=[WAIT, bad], recommendation=None)
+            self.assertIn("Excluded: " + SAMPLE["name"], text)
+            self.assertIn("Live fees required.", text)
+        for choices in ([WAIT, SAMPLE], [SAMPLE, WAIT]):
+            with self.assertRaisesRegex(DataError, "exact permitted option name"):
+                preview(options=choices, recommendation=DELAY["recommendation"] | {"option": 2})
+        self.assertNotIn("Recommendation:", preview(policy=None))
+
     def test_support_custom_and_combined_options_with_the_same_comparison(self):
         combined = {**SAMPLE, "name": "Split layout and wait for live tests"}
-        result = preview(options=[WAIT, SAMPLE, combined], recommendation={**DELAY["recommendation"], "option": 3})
+        result = preview(options=[WAIT, SAMPLE, combined], recommendation={**DELAY["recommendation"], "option": combined["name"]})
         self.assertIn("Recommendation: 3. Split layout and wait for live tests", result)
         for field in ("Benefit", "Cost", "Risk", "Verify", "Reverse"):
             self.assertEqual(result.count(field + ":"), 3)
@@ -66,7 +97,7 @@ class AdviceTests(unittest.TestCase):
                          missing=["No integration result for this commit."],
                          facts=[{"text": "Both apps use the payment module.", "source": "Module map"}],
                          options=[{**WAIT, "name": "Run the affected tests"}, {**SAMPLE, "name": "Reduce scope"}],
-                         recommendation={"option": 1, "facts": [1], "reason": "Both apps need coverage."})
+                         recommendation={"option": "Run the affected tests", "reconsider": "The component is removed.", "facts": [1], "reason": "Both apps need coverage."})
         for text in ("Skip integration tests.", "Payments and checkout", "No integration result for this commit.",
                      "Run the affected tests", "Reduce scope", "Required checks still apply"):
             self.assertIn(text, result)
@@ -102,6 +133,50 @@ class AdviceTests(unittest.TestCase):
 
 
 class PreviewTests(InitCase):
+    def test_fetched_policy_change_withholds_stale_recommendation(self):
+        from test_rules import rule
+
+        self.ok(self.ios, "--yes", "--team-repo", TEAM, "--tracker", "jira", "--approval", "owner")
+        self.push(*rule("IOS-005", "No fixtures", mode="required",
+                        body='## Forbidden added paths\n\n["Tests/Fee.swift"]'))
+        self.sync()  # Fetch the team revision without refreshing this app's copy.
+        draft = json.dumps({"story": JIRA, "comparison": DELAY})
+        with contextlib.chdir(self.ios), mock.patch("sys.stdin", io.StringIO(draft)):
+            code, text, err = run("options", JIRA["key"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("No recommendation", text)
+        self.assertNotIn("Recommendation:", text)
+
+    def test_synced_rule_excludes_forbidden_paths_in_both_orders(self):
+        from test_rules import rule
+
+        self.push(*rule("IOS-005", "No production fixtures", mode="required",
+                        body='## Forbidden added paths\n\n["Shop/Fixtures/**"]'))
+        self.ok(self.ios, "--yes", "--team-repo", TEAM, "--tracker", "jira", "--approval", "owner")
+        # The draft incorrectly claims both choices meet the rule. The paths decide.
+        checks = SAMPLE["checks"] | {"IOS-005": {"result": "meets", "reason": "Test fixtures only."}}
+        safe = SAMPLE | {"checks": checks}
+        unsafe = safe | {"name": "Ship fixtures", "added_paths": ["Shop/Fixtures/Fees.swift"]}
+
+        def run_preview(choices, recommendation):
+            draft = {"story": JIRA, "comparison": DELAY | {"options": choices, "recommendation": recommendation}}
+            with contextlib.chdir(self.ios), mock.patch("sys.stdin", io.StringIO(json.dumps(draft))):
+                return run("options", JIRA["key"])
+
+        for choices in ([unsafe, safe], [safe, unsafe]):
+            for proposed in (None, DELAY["recommendation"]):
+                code, text, err = run_preview(choices, proposed)
+                self.assertEqual((code, err), (0, ""), text)
+                self.assertIn("Excluded: Ship fixtures", text)
+                self.assertIn("Forbidden added path Shop/Fixtures/Fees.swift [IOS-005]", text)
+                self.assertIn("Only one option passed the supplied checks: " + safe["name"], text)
+                if proposed:
+                    self.assertIn("Recommendation: 1. " + safe["name"], text)
+            code, text, err = run_preview(choices, DELAY["recommendation"] | {"option": unsafe["name"]})
+            self.assertEqual((code, text), (1, ""))
+            self.assertIn("permitted option", err)
+        self.assertIn("IOS-005", run_preview([WAIT, safe], None)[2])
+
     def check_preview(self, tracker, story, *, stdin):
         self.ok(self.ios, "--yes", "--team-repo", TEAM, "--tracker", tracker, "--approval", "owner")
         given = json.dumps({"story": story, "comparison": DELAY})

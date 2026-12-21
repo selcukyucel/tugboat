@@ -1,12 +1,13 @@
-"""Read-only comparisons drafted by the agent. References use one-based numbers."""
+"""Read-only comparisons drafted by the agent. Facts use numbers. Choices use stable names."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
-from tugboat import records, reportpage, secretscan, storyreview
+from tugboat import globmatch, records, reportpage, rules, secretscan, storyreview
 from tugboat.errors import DataError
-from tugboat.validate import require_exact_fields, require_int, require_list, require_object, require_unique
+from tugboat.validate import require_choice, require_exact_fields, require_int, require_list, require_object, require_unique, validate_relative_path
 
 _FIELDS = frozenset({"question", "constraints", "facts", "assumptions", "missing", "can_continue",
                      "waiting", "contact", "options", "recommendation"})
@@ -32,8 +33,13 @@ def _recommendation(value: object, names: list[str], fact_count: int, missing: l
             raise DataError("without a recommendation, name the most useful missing fact first")
         return ["No recommendation yet.", f"Find out first: {missing[0]}"]
     item = require_object(value, "recommendation")
-    require_exact_fields(item, required=frozenset({"option", "facts", "reason"}), label="recommendation")
-    number = require_int(item["option"], "recommended option", minimum=1, maximum=len(names))
+    require_exact_fields(item, required=frozenset({"option", "facts", "reason", "reconsider"}), label="recommendation")
+    if not isinstance(item["option"], str):
+        raise DataError("Replace the option number with the exact permitted option name")
+    name = _text(item["option"], "recommended option")
+    if name not in names:
+        raise DataError("Recommend a permitted option by name")
+    number = names.index(name) + 1
     if not fact_count:
         raise DataError("a recommendation needs at least one supplied fact")
     references = require_list(item["facts"], "supporting facts", minimum=1, maximum=fact_count)
@@ -41,10 +47,40 @@ def _recommendation(value: object, names: list[str], fact_count: int, missing: l
     require_unique(cited, "supporting facts")
     reason = _text(item["reason"], "recommendation reason")
     source = "Fact" if len(cited) == 1 else "Facts"
-    return [f"Recommendation: {number}. {names[number - 1]}", f"{reason} ({source} {', '.join(cited)})"]
+    lines = [f"Recommendation: {number}. {names[number - 1]}", f"{reason} ({source} {', '.join(cited)})"]
+
+    lines.append("Reconsider if: " + _text(item["reconsider"], "reconsideration condition"))
+    return lines
 
 
-def render(profile: dict[str, Any], key: str, given: object) -> str:
+def _checks(option: Mapping[str, Any], required: dict[str, rules.Rule]) -> tuple[list[str], list[str]]:
+    """Apply machine-readable prohibitions independently of the agent's reading of prose."""
+    checks = require_object(option["checks"], "option checks")
+    require_exact_fields(checks, required=frozenset({"constraints", *required}), label="option checks")
+    paths = []
+    for path in require_list(option["added_paths"], "added paths", maximum=500):
+        if _text(path, "added path") != path:
+            raise DataError("Use unambiguous whitespace in added paths")
+        paths.append(validate_relative_path(path, "added path"))
+    conflicts, evidence = [], []
+    for key, raw in checks.items():
+        check = require_object(raw, "check")
+        require_exact_fields(check, required=frozenset({"result", "reason"}), label="check")
+        result = require_choice(check["result"], "check result", frozenset({"meets", "conflict", "unknown"}))
+        reason = _text(check["reason"], "check reason")
+        rule = required.get(key)
+        if rule:
+            forbidden = [p for p in paths if any(globmatch.matches(pattern, p) for pattern in rule.forbidden_added_paths)]
+            if forbidden:
+                result, reason = "conflict", "Forbidden added path " + forbidden[0]
+        if result == "meets":
+            evidence.append(f"  {key}: {reason}")
+        else:
+            conflicts.append(f"{result} — {reason} [{key}]")
+    return conflicts, evidence
+
+
+def render(profile: dict[str, Any], key: str, given: object, *, policy: rules.RuleSet | None = None) -> str:
     """Check the entire draft before returning any of its text to the terminal."""
     draft = require_object(given, "options draft")
     require_exact_fields(draft, required=frozenset({"story", "comparison"}), label="options draft")
@@ -55,7 +91,7 @@ def render(profile: dict[str, Any], key: str, given: object) -> str:
         return readiness + "\nNo alternatives requested."
 
     data = require_object(draft["comparison"], "comparison")
-    require_exact_fields(data, required=_FIELDS, optional=frozenset({"challenge"}), label="comparison")
+    require_exact_fields(data, required=_FIELDS, optional=frozenset({"challenge", "excluded"}), label="comparison")
     lines = [readiness, "", _text(data["question"], "question"), "Constraints: " + _text(data["constraints"], "constraints")]
     missing = _items(data["missing"], "missing information")
     if "challenge" in data:
@@ -79,17 +115,43 @@ def render(profile: dict[str, Any], key: str, given: object) -> str:
                   "Waiting: " + _text(data["waiting"], "dependent work"),
                   "Suggested contact: " + _text(data["contact"], "contact")])
 
+    excluded = []
+    for raw in require_list(data.get("excluded", []), "excluded", maximum=10):
+        item = require_object(raw, "excluded option")
+        require_exact_fields(item, required=frozenset({"name", "reason", "source"}), label="excluded option")
+        excluded.append(_text(item["name"], "excluded name"))
+        lines.append(f"Excluded: {excluded[-1]} — {_text(item['reason'], 'reason')} [{_text(item['source'], 'source')}]")
+
+    required = {rule.id: rule for rule in policy.applied if rule.mode == "required" and rule.origin != key} if policy else {}
     names = []
-    for n, raw in enumerate(require_list(data["options"], "options", minimum=2, maximum=10), 1):
+    details = ("evidence", "dependencies", "assumptions")
+    for n, raw in enumerate(require_list(data["options"], "options", minimum=1, maximum=10), 1):
         option = require_object(raw, f"option {n}")
-        require_exact_fields(option, required=frozenset(("name", *_ASPECTS)), label=f"option {n}")
+        require_exact_fields(option, required=frozenset(("name", "checks", "added_paths", *_ASPECTS)),
+                             optional=frozenset(details), label=f"option {n}")
         name = _text(option["name"], f"option {n} name")
+        conflicts, evidence = _checks(option, required)
+        aspects = [f"  {field.capitalize()}: {_text(option[field], f'option {n} {field}')}"
+                   for field in (*_ASPECTS, *details) if field in option]
+        if conflicts:
+            excluded.append(name)
+            lines.append(f"Excluded: {name} — " + ", ".join(conflicts))
+            continue
         names.append(name)
-        lines.extend(["", f"{n}. {name}"])
-        for field in _ASPECTS:
-            lines.append(f"  {field.capitalize()}: {_text(option[field], f'option {n} {field}')}")
-    require_unique([name.casefold() for name in names], "options")
+        lines.extend(["", f"{len(names)}. {name}", *aspects, *evidence])
+    require_unique([name.casefold() for name in names + excluded], "options")
+    if len(names) == 1 and not excluded:
+        raise DataError("Explain the exclusions when only one option remains")
     lines.append("")
-    lines.extend(_recommendation(data["recommendation"], names, len(facts), missing))
-    lines.append("You can combine choices or suggest another option. This preview grants no approval.")
+    advice = _recommendation(data["recommendation"], names, len(facts), missing) if names or data["recommendation"] is not None else []
+    if not names:
+        lines.append("No verified option remains. Resolve the exclusions first.")
+    elif policy is None or policy.problems:
+        lines.append("No recommendation. Check the synced team rules in the app checkout first.")
+    else:
+        lines.extend(advice)
+    if len(names) > 1:
+        lines.append("You can combine choices or suggest another option. This preview grants no approval.")
+    elif names and policy and not policy.problems:
+        lines.append(f"Only one option passed the supplied checks: {names[0]}. This preview grants no approval.")
     return "\n".join(lines)
