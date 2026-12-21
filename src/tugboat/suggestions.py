@@ -38,6 +38,17 @@ _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _ID_NUMBER = re.compile(r"^[A-Z]+-(\d{3,})\.md$")
 
 
+IMPACT = {
+    "conflicts": "Conflicts",
+    "false_positives": "False positives",
+    "cost": "Enforcement cost",
+    "exemptions": "Exemptions",
+    "compliant": "Compliant example",
+    "noncompliant": "Noncompliant example",
+    "rollback": "Rollback",
+}
+
+
 class Suggestion(NamedTuple):
     name: str  # the draft's file name without .json
     title: str
@@ -47,7 +58,8 @@ class Suggestion(NamedTuple):
     check: str | None
     scope: str
     mode: str
-    task: str | None = None  # the source task recorded in the draft
+    task: str
+    impact: dict[str, str]
 
 
 class Draft(NamedTuple):
@@ -70,11 +82,14 @@ def _text(value: object, label: str, maximum: int) -> str:
 
 def validate(data: object, name: str) -> Suggestion:
     item = require_object(data, "the suggestion")
-    require_exact_fields(item, required=frozenset({"title", "rule", "fact", "evidence", "scope", "mode"}), optional=frozenset({"check", "task"}), label="the suggestion")
+    require_exact_fields(item, required=frozenset({"title", "rule", "fact", "evidence", "scope", "mode", "task", "impact"}), optional=frozenset({"check"}), label="the suggestion")
     check = item.get("check")
-    task = _text(item["task"], "task", 200) if "task" in item else None
-    if task is not None and ("\n" in task or "`" in task):
+    task = _text(item["task"], "task", 200)
+    if "\n" in task or "`" in task:
         raise DataError("task must be one line without backticks")
+    details = require_object(item["impact"], "impact")
+    require_exact_fields(details, required=frozenset(IMPACT), label="impact")
+    impact = {key: _text(details[key], f"impact.{key}", 500) for key in IMPACT}
     return Suggestion(
         name=name,
         title=_text(item["title"], "title", 150).replace("\n", " "),
@@ -85,6 +100,7 @@ def validate(data: object, name: str) -> Suggestion:
         scope=require_choice(item["scope"], "scope", frozenset(formats.RULE_SCOPES_V1)),
         mode=require_choice(item["mode"], "mode", formats.RULE_MODES),
         task=task,
+        impact=impact,
     )
 
 
@@ -112,7 +128,7 @@ def next_id(repo: Path, scope: str) -> str:
 
 
 def rule_file(suggestion: Suggestion, rule_id: str, task: str | None) -> str:
-    from tugboat import frontmatter
+    from tugboat import frontmatter, rules
 
     header = {"id": rule_id, "title": suggestion.title, "scope": suggestion.scope, "mode": suggestion.mode, "status": "adopted"}
     body = [suggestion.rule.strip(), "", "## Why", "", suggestion.fact.strip(), "", "## How to check", "", (suggestion.check or "Not given yet.").strip()]
@@ -120,10 +136,27 @@ def rule_file(suggestion: Suggestion, rule_id: str, task: str | None) -> str:
         body += ["", "## Origin", "", f"Suggested in the task `{task}`. It is not applied to that task."]
     text = frontmatter.render(header, "\n".join(body) + "\n")
     formats.validate_rule(*frontmatter.parse(text))  # the team repo check reads it the same way
+    if rules.origin_of(text) != task:
+        raise DataError("the rule text conflicts with its originating task")
     return text
 
 
-def pull_request_body(suggestion: Suggestion, rule_id: str, task: str | None) -> str:
+def _impact(repo: Path, item: Suggestion) -> list[str]:
+    file = teamcopy.copy_path(repo) / "profile.json"
+    affected = []
+    if file.is_file() and not file.is_symlink():
+        try:
+            apps = formats.validate_profile(read_json_file(file))["app_repos"]
+        except DataError:
+            apps = []
+        affected = [f"{app['github']} ({app['platform']})" for app in apps
+                    if item.scope in ("company", app["platform"])]
+    lines = ["Matching repos in the synced profile: " + (", ".join(affected) or "unknown. Check the team profile.")]
+    lines.extend(f"{label}: {item.impact[key]}" for key, label in IMPACT.items())
+    return lines
+
+
+def pull_request_body(suggestion: Suggestion, rule_id: str, task: str | None, impact: list[str]) -> str:
     scope = {"company": "the whole company", "ios": "iOS app repos", "android": "Android app repos"}[suggestion.scope]
     lines = [
         "A rule suggested during a task, proposed by the developer. Merging this pull request adopts it.",
@@ -145,29 +178,41 @@ def pull_request_body(suggestion: Suggestion, rule_id: str, task: str | None) ->
         "## Scope",
         "",
         f"{scope}, mode `{suggestion.mode}`.",
+        "",
+        "## Impact",
+        "",
+        *(f"- {line}" for line in impact),
     ]
     if task:
         lines += ["", f"It was suggested in the task `{task}`, and it is not applied to that task: a suggestion cannot change the rules its own task is judged by."]
     return "\n".join(lines)
 
 
-def propose(repo: Path, address, name: str, task: str | None):  # noqa: ANN001, ANN201
-    """Open one pull request in the team repo that adds the suggested rule. The draft is removed afterwards."""
-    from tugboat import teampr
-
+def selected(repo: Path, name: str) -> Draft:
     draft = next((item for item in scan(repo) if item.name == name.strip().removesuffix(SUFFIX)), None)
     if draft is None:
         raise TugError(f"there is no suggestion named {name} in {folder(repo).relative_to(repo).as_posix()}/. `tug policy status` lists them. Nothing was proposed.")
     if draft.suggestion is None:
         raise TugError(f"{name} is not valid, so it cannot be proposed: {draft.problem}. Nothing was proposed.")
+    return draft
+
+
+def propose(repo: Path, address, name: str, *, preview: str | None = None):  # noqa: ANN001, ANN201
+    """Open one pull request in the team repo that adds the suggested rule. The draft is removed afterwards."""
+    from tugboat import teampr
+
+    draft = selected(repo, name)
+    if preview is not None and preview != render_status(repo, [draft]):
+        raise TugError("the suggestion or impact changed. Review the preview again. Nothing was proposed.")
     suggestion = draft.suggestion
-    task = suggestion.task or task
+    assert suggestion is not None
+    task = suggestion.task
     rule_id = next_id(repo, suggestion.scope)
     text = rule_file(suggestion, rule_id, task)
     proposal = teampr.propose(
         address,
         title=f"Suggest rule {rule_id}: {suggestion.title}"[:150],
-        body=pull_request_body(suggestion, rule_id, task),
+        body=pull_request_body(suggestion, rule_id, task, _impact(repo, suggestion)),
         changes={f"policies/{suggestion.scope}/{rule_id}.md": text.encode("utf-8")},
         name=f"rule-{rule_id.lower()}",
     )
@@ -186,10 +231,13 @@ def render_status(repo: Path, drafts: list[Draft]) -> str:
         item = draft.suggestion
         lines += [
             f"- {draft.name}: {item.title} ({item.scope}, {item.mode}; it would be {next_id(repo, item.scope)})",
-            f"    Observed fact: {' '.join(item.fact.split())[:300]}",
-            f"    Evidence: {' '.join(item.evidence.split())[:300]}",
-            f"    Proposed rule: {' '.join(item.rule.split())[:300]}",
+            f"    Observed fact: {item.fact}",
+            f"    Evidence: {item.evidence}",
+            f"    Proposed rule: {item.rule}",
         ]
+        if item.check:
+            lines.append(f"    Check: {item.check}")
+        lines.extend(f"    {line}" for line in _impact(repo, item))
         if item.task:
             lines.append(f"    Source task: {item.task}")
     lines.append("`tug policy propose NAME` opens the pull request, after the developer says yes.")

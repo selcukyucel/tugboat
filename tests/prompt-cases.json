@@ -264,6 +264,36 @@
       "tug-visual-record",
       "The developer has not opted in.",
       "Reject updates until opt-in. Escape note text."
+    ],
+    "incident-confirmation": [
+      "tug-bug-learning",
+      "A production incident has no confirmed fix or has a mismatched revision.",
+      "Offer learning only for the confirmed current fix."
+    ],
+    "related-note": [
+      "tug-capture-notes",
+      "A retitled team note and a retitled rejected note have the same bodies as their originals.",
+      "Recommend reviewing the original. Detect duplicates and preserve the refusal."
+    ],
+    "decision-history": [
+      "tug-decision-record",
+      "A choice supersedes an accepted decision.",
+      "Preserve the original record. Reject missing or inconsistent links and require both records in one proposal."
+    ],
+    "rule-impact": [
+      "tug-suggest-rule",
+      "A company rule affects iOS and Android. The developer declines.",
+      "Require a complete impact assessment. Show both repos before confirmation. Keep declined work local."
+    ],
+    "originating-task": [
+      "tug-suggest-rule",
+      "A person merges a rule during the task that prompted it.",
+      "Keep the original task assessment unchanged."
+    ],
+    "capture-conflict": [
+      "tug-capture-notes",
+      "A disputed note gets another report after local acceptance.",
+      "Require evidence and review of every active conflict before a correction can proceed."
     ]
   },
   "requests": {

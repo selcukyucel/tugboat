@@ -13,6 +13,7 @@ A draft reaches the team repo only as a pull request, which a person merges.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -56,6 +57,9 @@ class Draft(NamedTuple):
     record: Record | None  # None when the draft is not valid
     replaces: bool  # the team repo has this file, with other content
     problem: str | None
+    raw: bytes = b""
+    supersedes: tuple[str, ...] = ()
+    successor: str | None = None
 
     @property
     def team_path(self) -> str:
@@ -66,7 +70,7 @@ def today() -> date:
     return date.today()
 
 
-def _parse(file: Path, shown: str) -> tuple[Record, str]:
+def _parse(file: Path, shown: str) -> tuple[Record, str, bytes]:
     with file.open("rb") as handle:
         raw = handle.read(MAX_RECORD_BYTES + 1)
     if len(raw) > MAX_RECORD_BYTES:
@@ -79,7 +83,7 @@ def _parse(file: Path, shown: str) -> tuple[Record, str]:
     if not file.name.startswith(found["id"]):
         raise DataError(f"must have a file name that starts with {found['id']}")
     record = Record(found["id"], found["title"], found["status"], found["date"], found["repo"], tuple(found["paths"]), shown, file.name)
-    return record, " ".join(found["text"].split())
+    return record, found["text"], raw
 
 
 def load(repo: Path) -> Records:
@@ -180,7 +184,7 @@ def scan(repo: Path, github: str | None) -> list[Draft]:
             problem = "a record's file name is its ID, a hyphen, and a short name in small letters, such as DEC-0003-use-swift-testing.md"
         else:
             try:
-                record, words = _parse(file, f"{DRAFTS}/{file.name}")
+                record, words, raw = _parse(file, f"{DRAFTS}/{file.name}")
             except OSError as error:
                 problem = f"cannot be read: {error.strerror or error}"
             except DataError as error:
@@ -197,15 +201,75 @@ def scan(repo: Path, github: str | None) -> list[Draft]:
             continue
         existing = approved / file.name
         status, replaces = NEW, False
-        if existing.is_file() and not existing.is_symlink():
-            try:
-                before, before_words = _parse(existing, "")
-                same = before_words == words and before._replace(file="") == record._replace(file="")
-            except (OSError, DataError):
-                same = False
-            status, replaces = (SAME, False) if same else (NEW, True)
-        drafts.append(Draft(file.name, status, record, replaces, None))
-    return drafts
+        previous = None
+        try:
+            if existing.is_symlink():
+                raise DataError("the team record is a symbolic link")
+            if existing.is_file():
+                previous, original, _ = _parse(existing, "")
+                same = original.split() == words.split() and previous._replace(file="") == record._replace(file="")
+                status, replaces = (SAME, False) if same else (NEW, True)
+            successor = None
+            predecessors = ()
+            if status != SAME:
+                if previous and previous.status == "superseded":
+                    raise DataError("preserve the superseded record and its links")
+                successors = _links(words, "Superseded by")
+                if record.status == "superseded":
+                    if not previous or previous.status != "accepted" or len(successors) != 1:
+                        raise DataError("replace an accepted record with one Superseded by: DEC-NNNN line")
+                    successor, = successors
+                    if (previous._replace(file=record.file, status="superseded") != record or
+                            words.removesuffix(f"Superseded by: {successor}").rstrip() != original):
+                        raise DataError("preserve the original record and append the successor link")
+                elif successors:
+                    raise DataError("only superseded records can name a successor")
+                elif previous:
+                    if _links(original, "Supersedes") != _links(words, "Supersedes"):
+                        raise DataError("preserve existing predecessor links")
+                else:
+                    predecessors = _links(words, "Supersedes")
+                    if predecessors and record.status != "accepted":
+                        raise DataError("a replacement must be an agreed decision")
+            drafts.append(Draft(file.name, status, record, replaces, None, raw, predecessors, successor))
+        except (OSError, DataError) as error:
+            drafts.append(Draft(file.name, INVALID, None, False, str(error)))
+    return _check_pairs(drafts)
+
+
+def _links(body: str, label: str) -> tuple[str, ...]:
+    links = []
+    for line in body.splitlines():
+        if line.startswith(label + ":"):
+            target = line.removeprefix(label + ":").strip()
+            if not re.fullmatch(r"DEC-[0-9]{4}", target) or target in links:
+                raise DataError(f"expected one distinct {label}: DEC-NNNN per line")
+            links.append(target)
+    return tuple(links)
+
+
+def _check_pairs(drafts: list[Draft]) -> list[Draft]:
+    """Check both the local inventory and the exact subset selected for one proposal."""
+    by_id = {draft.record.id: draft for draft in drafts if draft.record}
+    counts = Counter(draft.record.id for draft in drafts if draft.record)
+    checked = []
+    for draft in drafts:
+        record = draft.record
+        if record is None:
+            checked.append(draft)
+            continue
+        problem = None
+        if counts[record.id] > 1:
+            problem = f"duplicate decision ID {record.id}"
+        if draft.successor:
+            other = by_id.get(draft.successor)
+            if not other or record.id not in other.supersedes:
+                problem = f"include {draft.successor} with Supersedes: {record.id} in the same proposal"
+        for old in draft.supersedes:
+            if old not in by_id or by_id[old].successor != record.id:
+                problem = f"include {old} with Superseded by: {record.id} in the same proposal"
+        checked.append(draft._replace(status=INVALID, problem=problem) if problem else draft)
+    return checked
 
 
 def _clean_name(given: str) -> str:
@@ -227,6 +291,9 @@ def propose(repo: Path, github: str | None, address: TeamRepoAddress, names: lis
             raise TugError(f"the team repo already has {name} with this content. Nothing was proposed.")
         if draft not in picked:
             picked.append(draft)
+    for draft in _check_pairs(picked):
+        if draft.problem:
+            raise TugError(f"{draft.name}: {draft.problem}. Nothing was proposed.")
     records: list[Any] = [draft.record for draft in picked]
     if len(picked) == 1:
         title = f"{'Change' if picked[0].replaces else 'Add'} decision record {records[0].id}: {records[0].title}"[:150]
@@ -237,7 +304,7 @@ def propose(repo: Path, github: str | None, address: TeamRepoAddress, names: lis
         about = f"the repo {record.repo}" if record.repo else "the whole project"
         lines.append(f"- {'Changes' if draft.replaces else 'Adds'} `{draft.team_path}`: {record.title}. Status: {record.status}. About {about}. Affects: {_affects(record)}.")
     lines += ["", "Merging this pull request is the team's agreement with the choice."]
-    changes: dict[str, bytes | None] = {draft.team_path: (drafts_folder(repo) / draft.name).read_bytes() for draft in picked}
+    changes: dict[str, bytes | None] = {draft.team_path: draft.raw for draft in picked}
     proposal = teampr.propose(address, title=title, body="\n".join(lines), changes=changes, name=f"decision-{records[0].id.lower()}")
     for draft in picked:
         file = drafts_folder(repo) / draft.name
@@ -255,7 +322,7 @@ def render_status(repo: Path, drafts: list[Draft]) -> str:
     if drafts:
         lines.append(f"Draft decision records in {DRAFTS}/:")
         for draft in drafts:
-            if draft.record is None:
+            if draft.status == INVALID:
                 lines.append(f"- {draft.name}: not valid. {draft.problem}")
             elif draft.status == SAME:
                 lines.append(f"- {draft.name}: the team repo already has this record with the same content. Remove the draft.")

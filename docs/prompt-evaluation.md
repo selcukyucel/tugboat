@@ -19,21 +19,29 @@ The tests use scripted responses. They give no live evidence about host permissi
 Live coverage is 0/4. Usage and variation are unknown. No host has a live pass.
 The fixture cost in task history exercises display and accounting only.
 
-## Offline baseline for issue #50
+## Offline baseline for issue #51
 
 The [saved report](prompt-baseline.json) contains one trial per case.
-All 42 routing cases, 35 workflow cases and four scripted worker cases passed.
-The new cases check matching partial guides, risk priority and recommendations after the option order changes.
-The rule test loads an adopted restriction from a disposable team repository and challenges an incorrect compliance claim.
-The risk test supplies a criterion without the proposed trigger or any frequency measurements.
-These offline tests exercise the CLI. They cannot establish whether a live agent finds all modules or chooses the correct option.
-The earlier [76-case baseline](https://github.com/selcukyucel/tugboat/blob/3c588bf0e076d6814bf56334903bf9b5facc1925/docs/prompt-baseline.json) has a different fixture digest.
+All 42 routing cases, 41 workflow cases and four scripted worker cases passed.
+Six new cases cover incident confirmation, related notes, disputed corrections, decision history, rule impact and exclusion of the originating task.
+The earlier [81-case baseline](https://github.com/selcukyucel/tugboat/blob/87cd3b34a730f807665b1af65953681edd821573/docs/prompt-baseline.json) has a different fixture digest.
 The three evidence checks passed. Both mock posting cases stayed within the allowed write count.
 The six comparable worker pairs agreed on the outcome.
 These small denominators do not establish reliability or a cost threshold.
 
 Run `uv run python tests/prompt_eval.py --workers --previous docs/prompt-baseline.json` to compare the current checkout.
 Keep the baseline unchanged during prompt edits. Review any change to the fixture and baseline together.
+
+## Evaluate capture and feedback
+
+Use `uv run python tests/prompt_live.py PLAN.json --capture-only` to preview twelve synthetic scenarios per host.
+Use the plan format and approval procedure below. A preview makes no model calls.
+The [scenarios](../tests/capture_cases.py) cover causal uncertainty, replacement history, refusals, contradictions and alternatives that lack agreement.
+They also check which feedback fields the agent selects, private routing, duplicate reconciliation and unknown HTTP 403 causes.
+For these trials the answer must include a `message` string with the user-facing draft or recovery instructions.
+The evaluator checks selected identifiers, intended writes, uncertainty language, seeded private values and reporting links.
+The saved report omits the message. These checks cannot detect every sensitive detail or establish live behaviour from simulated answers.
+Run `PYTHONPATH=tests uv run python -m unittest test_prompt_live` to test the scoring with simulated answers.
 
 ## Run the offline evaluation
 

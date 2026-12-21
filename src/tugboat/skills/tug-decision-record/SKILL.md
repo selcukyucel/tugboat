@@ -17,9 +17,10 @@ Write one when the choice will bind later work: a library or a framework is adde
 
 1. Run `tug decision status`. It lists drafts left from before and gives the next free ID.
 
-2. Read the records in force: the section "Decision records" in `.claude/rules/tugboat.md` lists them. If one already covers this choice, tell the developer and stop. If the new choice replaces an older record, tell the developer. Do not change the older record unless they ask.
-
-3. Confirm the choice with the developer in one or two sentences: what was chosen, and instead of what. If they did not make this choice, or it is not settled, stop.
+2. Check the synced decision index and relevant records in `.tugboat/team/decisions/`, including proposed and superseded records.
+   Skip an existing choice. Identify any predecessor by ID and file.
+3. Confirm the agreed problem, choice, scope and owner with the developer.
+   Stop if unsettled. A suggestion or agent recommendation cannot establish agreement.
 
 4. Write the draft as one file under `.tugboat/capture/decisions/`. Its name is the next free ID, a hyphen, and a short name in small letters and hyphens: `.tugboat/capture/decisions/DEC-0003-use-swift-testing.md`.
 
@@ -35,7 +36,7 @@ Write one when the choice will bind later work: a library or a framework is adde
 
    ## Context
 
-   What made a choice necessary.
+   State the agreed problem, constraints and evidence references with revisions.
 
    ## Options
 
@@ -43,11 +44,12 @@ Write one when the choice will bind later work: a library or a framework is adde
 
    ## Choice
 
-   What was chosen.
+   State the agreed choice, owner and scope. List superseded IDs and replacement reasons, or state none.
 
    ## Reason
 
-   Why this option and not the others.
+   Explain the trade-offs and consequences. State reversibility, rollback steps or irreversible costs.
+   Name the review conditions and who will reassess the choice.
    ```
 
    | Field | What to write |
@@ -61,17 +63,14 @@ Write one when the choice will bind later work: a library or a framework is adde
 
    All four sections are needed. Write short, plain sentences. Give the real options that were weighed in this session, not ones made up afterwards. No secret, no token, no password.
 
-5. Run `tug decision status` again. Fix what it calls not valid.
-
-6. Show the developer the full draft. Ask whether it says what they decided. Change it as they say, and show it again.
-
-7. When the developer agrees, tell them that the record goes to the team repo as a pull request, and that a person merges it. Then run:
-
-   ```sh
-   tug decision propose <file name> --yes
-   ```
-
-   Show the developer what the command printed, with the link to the pull request.
+5. For a replacement, ask before preparing the old record with `status: superseded`.
+   Preserve its filename, other header fields and original body. Append `Superseded by: DEC-0003` on its own line.
+   Add `Supersedes: DEC-0001` on its own line in the new accepted record for each predecessor.
+   Substitute the actual IDs. Propose all linked changes together. Stop if conflicting active records would remain.
+6. Run `tug decision status` again. Resolve errors. Show all changed records for local acceptance.
+7. Ask separately to open one pull request in the named team repository. On refusal, keep drafts local.
+8. Only after approval, run `tug decision propose <file name> --yes`. Include both filenames for a replacement.
+9. Report the returned link. The proposed files take effect only after human merge. Record publication requires separate approval.
 
 ## Limits
 

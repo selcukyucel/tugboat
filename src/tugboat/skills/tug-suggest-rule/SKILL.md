@@ -19,7 +19,17 @@ A rule changes only through a pull request in the team repo that a person merges
      "evidence": "Shop/Fee.swift line 5; the code analysis finding 1 of commit 964ff1f.",
      "check": "Search the change for `/ ` followed by `.count`, and look for a guard before it.",
      "scope": "ios",
-     "mode": "advisory"
+     "mode": "advisory",
+     "task": "SHOP-123",
+     "impact": {
+       "conflicts": "No conflict found in the reviewed iOS rules.",
+       "false_positives": "A caller may already guarantee a nonempty list.",
+       "cost": "Review each changed division and trace the guard.",
+       "exemptions": "Allow a documented nonempty collection type.",
+       "compliant": "Return zero for an empty cart before dividing.",
+       "noncompliant": "Divide by the unchecked item count.",
+       "rollback": "Revert the rule through a reviewed team pull request."
+     }
    }
    ```
 
@@ -29,9 +39,15 @@ A rule changes only through a pull request in the team repo that a person merges
    - `scope`: `company`, `ios`, or `android`. `mode`: `advisory` unless the developer asks for `required`.
    - `check` is optional: how a reviewer sees whether the rule is kept.
 
-2. Run `tug policy status` and show the developer the four parts and the ID the rule would get.
-
-3. Ask whether to propose it. On a yes, run `tug policy propose <name> --yes`, and show what it printed, with the pull request. On a no, leave the file; the developer can delete it.
+2. Supply both `task` and the complete `impact` assessment, including for older drafts. Set `task` to the originating task key. For untracked work, use a short name with the source revision.
+3. Check the synced profile and applicable adopted rules. Compare each affected platform with the proposed constraint.
+   Complete every `impact` field. Cite conflicts by ID. Identify missing coverage, enforcement effort and who can grant exemptions.
+   Use `company` only for company-wide scope. Do not infer coverage of unlisted repositories.
+4. Run `tug policy status`. Show the full draft, prospective ID, matching repos and platforms, and impact before approval.
+   Resolve conflicts and validation errors first. Include compliant and noncompliant examples for each affected platform.
+5. Obtain agreement on the draft. Ask separately to open the exact team pull request. Repeat both steps after edits.
+6. On refusal or uncertainty, keep the draft local. Only on approval, run `tug policy propose <name> --yes` once.
+7. Show the returned link. Leave task record publication and human merge separate.
 
 ## Limits
 

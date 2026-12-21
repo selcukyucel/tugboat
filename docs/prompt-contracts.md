@@ -23,6 +23,27 @@ Run `tug task route review-change` to identify the analysis skill.
 Routing never starts a task or authorises a write.
 The tests cover structured intent selection. Live language interpretation remains unmeasured.
 
+## Capture review
+
+The five capture and feedback contracts use the same bundled sources across hosts.
+The agent checks meaning, evidence and human agreement. Python validates file formats and records local note decisions.
+The CLI cannot infer approval from a draft. Use `--yes` only for the exact proposal the developer approved.
+A proposal does not publish task records or merge a change.
+
+- Keep evidence, review triggers and decision links in Markdown bodies. Preserve existing front matter formats.
+- Use the [rule example](../src/tugboat/skills/tug-suggest-rule/SKILL.md) for the seven required fields inside `impact`.
+  Each field accepts up to 500 characters. An assessment needs an explicit source task.
+  Older drafts need the same assessment and source task before proposal. Never substitute the currently active task.
+- Use reciprocal `Supersedes: DEC-NNNN` and `Superseded by: DEC-NNNN` lines for replacements.
+  The CLI validates the draft set and the selected proposal. Preserve all earlier links and the original rationale.
+- Note acceptance includes the title. Duplicate checks compare normalised text and sorted paths independently of the title.
+  For older declines, Tugboat recomputes the digest with the saved title.
+  Disputed updates need evidence and all current report IDs. The approval digest includes these IDs.
+- Review profile matches and conflicts separately. A profile lists repositories but cannot determine whether a check produces false positives.
+- Preserve the private reporting route. A user submits public feedback. Never retry a failed integration write.
+
+The [capture evaluation](prompt-evaluation.md#evaluate-capture-and-feedback) separates local CLI checks from model trials.
+
 ## Story routing
 
 `storyflow.route` supplies the transition for `tug task flow INTENT`.

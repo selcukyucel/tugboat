@@ -7,21 +7,35 @@ description: Drafts a blameless note after a confirmed production bug fix. Use i
 
 ## Draft the note
 
-1. Confirm that the bug affected the released app and that the fix is complete. Use the developer's account, the bug report, and the fix commit as available. If you cannot confirm both, say what is missing and stop.
-2. Run `tug notes <path>...` for the affected files. Read the matching notes and the adopted rules that apply. Skip the proposal if the team already records the lesson. Reuse an existing note's path if the lesson corrects it.
-3. Show the developer one short, blameless note. Describe code and system conditions. Keep these parts separate:
-   - **Production symptom.** Describe what users saw and when it happened, if known.
-   - **Cause and fix.** Describe the observed failure condition and what the fix changed. Mark an unknown cause as unknown.
-   - **Evidence.** Name the bug key, fix commit, code path, or check that supports each claim. Report which checks you observed.
-   - **What could have caught it.** Name one specific test, review check, or signal. State what it would have detected before release or earlier in production. Mark the proposed check unverified if you did not observe it detect the bug.
-4. Ask the developer to choose a knowledge note, a rule suggestion, or no proposal. Suggest a knowledge note for a local behaviour or trap. Suggest a rule when one preventive check applies to future changes across a wider scope. Stop if the developer chooses no proposal.
+1. Confirm that users encountered the defect in a released version. Cite the report or the developer's account.
+2. Confirm the completed fix. Identify the corrective change and its revision. If either confirmation is missing, explain the gap and stop.
+3. Follow the comparison steps in `tug-capture-notes`. Check applicable adopted rules. Skip an existing lesson.
+4. Show one short, blameless retrospective. Describe system conditions. Cite shareable evidence for each claim.
+
+   - **Production symptom.** State what users observed and the affected release.
+   - **Trigger.** Identify the input or sequence that exposed the symptom. Mark an unconfirmed trigger uncertain.
+   - **Cause and fix.** Keep these findings separate.
+     - **Verified cause.** Cite a reproduction, trace or controlled comparison that isolates the mechanism. Otherwise write “Cause unknown”.
+     - **Competing explanations.** Label each hypothesis uncertain. Give contrary evidence and the next discriminating check.
+     - **Corrective change.** Identify the changed behaviour and fix commit. Successful deployment alone cannot establish the cause.
+   - **Evidence.** Cite the regression check, revision, assertion and observed results before and after the fix. Mark missing runs untested.
+   - **What could have caught it.** Explain what the check detects and what it cannot establish. Label unobserved prevention unverified.
+
+   Example: Release 4 crashed on resume. Commit abc1234 reset the cache. Deployment succeeded. Cause unknown.
+   A stale cache and a timing fault remain uncertain. The resume test passed after the fix only.
+   It checks navigation. It cannot establish which fault caused the crash. Repeat with controlled cache contents and timing.
+
+5. Offer one local note for a reusable observation, one wider rule for a supported preventive check, or no proposal.
+6. Stop on refusal. Never promote a hypothesis to a fact or a constraint.
 
 ## Prepare the selected proposal
 
-1. For a knowledge note, use the note format and owner lookup in `tug-capture-notes`. Run `tug capture status` first to check earlier drafts and drops. Save the lesson under `.tugboat/capture/knowledge/` with narrow paths. Keep its evidence and detection check in the body. Run `tug capture status` again. Resolve any invalid draft before asking for approval. Follow the existing rules for identical and dropped notes.
-2. For a rule, use the format in `tug-suggest-rule`. Save the draft under `.tugboat/capture/policies/`. Put the observed symptom, cause, and fix in `fact`. Put the sources in `evidence`. Put the detection check and its verification status in `check`. Set `task` to the original Jira key, GitHub key (`owner/repo#number`), or a short name with the fix commit. Use advisory mode unless the developer requests required mode. Run `tug policy status` to validate the draft.
-3. Show the full final draft and name the team repo. Ask the developer for separate approval of this pull request. Show any edits and ask again before sending.
-4. For an approved knowledge note, run `tug capture accept <name>`. Run `tug capture propose --note <name> --yes`. Include `--task "<bug key>"` when you verified the key. For an approved rule, run `tug policy propose <name> --yes`. Show the pull request link.
+1. For a note, follow `tug-capture-notes` through local acceptance. Preserve the evidence, uncertainty and check limits.
+2. For a rule, follow `tug-suggest-rule` through the impact preview. Use the original task key or a short name with the fix commit.
+   Keep observations in `fact`, references in `evidence` and prevention limits in `check`.
+3. Show the final draft and destination. Request separate approval of this pull request. Repeat after any edit.
+4. Only on approval, run `tug capture propose --note <name> --yes` or `tug policy propose <name> --yes` once.
+5. Include `--task "<bug key>"` for a note with a verified key. Report the returned link and pending human review.
 
 ## Limits
 
