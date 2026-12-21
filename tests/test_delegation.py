@@ -240,7 +240,27 @@ class ReceiptTests(ReceiptCase):
         self.assertIn("Acceptance verification: failed", shown)
         self.assertIn("Conflicting assessments", shown)
         self.assertIn("Recommended: fix one finding", shown)
+        from test_qapack import PACK
+
         text = self.tmp / "changed.md"
+        text.write_text("- [ ] The fee shows.")
+        self.assertEqual(self.tug(self.ios, "acceptance", "compare", "--key", KEY, "--file", str(text))[0], 0)
+        self.assertIn("[not-met] The fee shows.", self.tug(self.ios, "qa-pack", "prepare")[1])
+        text.write_text(json.dumps(PACK))
+        code, _, err = self.tug(self.ios, "qa-pack", "record", "--file", str(text))
+        self.assertEqual(code, 0, err)
+        pages = self.ios / ".tugboat/reports"
+        markdown = next(pages.glob("qa-pack-*.md")).read_text()
+        self.assertIn("| The fee shows. | not met |", markdown)
+        failed = markdown.split("Failed, blocked or unverified paths")[1].split("## Risk areas")[0]
+        self.assertIn("The fee shows.", failed)
+        html = next(pages.glob("qa-pack-*.html")).read_text()
+        self.assertIn("<td>not met</td>", html)
+        self.assertIn("Independent verification failed", html)
+        self.assertIn(snapshot["acceptance"], html)
+        self.assertEqual(self.tug(self.ios, "visual", "start", "--note", "Approved")[0], 0)
+        visual = next((self.ios / ".tugboat/visual").glob("*/index.html")).read_text()
+        self.assertIn("The fee shows. · not-met", visual)
         text.write_text("- [ ] The fee and tax are separate.")
         self.assertEqual(self.tug(self.ios, "acceptance", "compare", "--key", KEY, "--file", str(text))[0], 0)
         shown = self.cli("show")[1]

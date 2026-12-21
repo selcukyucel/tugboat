@@ -17,7 +17,12 @@ JUDGED = {"criteria": [
 PACK = {
     "changes": ["The checkout total shows the delivery fee on its own line."],
     "risks": ["The checkout total is shared with the order summary screen."],
-    "exploratory_tests": ["Change the delivery address and watch the fee line update."],
+    "exploratory_tests": [{
+        "preconditions": "Open checkout with a delivery address and one item.",
+        "steps": ["Change the delivery address.", "Return to the order summary."],
+        "expected": "The fee row shows the price for the new address.",
+        "failure_path": "Disconnect before changing the address. Check for a retry message.",
+    }],
     "build": "TestFlight 2.9.0 (412)",
     "feature_flags": [{"name": "delivery_fee_line", "state": "off in production, on for QA"}],
 }

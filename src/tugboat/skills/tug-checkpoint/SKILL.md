@@ -24,6 +24,9 @@ The developer decides what happens next. You show them the reports and one recom
 3. When they answer:
    - Only an explicit choice counts. Silence, a greeting, "ok", or a thank-you chooses nothing: ask again later, and do nothing meanwhile.
    - Match their words to exactly one displayed action and repair target. Clarify conflicting answers.
+   - Examples include “Pause”, “Inspect the findings”, “Switch task”, “Leave unchanged” and “Fix finding 2”.
+   - If a reply does not match, ask for a direct choice. Never rewrite their words to pass validation.
+   - Use `--finding` for a displayed number or ID. Use `--detail` only for a separate named problem.
    - Replace ID with the displayed checkpoint ID. Use their exact words.
    - If the checkpoint changed, show the new results. Never transfer the answer to a new ID.
 

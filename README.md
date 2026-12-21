@@ -2963,12 +2963,15 @@ tug acceptance record --file .tugboat/acceptance/review.json   # each criterion'
 ### The human checkpoint
 
 Run the first command to see the candidate and its evidence. Replace `ID` with the displayed checkpoint ID.
-Use only the command that matches your decision. A new commit, changed evidence or prior answer invalidates the ID.
+Use only the command that matches your decision. Supply the developer’s exact words with `--said`.
+Use direct replies such as “Pause”, “Switch task”, “Inspect the findings”, “Leave unchanged” or “Fix finding 1”.
+A new commit, changed evidence, file changes or a prior answer invalidates the ID.
+Tugboat includes untracked files unless Git ignores them.
 Reopen the checkpoint after a change. Use `tug task report KEY` to inspect earlier findings.
 
 ```sh
 tug checkpoint show                                            # the reports, one recommendation, the other choices
-tug checkpoint choose fix-findings --snapshot ID --finding 1 --said "Fix the division by zero."
+tug checkpoint choose fix-findings --snapshot ID --finding 1 --said "Fix finding 1."
 tug checkpoint choose leave-unchanged --snapshot ID --said "Leave it as it is for now."
 ```
 
@@ -3021,7 +3024,8 @@ tug qa-pack record    # the pack, as JSON on standard input
 ```
 
 - **What is in it:** what changed, in a tester's words; each acceptance criterion with its status and evidence; risk areas; suggested exploratory tests; the build to install; and the state of each feature flag the change uses.
-- **The criteria come from the acceptance report** recorded for this commit, as it judged them. The agent cannot restate them. Without a current acceptance report there is no pack: the skill runs `tug-acceptance-report` first.
+- **Criterion status** includes the independent verifier’s result. A failure from either assessment appears in the failed paths. Missing independent support leaves a positive claim unverified.
+- **Test cases** require at least one object in `exploratory_tests`. Give each case `preconditions`, an ordered list of `steps`, an `expected` outcome and a `failure_path`. See the [input example](src/tugboat/skills/tug-qa-pack/SKILL.md).
 - **A pack never reads better than the task stands.** Tugboat adds a risk line of its own for each result that is not passed or no longer counts, and for each criterion that is not met, blocked, or unverified. A story with no criteria gives a pack that says so.
 - **The agent names a build or a flag only when one exists.** No build gives "None named."; no flag gives an empty list.
 - **It is bound to the commit**, like the other reports: uncommitted changes to tracked files stop it.

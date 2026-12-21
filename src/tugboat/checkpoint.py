@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 from typing import Any, NamedTuple
 
 from tugboat import records
@@ -60,6 +61,12 @@ class View(NamedTuple):
     state: Any = None
     verification: str | None = None
     fingerprint: str = ""
+    outcomes: tuple[str, ...] = ()
+
+    @property
+    def verification_by_id(self) -> dict[str, str]:
+        outcomes = self.outcomes or (records.UNTESTED,) * len(self.criteria)
+        return {item["id"]: status for item, status in zip(self.criteria, outcomes, strict=True)}
 
 
 def finding_id(finding):
@@ -80,6 +87,30 @@ def _report(state, result) -> dict[str, Any] | None:  # noqa: ANN001
     if result is None or result.report is None:
         return None
     return next((item.record for item in state.history if item.record.get("id") == result.report), None)
+
+
+def _untracked(repo: Path):
+    """Hash untracked files without following links or retaining file contents."""
+    from hashlib import file_digest
+    from tugboat.gitrun import git
+
+    files = []
+    for name in git("ls-files", "--others", "--exclude-standard", "-z", cwd=repo).split("\0"):
+        if not name:
+            continue
+        path = repo / name
+        try:
+            if path.is_symlink():
+                value = str(path.readlink())
+            elif path.is_file():
+                with path.open("rb") as stream:
+                    value = file_digest(stream, "sha256").hexdigest()
+            else:
+                raise TugError("Cannot verify an untracked special file or repository. Review git status first.")
+            files.append((name, path.lstat().st_mode, value))
+        except OSError as error:
+            raise TugError("An untracked file changed or is unreadable. Check git status and reopen the checkpoint.") from error
+    return files
 
 
 def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
@@ -159,6 +190,15 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
             if pending and pending.get("task") == state.task and pending.get("commit") == commit:
                 snapshot = None
                 statuses.append(records.BLOCKED)
+                if verification:
+                    # A pending replacement invalidates positive claims, never earlier failures.
+                    outcomes = tuple(records.UNTESTED if value == records.PASSED else value
+                                     for value in verification.outcomes)
+                    verification = verification._replace(
+                        status=records.UNTESTED if verification.status == records.PASSED else verification.status,
+                        outcomes=outcomes,
+                        lines=("Previous independent assessment (replacement pending):", *verification.lines),
+                    )
                 proof = [f"A new {label} is pending. Finish it before verifying delegation.",
                          "Previous results remain visible for inspection.", *proof]
         if securityreview.ROLE in plan.roles:
@@ -196,12 +236,13 @@ def build(repo: Path, address, state, now) -> View:  # noqa: ANN001
     from tugboat.taskreport import identity
 
     changes = git("diff", "--no-ext-diff", "--no-textconv", "--full-index", "HEAD", "--", cwd=repo)
-    fingerprint = identity([now.repo, state.task, commit, identity(changes), now.team_repo_revision, reports,
+    fingerprint = identity([now.repo, state.task, commit, identity(changes), _untracked(repo), now.team_repo_revision, reports,
                             findings, criteria, review_plan, snapshot, exceptions, drafts])
     return View(state.task, reports, tuple(missing), recommended, reason, alternatives, findings, unmet, unpublished, drafts, commit,
                 tuple(exceptions), review_plan, snapshot, tuple(proof), criteria,
                 analysis_report.get("review") if analysis_report and reports["analysis"].current else None,
-                current, verification.status if verification else None, fingerprint)
+                current, verification.status if verification else None, fingerprint,
+                verification.outcomes if verification else ())
 
 
 def question(view: View) -> str:
@@ -336,12 +377,54 @@ def _branch(repo: Path) -> str | None:
 
 def is_a_choice(said: str) -> bool:
     """False for words that choose nothing: nothing at all, a greeting, a thank-you, a bare yes or ok."""
-    import re
-
     return records.explicit_answer(said) and not re.fullmatch(
         r"(?:[\W_]*(?:ok(?:ay)?|yes|sure|thanks?|thank you|hello|hi|hey|please|go ahead|sounds good))+[\W_]*",
         said, re.IGNORECASE,
     )
+
+
+def _words(text: str) -> str:
+    return " ".join(text.casefold().split()).strip(" .!,")
+
+
+def _matches_choice(view, choice, said, finding, detail):
+    """Accept one direct instruction. Never infer an action from an acknowledgement."""
+    text = _words(said)
+    text = re.sub(r"^(?:please |let us |let's )", "", text)
+    text = re.sub(r",? please$", "", text)
+    if choice != "fix-findings":
+        alternatives = {
+            "inspect-findings": r"inspect(?: (?:the )?(?:findings|blockers|results))?",
+            "leave-unchanged": r"(?:leave|keep)(?: it| the code)? (?:unchanged|as (?:it )?is)(?: for now)?",
+            "pause": r"pause(?: here| the work| the task| for now)?",
+            "switch-task": r"switch(?: to another task| tasks?| to a different task)?",
+        }
+        return text == choice or bool(re.fullmatch(alternatives[choice], text))
+
+    match = re.fullmatch(r"(?:fix|repair|fix-findings) (.+)", text)
+    if not match:
+        return False
+    target = match[1]
+    if finding is None:
+        # Named problems cannot bypass the displayed finding lookup.
+        if re.fullmatch(r"(?:the )?(?:finding[s]? )?(?:number )?#?(?:[0-9]+|f-[0-9a-f]+)", target):
+            return False
+        if target in {"it", "that", "this", "everything", "all", "that finding", "the finding", "this finding"}:
+            return False
+        problem = re.sub(r"^(?:fix|repair) ", "", _words(detail))
+        return target == problem and not re.search(r"[;!?]|\b(?:and|or|then|also)\b", target)
+    if len(view.findings) == 1 and target in {"that finding", "the finding", "this finding"}:
+        return True
+    target = re.sub(r"^(?:the )?finding (?:number )?#?|^#", "", target)
+    if target.isdecimal() or target.startswith("f-"):
+        return target in {str(finding), finding_id(view.findings[finding - 1]).casefold()}
+    # A description must uniquely identify a title. Reject unrelated or multiple targets.
+    if re.search(r"[;!?]|\b(?:and|or|then|also|not|never|except)\b", target):
+        return False
+    terms = set(re.findall(r"\w+", target)) - {"the", "of", "a", "in"}
+    matches = [n for n, item in enumerate(view.findings, 1)
+               if terms <= set(re.findall(r"\w+", _words(item["title"])))]
+    return matches == [finding] and (len(terms) >= 2 or target == _words(view.findings[finding - 1]["title"]))
 
 
 def choose(repo: Path, address, state, now, view: View, choice: str, *, said: str, snapshot: str, finding: str | int | None = None, detail: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
@@ -381,6 +464,8 @@ def choose(repo: Path, address, state, now, view: View, choice: str, *, said: st
             "pause": "Paused by the developer. Take the task up again when they say so.",
             "switch-task": "The developer switched to another task. `tug task release` hands this one over, when they want that.",
         }[choice]
+    if not _matches_choice(view, choice, said, finding, detail):
+        raise TugError("The reply must explicitly match one action and its target. Ask for a direct choice, such as 'Pause' or 'Fix finding 1'.")
     event = {
         **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": _branch(repo),

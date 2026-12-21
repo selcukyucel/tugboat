@@ -203,7 +203,10 @@ def _criteria_read(data: Any) -> taskstate.CriteriaRead:
     digest = data.get("digest")
     if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
         raise DataError("invalid criteria observation")
-    return taskstate.CriteriaRead(canonical_timestamp(data.get("at"), "criteria observation time"), digest)
+    exact = data.get("exact")
+    if exact is not None and (not isinstance(exact, str) or not re.fullmatch("[a-f0-9]{64}", exact)):
+        raise DataError("invalid exact criteria digest")
+    return taskstate.CriteriaRead(canonical_timestamp(data.get("at"), "criteria observation time"), digest, exact)
 
 
 def note_observation(repo: Path, task: dict[str, str], source: dict[str, str]) -> taskstate.CriteriaRead | None:
@@ -251,20 +254,17 @@ def compare(repo: Path, state: taskstate.TaskState, criteria: list[str], *, sour
     _save_observation(path, {
         "at": at, "digest": digest, "source": source, "exact": exact, "items": [taskstate.criteria_digest([text]) for text in criteria],
     })
-    different = previous is not None and previous.digest != digest
-    if changes is not None:
-        # The development flow also needs changes that normalised comparisons ignore.
-        if previous and prior.get("exact") not in (None, exact):
-            different = True
-        if different or (not previous and accepted is not None and accepted != digest):
-            changes.append("criteria")
+    different = previous is not None and (previous.digest != digest or previous.exact not in (None, exact))
+    stale = report is not None and (accepted != digest or report.get("source_digest") not in (None, exact))
+    if changes is not None and (different or (not previous and stale)):
+        changes.append("criteria")
     if different:
         result = "Warning: acceptance criteria changed since the previous read. Review the scope."
     elif previous:
         result = "No change since the previous read."
     else:
         result = "First local comparison. Saved the baseline."
-    if accepted is not None and accepted != digest:
+    if stale:
         result += " The acceptance report is stale. Run tug-acceptance-report again."
     return f"{state.task['key']} ({len(criteria)} criteria). {result}"
 
@@ -466,7 +466,9 @@ def record(repo: Path, address, judged: Judged, *, key: str | None = None, sessi
     if not pending or pending["task"] != state.task:
         raise TugError("the pending criteria are for a different task. Read this task's criteria again.")
     observed = observation(repo, state.task)
-    if observed and taskstate._moment(observed.at) >= taskstate._moment(pending["at"]) and observed.digest != taskstate.criteria_digest(pending["criteria"]):
+    if (observed and taskstate._moment(observed.at) >= taskstate._moment(pending["at"])
+            and (observed.digest != taskstate.criteria_digest(pending["criteria"])
+                 or observed.exact not in (None, pending.get("source_digest")))):
         raise TugError("acceptance criteria changed during review. Read the criteria again before recording.")
     source = pending.get("source") or {"kind": "section", "name": "not chosen"}
     commit = git("rev-parse", "HEAD", cwd=repo)

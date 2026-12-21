@@ -2616,7 +2616,10 @@ def _configure_qa_pack(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
     prepare = actions.add_parser("prepare", help="print what Tugboat knows for the pack: the changed files, the judged criteria, the results", description="Print the facts of the task's candidate for its QA pack: the commit, the changed files, each acceptance criterion as the acceptance report for this commit judged it, and the results of the checks and the analysis. Refuses without a current acceptance report. Run by the skill `tug-qa-pack`.")
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
-    record = actions.add_parser("record", help="record the pack and write its page, from JSON", description="Record the QA pack from JSON: {\"changes\": [...], \"risks\": [...], \"exploratory_tests\": [...], \"build\": null, \"feature_flags\": [{\"name\": \"...\", \"state\": \"...\"}]}. The criteria come from the acceptance report, and a risk line for each result that is not passed is added by Tugboat. Writes a readable page in the repo's local folder. Posts nothing.")
+    record = actions.add_parser("record", help="record the pack and write its page, from JSON",
+                                description="Supply changes, risks, exploratory_tests, build and feature_flags as JSON. "
+                                "Give at least one test with preconditions, a list of steps, expected and failure_path. "
+                                "Tugboat adds criterion evidence and verification. Nothing is posted.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
     record.add_argument("--key", metavar="KEY")
     record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")

@@ -120,13 +120,17 @@ def render(directory: Path, state: TaskState, *, stages: set[str] | None = None,
             rows.append(f"<li>Candidate · {escape(view.commit)}</li>")
             rows.append(f"<li>Independent verification · {escape(view.verification or 'unavailable')}</li>")
             if "acceptance" not in view.missing:
-                rows.extend(f"<li>{escape(item['text'])} · {escape(item['status'])}</li>" for item in view.criteria)
+                from tugboat import records
+
+                verification = view.verification_by_id
+                rows.extend(f"<li>{escape(item['text'])} · {records.qa_status(item, verification)}</li>" for item in view.criteria)
         for result in results:
             if result is None:
                 continue
             status = "Stale" if result.stale else result.status.capitalize()
             reason = ", ".join(result.stale)
-            rows.append(f"<li>{escape(result.name)} · {escape(status)} {escape(reason)}</li>")
+            label = "Author assessment" if result.name == "acceptance" else result.name
+            rows.append(f"<li>{escape(label)} · {escape(status)} {escape(reason)}</li>")
         evidence = "<h2>Observed verification</h2>" + (
             "<ul>" + "".join(rows) + "</ul>" if rows else "<p>No check results are recorded.</p>"
         )

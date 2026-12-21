@@ -221,6 +221,7 @@ def _criteria_texts(texts: Iterable[str]) -> list[str]:
 class CriteriaRead(NamedTuple):
     at: str
     digest: str
+    exact: str | None = None
 
 
 def criteria_digest(texts: Iterable[str]) -> str:
@@ -259,7 +260,9 @@ def _why_stale(
             report = reports.get(result.report or "")
             if report is None:
                 reasons.append(CRITERIA_UNKNOWN)
-            elif criteria_digest(item["text"] for item in report["criteria"]) != expected:
+            elif (criteria_digest(item["text"] for item in report["criteria"]) != expected
+                  or (criteria is None and observed and observed.exact and report.get("source_digest")
+                      and observed.exact != report["source_digest"])):
                 reasons.append(CRITERION_CHANGED)
     return tuple(reasons)
 

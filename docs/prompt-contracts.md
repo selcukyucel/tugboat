@@ -191,7 +191,9 @@ Compare quality, latency and cost across identical scenarios before rollout.
 
 ## Candidate evidence and decisions
 
-The version 2 checkpoint, QA and visual prompts share `checkpoint.build`.
+The version 3 checkpoint and QA prompts share `checkpoint.build` with the version 2 visual prompt.
+The checkpoint digest includes the names, modes and content hashes of untracked files that Git lists.
+For symbolic links it includes the target path. Tugboat does not read the target.
 The checkpoint validates each event against its report and reopens the acceptance artifacts.
 The review policy determines which signed results apply.
 
@@ -201,6 +203,12 @@ The digest excludes publication counts because recording the question changes th
 Earlier clients must reopen the checkpoint before they can use `--snapshot`.
 
 QA recording requires an exact source digest and a comparison newer than the latest acceptance report and QA pack.
+The comparison includes the configured source, criterion order and exact extracted text.
+Contracts 1 and 2 write QA schemas `tug.report/20` and `tug.report/21`, respectively.
+Older QA records remain readable. New records preserve the author’s criteria, acceptance report ID and verifier outcome for each criterion ID.
+The CLI obtains verifier outcomes from validated receipts. The caller supplies test procedures only through `exploratory_tests`.
+Each procedure needs preconditions, at least one step, an expected outcome and a failure path.
+The CLI checks the structure. The reviewer checks whether the steps reproduce the relevant behaviour.
 The host supplies the tracker text. The CLI cannot establish whether the host contacted a live tracker.
 Only `tug-post-comment` prepares a manual tracker draft. A checkpoint answer grants no publication rights.
 

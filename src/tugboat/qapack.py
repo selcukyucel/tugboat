@@ -49,6 +49,7 @@ class Facts(NamedTuple):
     files: tuple[str, ...]  # the files changed since the base
     acceptance: dict[str, Any]  # the acceptance report recorded for this commit
     results: tuple[Any, ...]  # the newest result of each check, with what makes one stale
+    verification: dict[str, str]
     reviews: tuple[str, ...] = ()
 
 
@@ -91,7 +92,7 @@ def facts(repo: Path, address, key: str | None, default_branch: str | None) -> F
     reviews.extend(assumptions.alerts(repo, address, held.task["key"]))
     reviews.extend(f"{checkpoint.finding_id(item)} {item['severity']} — {item['title']}" for item in view.findings)
     reviews.extend(view.review_plan)
-    return Facts(state, now, commit, base, files, report, tuple(state.results), tuple(reviews))
+    return Facts(state, now, commit, base, files, report, tuple(state.results), view.verification_by_id, tuple(reviews))
 
 
 def render_facts(found: Facts) -> str:
@@ -111,10 +112,12 @@ def render_facts(found: Facts) -> str:
     if report["blocked_reason"]:
         lines.append(f"Acceptance criteria: none, because {report['blocked_reason']}.")
     else:
-        lines.append("Acceptance criteria, as the acceptance report judged them (the pack takes them as they are):")
+        lines.append("Acceptance criteria after independent verification:")
         for number, item in enumerate(report["criteria"], start=1):
             evidence = f" Evidence: {item['evidence']}" if item["evidence"] else ""
-            lines.append(f"  {number}. [{item['status']}] {item['text']}{evidence}")
+            status = records.qa_status(item, found.verification)
+            lines.append(f"  {number}. [{status}] {item['text']}{evidence}")
+            lines.append(f"     ID {item['id']} · Author {item['status']} · Verifier {found.verification[item['id']]}")
             if detail := acceptance.citation(item):
                 lines.append(f"     {detail}")
     lines.extend(found.reviews)
@@ -139,8 +142,9 @@ def _risks_from_results(found: Facts) -> list[str]:
     if report["blocked_reason"]:
         lines.append(f"The story has no acceptance criteria to test against: {report['blocked_reason']}.")
     for number, item in enumerate(report["criteria"], start=1):
-        if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}:
-            lines.append(f"Criterion {number} is {item['status'].replace('-', ' ')}: {item['text']}")
+        status = records.qa_status(item, found.verification)
+        if status in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}:
+            lines.append(f"Criterion {number} is {status.replace('-', ' ')}: {item['text']}")
     lines.extend(found.reviews)
     from tugboat.brief import one_line
 
@@ -170,6 +174,8 @@ def build_report(found: Facts, given: object, *, branch: str | None, session: st
         "team_repo_revision": team_repo_revision,
         "schema": records.write_schema(records.REPORT, now.contract, records.QA_PACK),
         "report": records.QA_PACK,
+        "verification": found.verification,
+        "acceptance_id": found.acceptance["id"],
         "changes": written["changes"],
         **{key: found.acceptance[key] for key in ("source", "source_digest", "criteria", "blocked_reason")},
         "risks": risks,

@@ -220,7 +220,7 @@ def _count(number: int, one: str, many: str) -> str:
     return f"{number} {one if number == 1 else many}"
 
 
-def _criteria_table(criteria: Sequence[Mapping[str, Any]]) -> Table:
+def _criteria_table(criteria: Sequence[Mapping[str, Any]], verification=None) -> Table:
     from tugboat.acceptance import citation
 
     rows = []
@@ -229,6 +229,10 @@ def _criteria_table(criteria: Sequence[Mapping[str, Any]]) -> Table:
         if status == records.MET and (not item.get("reference") or item.get("gap")):
             status = records.UNVERIFIED
         evidence = [item["evidence"], citation(item)]
+        if verification is not None:
+            status = records.qa_status(item, verification)
+            result = verification.get(item["id"], "unavailable")
+            evidence.insert(0, f"Author assessment {item['status']}. Independent verification {result}.")
         if item.get("id"):
             evidence.insert(0, f"Criterion ID {item['id']}.")
             if not item.get("reference"):
@@ -302,7 +306,7 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
             blocks.append(Text(f"Result: blocked. {report['blocked_reason']}"))
         else:
             met = sum(item["status"] == records.MET and bool(item.get("reference")) and not item.get("gap") for item in criteria)
-            blocks += [Text(f"{met} of {_count(len(criteria), 'criterion', 'criteria')} met."), _criteria_table(criteria)]
+            blocks += [Text(f"Author assessment — {met} of {_count(len(criteria), 'criterion', 'criteria')} met."), _criteria_table(criteria)]
         blocks.append(Text("This report grants no product acceptance. A criterion is met only on the evidence named beside it; a passing build or a clean analysis is no such evidence. Accepting the story is the developer's and QA's call."))
         return blocks
     if kind == records.PULL_REQUEST:
@@ -320,16 +324,25 @@ def _body(report: Mapping[str, Any]) -> list[Block]:
     if source := report.get("source"):
         blocks.append(Text(f"Tracker source {source['kind']} {source['name']} · {report['source_digest']}. "
                            f"Test evidence applies to commit {report['commit']}. The installation build is a separate suggestion."))
-    blocks.append(_criteria_table(report["criteria"]) if report["criteria"] else Text(report.get("blocked_reason") or "None named."))
+    verification = report.get("verification")
+    if verification is not None:
+        blocks.append(Text(f"Acceptance report {report['acceptance_id']}. The status includes independent verification."))
+    elif source:
+        blocks.append(Text("Legacy QA pack. Independent verification is unavailable."))
+    blocks.append(_criteria_table(report["criteria"], (verification or {}) if source else None)
+                  if report["criteria"] else Text(report.get("blocked_reason") or "None named."))
     if report.get("source"):
-        blocks += [Heading(2, "Test procedure"),
-                   Text("Preconditions — confirm the installation build matches the candidate. Set the listed flags. Record the device and OS."),
-                   Text("Steps — reproduce each change under the same conditions as the cited test. Run the exploratory tests separately."),
-                   Text("Expected outcomes — compare actual behaviour with each original criterion. Record failures and blocked paths by criterion ID.")]
-        failed = [item["text"] for item in report["criteria"] if item["status"] in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}]
+        failed = [item["text"] for item in report["criteria"]
+                  if records.qa_status(item, verification or {}) in {records.NOT_MET, records.BLOCKED, records.UNVERIFIED}]
         blocks += _list_or_none("Failed, blocked or unverified paths", failed)
     blocks += _list_or_none("Risk areas", report["risks"])
-    blocks += _list_or_none("Suggested exploratory tests", report["exploratory_tests"])
+    if verification is None:
+        blocks += _list_or_none("Suggested exploratory tests", report["exploratory_tests"])
+    else:
+        for number, case in enumerate(report["exploratory_tests"], 1):
+            blocks += [Heading(2, f"Test procedure {number}"), Text("Preconditions — " + case["preconditions"]),
+                       Bullets(tuple(f"Step {n} — {step}" for n, step in enumerate(case["steps"], 1))),
+                       Text("Expected outcomes — " + case["expected"]), Text("Failure path — " + case["failure_path"])]
     blocks += [Heading(2, "Build"), Text(report["build"] or "None named.")]
     flags = report["feature_flags"]
     blocks += [Heading(2, "Feature flags"), Table(("Flag", "State"), tuple((flag["name"], flag["state"]) for flag in flags)) if flags else Text("None named.")]

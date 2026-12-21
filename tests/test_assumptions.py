@@ -177,7 +177,18 @@ class AssumptionTests(StartCase):
 
 class AcceptanceEvidenceTests(PackCase):
     def test_new_evidence_for_same_requirement_and_qa_risks(self):
-        self.accept()
+        from test_acceptanceverify import TEST, executed_test, fee_review
+        from tugboat import taskreport
+
+        # A prose-only claim cannot confirm a watched assumption. Supply a matching run.
+        criterion = "The total shows the delivery fee on its own line."
+        assertion = executed_test(outcome=criterion)
+        checkrun.record(self.ios, self.address, [checkrun.Outcome(
+            "test", "passed", None, 1, None, passed_tests=(TEST,), assertions=(assertion,), complete=True)])
+        state, _ = checkrun.held_task(self.ios, self.address, KEY)
+        review = fee_review(state)
+        review["criteria"][0]["reference"]["criterion"] = taskreport.identity(criterion)
+        self.accept(judgement=review)
         publish.publish(self.address, publish.plan(self.address))
         code, out, err = self.tug(self.ios, "assumption", "add", KEY, *FIELDS, *METHOD, "--watch", "evidence:1")
         self.assertEqual((code, err), (0, ""), out)
