@@ -74,6 +74,7 @@ class ShowTests(CheckpointCase):
         out = self.cli("show")[1]
         self.assertIn("Recommended: inspect the findings, because the reports do not establish independent review", out)
         self.assertIn("acceptance-verifier: delegation unverified", out)
+        self.assertIn("manual review of this commit", out)
         self.assertIn("Criterion 1 lacks independent evidence: The fee shows.", out)
         self.assertIn("Security review skipped by policy", out)
         self.assertNotIn("Recommended: leave the code unchanged", out)

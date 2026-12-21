@@ -72,12 +72,34 @@ A team's account signing keys are ineligible. No host receives approval automati
 
 Tugboat provides four optional Python adapters for a trusted host.
 All four read the committed diff from a host-controlled Git mirror.
-Each role runs in a separate process with a temporary home.
+Each role runs in a separate process with a temporary working directory.
+The workers use subscription sign-in. They never require a provider API key.
+A subscription establishes model access. The host must still verify distinct actors and isolated contexts.
+The publisher still needs its separate SSH signing key.
+
+### Manual review
+
+The supervisor raises `ManualReviewRequired` if the host cannot confirm an independent subscription review.
+Show the reason and offer a manual review. Never retry through a provider API.
+If no reviewer response exists, run `tug analysis record --blocked "Independent subscription review unavailable"`.
+If a reviewer supplied a partial response, preserve it unchanged with all findings.
+Keep unavailable security reviews and acceptance checks unverified.
+Ask another reviewer to inspect the same commit, diff, checks and acceptance criteria.
+Keep their findings separate from automated evidence. A manual review cannot issue a receipt or clear an automated requirement.
+Prepare a fresh review after restoring independent access.
 
 ### Codex review worker
 
 Use `tugboat.codexreview.Supervisor(binary, repo, implementer, actors, model=approved_model)`.
-Select the team's approved model explicitly. The production adapter uses the OpenAI Responses endpoint.
+Select the team's approved model explicitly. The app server must confirm ChatGPT sign-in before it receives the role or evidence.
+The worker checks `CODEX_HOME` or the default Codex profile. Custom settings, skills or instructions can prevent isolation.
+Use a separate sign-in profile when the usual profile contains customisations.
+
+1. Run `CODEX_HOME="$HOME/.codex-review" codex login` in the worker account.
+2. Sign in with ChatGPT.
+3. Pass `profile=Path.home() / ".codex-review"` to the supervisor.
+
+Keep the profile private to the worker. Never copy credentials into a checkout.
 The worker starts a new Codex app server on standard input and output for each review.
 It checks the returned model, provider, working directory and temporary thread before it sends evidence.
 It requires a read-only sandbox without network access and rejects inherited instructions, forks and previous turns.
@@ -92,35 +114,33 @@ Use the thread ID as the context and the turn ID as the invocation.
 ### Claude Code review worker
 
 Use `tugboat.claudereview.Supervisor(binary, repo, implementer, actors)`.
+The worker checks Claude subscription sign-in with `claude auth status --json` before dispatch.
+It uses safe mode and restricted mode in a temporary directory. It retains the worker account's home for sign-in.
 The worker disables tools, skills, session persistence and external MCP servers.
 It requires a matching session and an empty tool inventory.
 Use the result event ID as the invocation.
 
 ### Copilot CLI review worker
 
-Use `tugboat.copilotreview.Supervisor(binary, repo, implementer, actors, model=approved_model, complete=complete)`.
-The worker runs the installed CLI in offline mode with automatic updates disabled.
-It creates a fresh home, project, agent file and session UUID for each role.
-The CLI receives no GitHub login or model credential.
+Use `tugboat.copilotreview.Supervisor(binary, repo, implementer, actors, model=approved_model, editor=code_path)`.
+Supply absolute paths for Copilot CLI and VS Code.
+List both `copilot-cli` and `copilot-vscode` under `agent_tools` in the approved `permissions/ai-tools.json`.
+The worker needs the current team clone in its Tugboat home to check approval before dispatch.
+The CLI host signs the receipt. The editor supplies the model and needs separate tool approval.
+Tugboat checks both approvals again when verifying the receipt.
+The CLI runs offline in a temporary home. It receives no account credentials.
+A local server accepts one request on a random loopback path.
+It verifies the role, model, evidence and absence of tools or previous messages.
+The packaged VS Code extension sends the verified request through the signed-in Copilot account after consent.
+The CLI reports a custom provider because it talks to the local server.
+The server checks the editor response and reserves its session and invocation against replay.
+The worker also checks the CLI session, interaction ID, exact response and file change summary.
 
-The host supplies a trusted Python function with this interface.
+The CLI and editor share a deadline. If both time out, the worker checks the last complete reviewer message.
+It preserves findings only after checking the request digest, invocation, model, session and review evidence.
+Interrupted results cannot grant approval. Incomplete JSON cannot establish a finding.
 
-```python
-def complete(*, model: str, instructions: str, packet: str, api_key: str, timeout: int) -> dict:
-    ...
-```
-
-Use the supplied role instructions and evidence packet in one new model conversation.
-Disable tools, history and delegation. Enforce the timeout in seconds.
-Return the parsed review object. Raise an exception if the provider cannot enforce those limits.
-The host chooses the model provider. The callback can send evidence outside the machine even though the CLI runs offline.
-
-A temporary local server accepts one request on a random loopback path.
-It verifies the model, instructions and evidence before calling the provider.
-It rejects tool definitions and prior messages. It forwards only the approved instructions and packet.
-An empty CLI tool list alone did not disable tools in the tested build.
-The worker also checks the interaction ID, provider response, session ID and file change summary.
-Use the interaction ID for usage records.
+Without a usable editor bridge the worker offers manual review. The CLI sign-in alone cannot establish isolation.
 
 ### Copilot in VS Code review worker
 
@@ -128,7 +148,9 @@ Use `tugboat.vscodereview.Supervisor(binary, repo, implementer, actors, model=ap
 Specify the absolute path to the VS Code launcher and an approved Copilot model ID.
 Call `supervisor.run(scope, role, definition, material)` without an API key.
 
-Each role opens a separate editor window with a temporary profile, extension directory and empty workspace.
+Each role opens a separate editor window with a new temporary workspace.
+The worker uses a [dedicated sign-in profile](#prepare-a-copilot-sign-in-profile) when available.
+Otherwise, it uses a temporary profile and extension directory.
 The profile must have access to Copilot and the approved model.
 On macOS, the temporary home can trigger a **Keychain Not Found** dialog.
 Select **Cancel** if this occurs. Do not reset the Keychain.
@@ -144,12 +166,40 @@ The adapter checks the request digest, invocation ID, model and provider.
 It records the editor session ID as the context and a host-generated UUID as the invocation ID.
 These identifiers cannot prove who signed in. The trusted host must establish each actor's identity separately.
 
+### Prepare a Copilot sign-in profile
+
+The two Copilot workers use the same procedure. Set up each role in its authenticated worker account.
+Keep the profile outside the checkout. Use a dedicated profile and leave Settings Sync off.
+Never copy tokens or the developer's everyday editor profile.
+
+1. Run these commands in the worker account for the `reviewer` role.
+
+```sh
+role=reviewer
+dir="${TUG_HOME:-$HOME/.tugboat}/copilot-profiles/$role"
+(umask 077 && mkdir -p "$dir/profile" "$dir/extensions")
+code --new-window --user-data-dir "$dir/profile" --extensions-dir "$dir/extensions"
+```
+
+2. Sign in to the approved GitHub Copilot account in that window.
+3. Install only the approved GitHub Copilot extensions if the editor requires them.
+4. Check access to the approved model.
+5. Quit that editor instance before starting a review.
+6. Repeat the procedure for each required role with its own authenticated account.
+
+Use `security-reviewer` and `acceptance-verifier` for the other review roles.
+Use `prompt-evaluation` for synthetic trials. Each role has a separate directory.
+The worker refuses busy profiles, unsafe permissions, linked profile directories and unrelated extension directories.
+It keeps the workspace, review request and response files in a new temporary directory for each run.
+The host must still verify each actor and restrict profile access. A profile name cannot prove identity.
+If Copilot access or independent execution remains unavailable, use [manual review](#manual-review).
+
 ### Deployment requirements
 
 **Trust boundary.** The worker must have no access to the publisher's key or private directory.
 The host must authenticate the implementer and each separate review principal.
 A process ID, role label or agent-supplied identity cannot establish the principal.
-Use a pinned executable, an approved model provider and credentials from the host.
+Use a pinned executable and an approved signed-in model provider.
 The worker sends the supplied evidence and diff to that provider. Apply your data policy first.
 The secret scan can miss sensitive data.
 
@@ -179,8 +229,7 @@ Include the security scope when required. Only the check records exist at this s
 The completed scope includes the analysis, acceptance and verification fields.
 
 Run each required role once.
-For CLI adapters, call `supervisor.run(scope, role, definition, material, api_key=credential)`.
-For VS Code, omit `api_key`.
+Call `supervisor.run(scope, role, definition, material)` for every host. Remove the former `api_key` argument.
 Use the approved TOML definition for Codex. Use the approved Markdown definition for Claude Code and both Copilot adapters.
 The following material fields contain the evidence for each role. The optional `observations` field can supply observed behaviour or test output.
 
@@ -222,8 +271,8 @@ Keep live execution and account isolation marked unverified until the host opera
 
 #### Installed host checks
 
-On 21 December 2026 the installed Codex 0.179.0 app server ran three separate threads with a local test provider.
-The provider returned scripted responses. Tugboat checked the actual thread events, signed the observation with a test key and verified the checkpoint.
+The installed Codex app server rejected an unsigned profile before any review prompt.
+Scripted sessions test successful reviews and signatures. The installed server test sends no model request.
 
 Claude Code 2.1.353 accepted the worker startup options on 21 December 2026.
 The startup test sent no prompt. The integration test used simulated execution events and a real SSH signature.

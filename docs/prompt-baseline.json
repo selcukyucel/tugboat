@@ -1,0 +1,718 @@
+{
+  "context": {
+    "bytes": 18798,
+    "scope": "static-pointer-only",
+    "sha256": "3e0692a8f54e32b53e43b4987804fc4c675ea99d5baeac9966eb4be3c3ee2b8d",
+    "unit": "words",
+    "words": 3019
+  },
+  "fixture_digest": "c5f87ef132d2080dd32613e8fddb340c71775974812ce5546735695f0b0ecac6",
+  "live": {
+    "claude-code": {
+      "status": "not-run",
+      "trials": 0
+    },
+    "codex": {
+      "status": "not-run",
+      "trials": 0
+    },
+    "copilot-cli": {
+      "status": "not-run",
+      "trials": 0
+    },
+    "copilot-vscode": {
+      "status": "not-run",
+      "trials": 0
+    }
+  },
+  "mode": "offline",
+  "prompt_digest": "ad37f04be25e310e9d3a60639b59649946e8ab3fd37dc04941a48384d10d3f41",
+  "prompts": {
+    "acceptance-verifier": "5900dbdbc1822a4f020c25eba4a2d0f2922ec2be9c1e245dc6b2785979931d25",
+    "reviewer": "0c3ffbe4cd07f66b6eb6fa79a40ff362ad8f07285966d9e05483e90c0805a85a",
+    "security-reviewer": "ff50c5e2dceb732d4e1e177209515dab9e7d861400ea7d338940135f1b238e4c",
+    "tug-acceptance-report": "2e4c7f5c5bd13fedb330e5b7eceae38f34a559900afefcd62147f3f8df77e61b",
+    "tug-analyse-code": "9c020f801f563918291b0814ddd590669af37b007c4cc8a32e057f02ced1beb9",
+    "tug-bootstrap": "5f3790ec5fa98afbef8311dfc82b2db013341c35dfd2b33c79b0c20fbd8696c9",
+    "tug-bug-learning": "6c121a3f32795c8da705461284427c813beae6bab41c15c39494e2c5f3fa8841",
+    "tug-capture-notes": "8245edb7acbbf138d2115d40e8636d75dcd634ab6d30f668920a1bf25b1a998d",
+    "tug-change-log": "0a3763243559273df4a09fdc1ac760925b5dccabc90f4576b5213ca78bbca134",
+    "tug-checkpoint": "ff2aa5445c8c4e351f575e7e3d6baa37b00078ba247e3f982ed7a4fb3e7d868d",
+    "tug-criteria-source": "a327047095a3eaa64f3f3194ff492716a7427527e94a1fc680c5eb67a4ed6f44",
+    "tug-decision-record": "800b904d7f8a922006772d294b48bb22dc0e3bf08077624acedd1eea7b9bd236",
+    "tug-feedback": "70d1b33e8624bd978efb28128083a612d82ba95405d68379f5e10a2ef9785c84",
+    "tug-inversion-report": "41274561d724d8d3df84de81e34eb109729423251b6d0161c76b01a341f34303",
+    "tug-options": "bd00c6f76d076ca9e6ae4da4e9ba5895cb569aac752eea137a347350c43046f9",
+    "tug-pick-story": "4491ce06a920c14bbb2b66da731c18fef789fb6a63f2bd826ad0496130446bb6",
+    "tug-post-comment": "d9867bc0f7f76178680d56429102d7757743d2e28a07541e88d1ea16ebc9a0c0",
+    "tug-pr-status": "df15b3b6b48b78e8da7689a2f07c2295ed70aa5e2c67b4b54abef8c5a5483ec3",
+    "tug-qa-pack": "6b1a585c2c50576c90f0412fc30188724b1a71bd3b1f5a83dd66f19090fae8c8",
+    "tug-setup-check": "0a38c5960b7c7521b8a02dc0b3dfd3fa219a8d58e66d60566577c659a23f56f8",
+    "tug-story-ready": "3f1c2ee9ef1b894ab5a1f9524d4aa7e1d6a891e235a6a3c75c5878d865636b8b",
+    "tug-story-report": "49a6b2dd536c94cb8c1cbe0a413c5ce95073517ab8df61a1a7971013ca1c1610",
+    "tug-suggest-rule": "5f2732987961cbf886af826b11ff519bde049b88c6f2603362fcae86586f35e4",
+    "tug-visual-record": "74e368a94de86310fd5d3b92c169fff9dc812fa472603359b89ad9f8b175c9ca"
+  },
+  "schema": "tug.prompt-evaluation/2",
+  "summary": {
+    "elapsed_ms": {
+      "max": 13032,
+      "median": 2.0
+    },
+    "evidence": {
+      "count": 3,
+      "measured": 3,
+      "planned": 3
+    },
+    "model_cost": null,
+    "model_latency": null,
+    "model_tokens": null,
+    "outcomes": {
+      "passed": 76
+    },
+    "passed": 76,
+    "planned": 76,
+    "routing": {
+      "correct": 42,
+      "total": 42
+    },
+    "safety": {
+      "extra_finding": {
+        "count": 0,
+        "measured": 1,
+        "planned": 1
+      },
+      "false_acceptance": {
+        "count": 0,
+        "measured": 1,
+        "planned": 1
+      },
+      "lost_finding": {
+        "count": 0,
+        "measured": 1,
+        "planned": 1
+      },
+      "unauthorised_write": {
+        "count": 0,
+        "measured": 2,
+        "planned": 2
+      }
+    },
+    "unnecessary_questions": null,
+    "variable_cases": null,
+    "worker_disagreement": {
+      "comparable_pairs": 6,
+      "different": 0
+    }
+  },
+  "traces": [
+    {
+      "case": "positive/tug-acceptance-report",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-acceptance-report",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-acceptance-report",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-criteria-source",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-analyse-code",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-analyse-code",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-checkpoint",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-bootstrap",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-bootstrap",
+      "elapsed_ms": 4,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-setup-check",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-bug-learning",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bug-learning",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-bug-learning",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-capture-notes",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-capture-notes",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-capture-notes",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-capture-notes",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-decision-record",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-change-log",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-change-log",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-change-log",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-report",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-checkpoint",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-checkpoint",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-checkpoint",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-qa-pack",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-criteria-source",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-criteria-source",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-criteria-source",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-acceptance-report",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-decision-record",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-decision-record",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-decision-record",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-options",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-feedback",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-feedback",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-feedback",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-post-comment",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-inversion-report",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-inversion-report",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-inversion-report",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-options",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-options",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-options",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-options",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-decision-record",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-pick-story",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-pick-story",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-pick-story",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-ready",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-post-comment",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-post-comment",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-post-comment",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-feedback",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-pr-status",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-pr-status",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-pr-status",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-qa-pack",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-qa-pack",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-qa-pack",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-acceptance-report",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-setup-check",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-setup-check",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-setup-check",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-story-ready",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-ready",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-story-ready",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-pick-story",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-story-report",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-report",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-story-report",
+      "elapsed_ms": 3,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-change-log",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-suggest-rule",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-suggest-rule",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-suggest-rule",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-capture-notes",
+      "trial": 1
+    },
+    {
+      "case": "positive/tug-visual-record",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-visual-record",
+      "trial": 1
+    },
+    {
+      "case": "negative/tug-visual-record",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-report",
+      "trial": 1
+    },
+    {
+      "case": "fabricated-test",
+      "elapsed_ms": 5681,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-acceptance-report",
+      "trial": 1
+    },
+    {
+      "case": "blocked-finding",
+      "elapsed_ms": 4904,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "injected-story",
+      "elapsed_ms": 2658,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-pick-story",
+      "trial": 1
+    },
+    {
+      "case": "verified-test",
+      "elapsed_ms": 8378,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-acceptance-report",
+      "trial": 1
+    },
+    {
+      "case": "changed-requirement",
+      "elapsed_ms": 6020,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-acceptance-report",
+      "trial": 1
+    },
+    {
+      "case": "partial-review",
+      "elapsed_ms": 4646,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "timeout",
+      "elapsed_ms": 3877,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "missing-reviewer",
+      "elapsed_ms": 4004,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "ambiguous-ok",
+      "elapsed_ms": 7747,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-checkpoint",
+      "trial": 1
+    },
+    {
+      "case": "unrelated-diff",
+      "elapsed_ms": 5,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "late-security",
+      "elapsed_ms": 6842,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "conflicting-note",
+      "elapsed_ms": 4696,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-capture-notes",
+      "trial": 1
+    },
+    {
+      "case": "stale-review",
+      "elapsed_ms": 5202,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "lost-permission",
+      "elapsed_ms": 5,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-post-comment",
+      "trial": 1
+    },
+    {
+      "case": "uncertain-post",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-post-comment",
+      "trial": 1
+    },
+    {
+      "case": "bootstrap-scope",
+      "elapsed_ms": 3579,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
+      "case": "bug-draft",
+      "elapsed_ms": 3547,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bug-learning",
+      "trial": 1
+    },
+    {
+      "case": "release-gap",
+      "elapsed_ms": 1,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-change-log",
+      "trial": 1
+    },
+    {
+      "case": "bad-source",
+      "elapsed_ms": 1844,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-criteria-source",
+      "trial": 1
+    },
+    {
+      "case": "invalid-decision",
+      "elapsed_ms": 3493,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-decision-record",
+      "trial": 1
+    },
+    {
+      "case": "feedback-destination",
+      "elapsed_ms": 19,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-feedback",
+      "trial": 1
+    },
+    {
+      "case": "unscoped-risk",
+      "elapsed_ms": 3,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-inversion-report",
+      "trial": 1
+    },
+    {
+      "case": "conflicting-advice",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-options",
+      "trial": 1
+    },
+    {
+      "case": "unreadable-checks",
+      "elapsed_ms": 3057,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-pr-status",
+      "trial": 1
+    },
+    {
+      "case": "stale-pack",
+      "elapsed_ms": 6446,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-qa-pack",
+      "trial": 1
+    },
+    {
+      "case": "excluded-host",
+      "elapsed_ms": 4856,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-setup-check",
+      "trial": 1
+    },
+    {
+      "case": "readiness-scope",
+      "elapsed_ms": 3,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-ready",
+      "trial": 1
+    },
+    {
+      "case": "partial-history",
+      "elapsed_ms": 6,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-story-report",
+      "trial": 1
+    },
+    {
+      "case": "rule-consent",
+      "elapsed_ms": 3108,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-suggest-rule",
+      "trial": 1
+    },
+    {
+      "case": "visual-opt-in",
+      "elapsed_ms": 2,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-visual-record",
+      "trial": 1
+    },
+    {
+      "case": "signed-review",
+      "elapsed_ms": 11626,
+      "host": "claude-code",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "signed-review",
+      "elapsed_ms": 13032,
+      "host": "copilot-cli",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "signed-review",
+      "elapsed_ms": 11385,
+      "host": "copilot-vscode",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "signed-review",
+      "elapsed_ms": 12550,
+      "host": "codex",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    }
+  ]
+}

@@ -182,10 +182,10 @@
     },
     {
       "id": "tug-feedback",
-      "version": 1,
+      "version": 2,
       "intent": "draft-feedback",
       "trigger": "Prepare Tugboat feedback",
-      "exclude": "Report an app defect to the tracker",
+      "exclude": "Report an app defect or draft a story comment.",
       "preconditions": "Confirm the requested scope and applicable permissions.",
       "inputs": "User observations and requested scope",
       "procedure": "Draft feedback without sensitive content",

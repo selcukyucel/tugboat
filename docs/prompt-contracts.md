@@ -125,6 +125,8 @@ rules: ["COM-001"]
 7. Inspect the sync output for rejected permissions, version conflicts and missing rules.
 
 The analysis, acceptance, checkpoint and manual comment skills require a versioned extension for replacements.
+The feedback contract now distinguishes Tugboat product feedback from app issues and story comments.
+For a versioned `tug-feedback` extension, review this scope and set `contract_version: 2` before sync.
 Other legacy replacements retain their existing behaviour. The team check warns about the missing contract.
 Team-only skills keep their original format. The team agent registry continues to validate read-only reviewer tools separately.
 
