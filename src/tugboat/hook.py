@@ -297,9 +297,9 @@ def decision_output(action: str, reason: str) -> str:
     return json.dumps(output, ensure_ascii=False)
 
 
-def is_check_command(command: str) -> bool:
-    """True for a shell command that runs `tug doctor observe`, the setup check inside a session."""
-    if "doctor" not in command:
+def is_check_command(command: str, arguments: tuple[str, str] = ("doctor", "observe")) -> bool:
+    """Recognise a local probe without treating a draft as a doctor check."""
+    if arguments[0] not in command:
         return False
     import shlex
 
@@ -307,7 +307,7 @@ def is_check_command(command: str) -> bool:
         words = shlex.split(command)
     except ValueError:
         return False
-    return any(os.path.basename(word) == "tug" and words[index + 1 : index + 3] == ["doctor", "observe"] for index, word in enumerate(words))
+    return any(os.path.basename(word) == "tug" and words[index + 1 : index + 3] == list(arguments) for index, word in enumerate(words))
 
 
 def _current_branch(folder: str) -> str | None:
@@ -351,6 +351,8 @@ def pre_tool_use(raw: str) -> str:
 
     observed.record_hook(repo, observed.surface_of(payload), "command_check", payload.get("session_id"))
     if decision.action != pretool.ALLOW:
+        if pretool.tracker_action(payload.get("tool_name")) == pretool.COMMENT:
+            observed.record_hook(repo, observed.surface_of(payload), "comment_denied", None)
         return decision_output(decision.action, decision.reason)
     if pretool.kind_of(payload.get("tool_name")) == "write":
         from tugboat import agentlines
@@ -359,6 +361,8 @@ def pre_tool_use(raw: str) -> str:
         agentlines.note(repo, start, observed.surface_of(payload), payload.get("session_id"), payload.get("tool_input"))
     tool_input = payload.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else tool_input
+    if isinstance(command, str) and is_check_command(command, ("stories", "comment-draft")):
+        observed.record_hook(repo, observed.surface_of(payload), "draft_probe", payload.get("session_id"))
     if isinstance(command, str) and is_check_command(command):
         # The setup check inside a session looks for this mark: it shows that this hook runs in this agent tool.
         observed.record_hook(repo, observed.surface_of(payload), "probe", payload.get("session_id"))

@@ -1,7 +1,7 @@
 """The check before an agent's tool call: `tug hook pre-tool-use`.
 
 The agent tool sends what it is about to do. This module answers allow,
-ask, or deny. Three things are checked:
+ask, or deny. Four things are checked:
 
 1. A secret. Text the agent is about to write, or a shell command it is
    about to run, that holds a secret pattern is denied.
@@ -10,12 +10,8 @@ ask, or deny. Three things are checked:
    Copilot.
 3. Git. A force push to a shared branch, a hard reset on one, and the
    deletion or forced move of one are denied.
-4. The tracker. An agent writes comments to Jira or a GitHub issue and
-   nothing else. Each comment is asked about on Claude Code, so the
-   developer confirms every post, and denied on Copilot, which cannot ask.
-   A transition, an assignment, a changed field, and a new or deleted
-   issue are denied everywhere. This holds for the tracker tools of the
-   agent tool's connections and for the `gh`, `jira`, and `acli` commands.
+4. The tracker. Direct calls lack a verified account and one-use confirmation.
+   Deny writes through recognised tracker tools and shell commands.
 
 A shell command is checked only for the writes this module can recognise:
 redirects, and a list of commands that change files. A script that writes a
@@ -160,7 +156,6 @@ _WRITE_VERBS = frozenset({
 })  # fmt: skip
 _READ_VERBS = frozenset({"get", "list", "search", "read", "lookup", "fetch", "find", "query", "view", "show", "describe", "count"})
 _REMOVE_VERBS = frozenset({"delete", "remove"})
-_COMMENT_TARGET_KEYS = (("issueIdOrKey", "issue_key", "issueKey", "issue_id", "issueId", "key"), ("owner", "repo", "issue_number", "issueNumber"))
 _COMMENT_BODY_KEYS = ("body", "comment", "commentBody", "text", "content")
 _CAMEL = re.compile(r"([a-z0-9])([A-Z])")
 
@@ -186,21 +181,6 @@ def tracker_action(tool: object) -> str | None:
     return TRACKER_UNKNOWN
 
 
-def _comment_target(tool_input: object) -> str:
-    """Where a comment goes, as the tool's input names it: SHOP-123 or owner/name#311. Empty when it does not say."""
-    if not isinstance(tool_input, dict):
-        return ""
-    for key in _COMMENT_TARGET_KEYS[0]:
-        value = tool_input.get(key)
-        if isinstance(value, (str, int)) and str(value).strip():
-            return str(value).strip()[:100]
-    owner, repo = tool_input.get("owner"), tool_input.get("repo")
-    number = tool_input.get("issue_number", tool_input.get("issueNumber"))
-    if isinstance(owner, str) and isinstance(repo, str) and isinstance(number, (str, int)):
-        return f"{owner}/{repo}#{number}"[:100]
-    return ""
-
-
 def _comment_text(tool_input: object) -> str:
     if not isinstance(tool_input, dict):
         return ""
@@ -215,12 +195,10 @@ def _comment_text(tool_input: object) -> str:
     return ""
 
 
-def _comment_decision(surface: str, target: str, start: str) -> Decision:
-    where = f" on {target}" if target else ""
-    if surface == CLAUDE:
-        shown = f' It begins: "{start}"' if start else ""
-        return Decision(ASK, f"Tugboat: this posts one comment{where} in the tracker, where the team reads it. The developer confirms each comment.{shown}")
-    return Decision(DENY, f"Tugboat: an agent does not post to the tracker here, because this agent tool cannot ask the developer to confirm each comment. Show the developer the comment and where it goes{where}; they post it themselves.")
+def _comment_decision() -> Decision:
+    from tugboat.comments import MANUAL
+
+    return Decision(DENY, MANUAL)
 
 
 _TRACKER_DENIED = (
@@ -229,7 +207,7 @@ _TRACKER_DENIED = (
 )
 
 
-def _tracker_decision(surface: str, action: str, tool: str, tool_input: object) -> Decision:
+def _tracker_decision(action: str, tool: str, tool_input: object) -> Decision:
     from tugboat.errors import DataError
 
     try:
@@ -243,14 +221,9 @@ def _tracker_decision(surface: str, action: str, tool: str, tool_input: object) 
     if findings:
         return _secret_decision(findings, "what would be sent to the tracker")
     if action == COMMENT:
-        line = " ".join(comment.split())
-        start = line if len(line) <= 160 else line[:157] + "..."
-        return _comment_decision(surface, _comment_target(tool_input), start)
+        return _comment_decision()
     if action == TRACKER_UNKNOWN:
-        what = f"Tugboat: whether the tracker tool {tool} only reads cannot be told from its name."
-        if surface == CLAUDE:
-            return Decision(ASK, f"{what} The developer decides. {_TRACKER_DENIED}")
-        return Decision(DENY, f"{what} {_TRACKER_DENIED}")
+        return Decision(DENY, "Tugboat cannot verify that this tracker tool only reads.")
     return Decision(DENY, f"Tugboat: {tool} changes the tracker. {_TRACKER_DENIED}")
 
 
@@ -628,7 +601,7 @@ def decide(
 
     if kind == "tracker":
         tool = payload.get("tool_name")
-        return _tracker_decision(surface, tracker_action(tool) or TRACKER_UNKNOWN, str(tool), tool_input)
+        return _tracker_decision(tracker_action(tool) or TRACKER_UNKNOWN, str(tool), tool_input)
 
     if kind == "write":
         written, texts = write_parts(tool_input)
@@ -669,7 +642,7 @@ def decide(
         return Decision(DENY, f"{what} An agent may not run it here. Tell the developer, who can run it themselves in a terminal.")
     tracker = shell_tracker_action(command)
     if tracker == COMMENT:
-        return _comment_decision(surface, "", "")
+        return _comment_decision()
     if tracker == TRACKER_WRITE:
         return Decision(DENY, f"Tugboat: this command changes the tracker. {_TRACKER_DENIED}")
     if runs_tug(command, "expire"):

@@ -67,6 +67,7 @@ def report(repo: Path, surface: str, address: TeamRepoAddress) -> str:
     name = observed.NAMES[surface]
     print(aitools.approval(aitools.load(repo), surface))
     _review_agents(repo, surface)
+    print("Tracker comments require manual posting. Hooks cannot verify account-bound confirmation.")
     try:
         state = _configured(repo, surface)
         contract = teamcopy.contract(repo, address) if surface == observed.CODEX and state == "Hooks configured" else None
@@ -217,6 +218,7 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
     register = aitools.load(repo)
     print(aitools.approval(register, surface))
     _review_agents(repo, surface)
+    print("Tracker comments require manual posting. Hooks cannot verify account-bound confirmation.")
     executable = shutil.which(host.program)
     if not executable:
         onboarding_progress.save(repo, address, "configure", surface)

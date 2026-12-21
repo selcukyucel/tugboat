@@ -25,6 +25,8 @@ For tracker diagnostics, use only the tracker diagnostics section.
 
    For Codex, check `tug codex status` first. Sync-only mode has no command check or compaction hook.
    Run `tug setup <tool> --check` with the name from the table. Report team approval separately from hook checks.
+   Report tracker confirmation separately. A successful read or hook check cannot verify a posting account.
+   Use `tug-post-comment` for manual drafts only.
    If the team excludes this tool, show the setup command and explain how to type `request` in Terminal.
    Only the developer can confirm the request. Never submit it from this check.
    If the full hooks need review, ask the developer to check `/hooks` in Codex CLI.

@@ -18,9 +18,8 @@ Who writes what:
 
 The pack is a report record, bound to the commit, kept with the task's
 other records and published with them. A readable page is written beside
-it in the repo's local folder. It reaches the story only as a comment that
-the developer confirms, through the skill `tug-post-comment`. Otherwise it
-stays a local file.
+it in the repo's local folder. The developer can use the page as a manual
+comment draft through the skill `tug-post-comment`.
 """
 
 from __future__ import annotations

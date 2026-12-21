@@ -920,6 +920,10 @@ def observe(start: str | os.PathLike[str], surface: str, tracker: str, github: s
         surface = seen_surface
     name = observed.NAMES[surface]
     observed.record_check(repo, observed.Check(surface, observed.stamp_now(), str(installed_version()), probe is not None, started, tracker, github))
+    from tugboat import comments
+
+    lines.append(comments.capability(repo, surface, probe[1] if probe else None).report())
+    lines.append(comments.MANUAL)
     lines.insert(0, f"Tugboat setup check, inside a session of {name}")
     if probe is None:
         lines.append(f"- Hooks: NOT RUNNING. No hook ran before this command. So in this session nothing syncs at the start, and no action is checked. {_NO_HOOK_CAUSE[surface]}")

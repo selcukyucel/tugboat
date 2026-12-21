@@ -113,9 +113,9 @@ class DocumentTests(unittest.TestCase):
         tool, args = JIRA_COMMENT
         payload = {**args, "commentBody": body}
         decision = decide(tool, payload)
-        self.assertEqual(decision.action, pretool.ASK)
-        self.assertIn("SHOP-123", decision.reason)
-        self.assertIn("QA check", decision.reason)
+        self.assertEqual(decision.action, pretool.DENY)
+        self.assertIn("Manual posting only", decision.reason)
+        self.assertNotIn("QA check", decision.reason)
         self.assertEqual(decide(tool, payload, "copilot").action, pretool.DENY)
 
     def test_unsafe_comments_are_denied_even_across_formatting_boundaries(self):

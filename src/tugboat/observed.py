@@ -164,7 +164,7 @@ def mark(entry: dict[str, Any], event: str) -> tuple[datetime | None, str | None
     return _time(mark.get("at")), _session(mark.get("session"))
 
 
-def fresh_probe(repo: Path, now: datetime | None = None) -> tuple[str, str | None, bool] | None:
+def fresh_probe(repo: Path, now: datetime | None = None, *, event: str = "probe") -> tuple[str, str | None, bool] | None:
     """The hook mark the check command just left, as (surface, session, the session-start hook ran in that session).
 
     None when no hook saw the command: then no hook runs in the session that started it.
@@ -172,7 +172,7 @@ def fresh_probe(repo: Path, now: datetime | None = None) -> tuple[str, str | Non
     now = now or datetime.now(timezone.utc)
     best: tuple[datetime, str, str | None, bool] | None = None
     for surface, entry in read(repo).items():
-        at, session = mark(entry, "probe")
+        at, session = mark(entry, event)
         if at is None or not timedelta(0) <= now - at <= FRESH:
             continue
         _, started = mark(entry, "session_start")

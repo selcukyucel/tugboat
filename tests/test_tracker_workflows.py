@@ -42,6 +42,9 @@ class TrackerWorkflows(PublishCase):
         tracker = given["tracker"]
         key = given["stories"][0]["key"]
         self.setup_tracker(tracker, *options)
+        preview = self.command("stories", "comment-draft", key, *(["--adf"] if tracker == "jira" else []), data="## QA check")
+        self.assertIn(f"Manual draft for {key}. Nothing posted.", preview)
+        self.assertIn("QA check", preview)
         self.command("profile", "set-criteria", "--kind", "field", "--name", "Acceptance Criteria", "--yes")
         self.merge()
         self.command("sync")

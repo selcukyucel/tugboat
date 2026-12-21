@@ -1319,6 +1319,10 @@ def _configure_stories(parser: argparse.ArgumentParser) -> None:
     save.add_argument("--team-repo", metavar="ADDRESS", help=team)
     comment = actions.add_parser("comment-adf", help="convert a draft to a Jira rich-text document locally. Posts nothing.")
     comment.add_argument("--file", metavar="FILE", default="-", help="draft text, or - for standard input")
+    draft = actions.add_parser("comment-draft", help="prepare a local tracker comment for manual posting")
+    draft.add_argument("key", metavar="KEY")
+    draft.add_argument("--file", default="-", help="draft text, or - for standard input")
+    draft.add_argument("--adf", action="store_true", help="preview the final Jira document")
     inspect = actions.add_parser("inspect", help="review story links, prerequisites, hierarchy and affected app repositories")
     inspect.add_argument("key", metavar="KEY")
     inspect.add_argument("--team-repo", metavar="ADDRESS", help=team)
@@ -1398,7 +1402,7 @@ def _stories(args: argparse.Namespace) -> int:
     from tugboat.errors import DataError
     from tugboat.strict_json import parse_json
 
-    if args.action == "comment-adf":
+    if args.action in ("comment-adf", "comment-draft"):
         from tugboat import jira
         from tugboat.strict_json import MAX_BYTES, pretty_json
 
@@ -1412,6 +1416,27 @@ def _stories(args: argparse.Namespace) -> int:
             raise TugError(f"cannot read the draft comment: {error}") from error
         if len(text.encode("utf-8")) > MAX_BYTES:
             raise DataError("the draft comment is too large")
+        if args.action == "comment-draft":
+            from tugboat import comments, observed
+
+            address = _team_repo_of(None)
+            current = profile.load(address, read_only=True).profile
+            repo = _story_checkout(address)
+            if not current or not repo:
+                raise TugError("A configured app repository and tracker profile are required.")
+            prepared = comments.prepare(current, args.key, text, adf=args.adf)
+            probe = observed.fresh_probe(repo, event="draft_probe")
+            if probe:
+                surface, session, _ = probe
+                print(comments.capability(repo, surface, session).report())
+                comments.deliver(repo, surface, session or "", prepared)
+            else:
+                print("No current command hook verified. Manual posting only.")
+            print(f"Manual draft for {prepared.key}. Nothing posted.")
+            print(prepared.text)
+            if prepared.adf:
+                print(prepared.adf)
+            return EXIT_OK
         print(pretty_json(jira.comment_document(text)), end="")
         return EXIT_OK
 
