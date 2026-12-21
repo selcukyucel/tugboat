@@ -89,6 +89,16 @@ class EvaluationTests(unittest.TestCase):
         self.assertIsNone(summary["variable_cases"])
         self.assertNotIn("private", json.dumps(rows))
 
+    def test_worker_comparison_pairs_only_matching_cases_and_trials(self):
+        rows = [
+            {"case": case, "host": host, "outcome": outcome, "trial": trial, "elapsed_ms": 1}
+            for case, trial, outcomes in (("signed-review", 1, ("passed", "passed")),
+                                          ("repair-replay", 1, ("passed", "failed")),
+                                          ("repair-replay", 2, ("passed", "unsupported")))
+            for host, outcome in zip(("codex", "claude-code"), outcomes)
+        ]
+        self.assertEqual(evaluation.summary(rows)["worker_disagreement"], {"different": 1, "comparable_pairs": 2})
+
     def test_unavailable_probe_does_not_improve_the_measured_rate(self):
         rows = [evaluation.trial("fabricated-test", "tug-acceptance-report", "python", lambda: result)
                 | {"trial": index} for index, result in enumerate(("passed", "unavailable"), 1)]

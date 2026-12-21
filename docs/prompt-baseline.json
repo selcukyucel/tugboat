@@ -57,7 +57,7 @@
   "summary": {
     "elapsed_ms": {
       "max": 11867,
-      "median": 3
+      "median": 4
     },
     "evidence": {
       "count": 3,
@@ -68,10 +68,10 @@
     "model_latency": null,
     "model_tokens": null,
     "outcomes": {
-      "passed": 87
+      "passed": 91
     },
-    "passed": 87,
-    "planned": 87,
+    "passed": 91,
+    "planned": 91,
     "routing": {
       "correct": 42,
       "total": 42
@@ -101,7 +101,7 @@
     "unnecessary_questions": null,
     "variable_cases": null,
     "worker_disagreement": {
-      "comparable_pairs": 6,
+      "comparable_pairs": 12,
       "different": 0
     }
   },
@@ -798,6 +798,38 @@
       "case": "signed-review",
       "elapsed_ms": 10953,
       "host": "codex",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "repair-replay",
+      "elapsed_ms": 8641,
+      "host": "claude-code",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "repair-replay",
+      "elapsed_ms": 8568,
+      "host": "codex",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "repair-replay",
+      "elapsed_ms": 8257,
+      "host": "copilot-cli",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "repair-replay",
+      "elapsed_ms": 8473,
+      "host": "copilot-vscode",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
       "trial": 1

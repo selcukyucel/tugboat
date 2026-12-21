@@ -30,6 +30,8 @@ def confirmed(case, key, response):
 class AnalysisCase(StartCase):
     """A started task with one commit on top of where it started."""
 
+    mock_host_key = True
+
     def setUp(self):
         super().setUp()
         from unittest.mock import patch
@@ -37,8 +39,9 @@ class AnalysisCase(StartCase):
         from tugboat import signing
 
         self.review_key = make_key(self.tmp, "fixture-reviewer")
-        public = signing.parse_public_key(self.review_key.with_suffix(".pub").read_text())
-        self.enterContext(patch("tugboat.delegation._host_key", return_value=public))
+        if self.mock_host_key:
+            public = signing.parse_public_key(self.review_key.with_suffix(".pub").read_text())
+            self.enterContext(patch("tugboat.delegation._host_key", return_value=public))
         self.start_cli(KEY)
         time.sleep(0.01)
         (self.ios / "Shop/Fee.swift").write_text("let fees: [String: Int] = [:]\nlet fee = fees[\"cart\"]!\n", encoding="utf-8")

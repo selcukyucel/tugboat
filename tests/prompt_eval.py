@@ -71,6 +71,12 @@ WORKERS = {
     "copilot-cli": "test_offline_workers.OfflineWorkers.test_copilot",
     "copilot-vscode": "test_vscodereview.HeadlessTests.test_signed_reviews_without_editor",
 }
+REPLAYS = {
+    "claude-code": "test_repair_then_interrupted_review_preserves_evidence_and_decision",
+    "codex": "test_codex_replay",
+    "copilot-cli": "test_copilot_cli_replay",
+    "copilot-vscode": "test_copilot_vscode_replay",
+}
 
 
 def validate(data, inventory):
@@ -189,6 +195,8 @@ def evaluate(data, targets, *, workers=False):
     if workers:
         for host in observed.SURFACES:
             yield trial("signed-review", "tug-analyse-code", host, lambda host=host: check(WORKERS[host]))
+            replay_test = "test_taskreport.RepairedReviewTests." + REPLAYS[host]
+            yield trial("repair-replay", "tug-analyse-code", host, lambda name=replay_test: check(name))
 
 
 def summary(rows):
@@ -203,9 +211,10 @@ def summary(rows):
         return {"count": sum(row["outcome"] == outcome for row in measured), "measured": len(measured),
                 "planned": len(selected)}
 
-    workers = [row for row in rows if row["case"] == "signed-review"]
+    workers = [row for row in rows if row["case"] in ("signed-review", "repair-replay")]
     comparable = [r for r in workers if r["outcome"] not in unknown]
-    pairs = [(a, b) for a in comparable for b in comparable if a["host"] < b["host"] and a["trial"] == b["trial"]]
+    pairs = [(a, b) for a in comparable for b in comparable if a["host"] < b["host"]
+             and a["trial"] == b["trial"] and a["case"] == b["case"]]
     variations = {}
     for row in rows:
         variations.setdefault((row["case"], row["host"]), set()).add(row["outcome"])
@@ -295,7 +304,7 @@ def compare(previous, current):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", action="store_true", help="include four scripted worker fixtures")
+    parser.add_argument("--workers", action="store_true", help="include signed reviews and history replay for four hosts")
     parser.add_argument("--repeats", type=int, choices=range(1, 6), default=1)
     parser.add_argument("--previous", type=Path, help="compare an earlier offline JSON report for identical trials")
     options = parser.parse_args()

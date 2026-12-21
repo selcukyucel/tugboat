@@ -195,6 +195,52 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(summary["usage"]["cost_microusd"]["known_total"], 6)
         self.assertNotIn("private-input", json.dumps(report))
 
+    def test_four_host_catalogue_uses_identical_inputs_without_claiming_live_coverage(self):
+        self.plan["hosts"] = {host: dict(binary="/synthetic/tool", model="fixture-1")
+                              for host in live.observed.SURFACES}
+        self.plan["hosts"]["copilot-cli"]["editor"] = "/synthetic/editor"
+        fixtures = live.read_json_file(live.prompt_eval.FIXTURES)
+        answers = {live.taskreport.identity(packet): expected for _, packet, expected in live.cases(fixtures)}
+
+        def scripted(binary, request, mode):
+            skill, decision, findings = answers[live.taskreport.identity(request["input"])]
+            return healthy(binary, request, mode) | dict(
+                answer=dict(skill=skill, decision=decision, findings=findings, writes=0, questions=0),
+                auth="subscription", cost_microusd=None)
+
+        report = live.run(self.plan, approved=True, transport=scripted, max_requests=192)
+        self.assertEqual(report["attempts"], 192)
+        self.assertEqual(report["summary"]["disagreement"], {"different": 0, "pairs": 288})
+        for host in report["hosts"].values():
+            self.assertEqual(host["statuses"], {"passed": 48})
+            self.assertFalse(host["live_pass"])
+            self.assertFalse(host["complete_live_measurements"])
+
+    def test_host_comparison_distinguishes_quality_from_measurement_coverage(self):
+        report = self.simulate(healthy)
+        self.assertFalse(any(row["live_pass"] for row in report["hosts"].values()))
+        rows = report["traces"]
+        results = live.host_comparison(rows, "live")
+        self.assertTrue(results["codex"]["live_pass"])
+        self.assertTrue(results["codex"]["complete_live_measurements"])
+        self.assertEqual(results["copilot-cli"]["attempted"], 0)
+        self.assertFalse(results["copilot-cli"]["live_pass"])
+        self.assertIsNone(results["copilot-cli"]["median_latency_ms"])
+        trial = next(row for row in rows if row["host"] == "codex")
+        trial["cost_microusd"] = None
+        metrics = live.host_comparison(rows, "live")["codex"]
+        self.assertTrue(metrics["live_pass"])
+        self.assertFalse(metrics["complete_live_measurements"])
+        self.assertEqual(metrics["incomplete_usage"], ["cost_microusd"])
+        trial.update(status="failed", failures=["lost-finding"])
+        self.assertFalse(live.host_comparison(rows, "live")["codex"]["live_pass"])
+
+    def test_host_comparison_rejects_mismatched_missing_or_duplicate_packets(self):
+        rows = self.simulate(healthy)["traces"]
+        for changed in (rows[1:], rows + rows[:1], [rows[0] | {"input_digest": "changed"}, *rows[1:]]):
+            with self.assertRaises(DataError):
+                live.host_comparison(changed, "live")
+
     def test_ceiling_reserved_before_invocation(self):
         send = Mock(side_effect=healthy)
         report = self.simulate(send, cap=9)

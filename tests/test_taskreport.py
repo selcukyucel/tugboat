@@ -131,10 +131,35 @@ class RetentionTests(ExpireCase):
 
 
 class RepairedReviewTests(AnalysisCase):
-    def test_repair_then_interrupted_review_preserves_evidence_and_decision(self):
-        from tugboat import prompthistory
+    mock_host_key = False
 
-        self.assertEqual(self.analysis_cli("prepare", "--surface", "claude-code")[0], 0)
+    def test_repair_then_interrupted_review_preserves_evidence_and_decision(self):
+        self.replay_review("claude-code")
+
+    def test_codex_replay(self):
+        self.replay_review("codex")
+
+    def test_copilot_cli_replay(self):
+        self.replay_review("copilot-cli")
+
+    def test_copilot_vscode_replay(self):
+        self.replay_review("copilot-vscode")
+
+    def replay_review(self, host):
+        from tugboat import aitools, delegation, hostfiles, prompthistory
+
+        self.git(self.work, "pull", "--quiet", "--ff-only", "origin", "main")
+        tools = [aitools.agent_entry(host)]
+        if host == "copilot-cli":
+            tools.append(aitools.agent_entry("copilot-vscode"))
+        self.push(delegation.FILE, json.dumps({"schema": "tug.review-hosts/1",
+                                               "hosts": {host: self.review_key.with_suffix(".pub").read_text().strip()}}))
+        self.push(aitools.FILE, json.dumps({"schema": "tug.ai-tools/1", "agent_tools": tools,
+                                           "models": [], "mcp_servers": []}))
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.checks_ran()
+
+        self.assertEqual(self.analysis_cli("prepare", "--surface", host)[0], 0)
         self.assertEqual(self.analysis_cli("record", review=self.review(findings=[FINDING]))[0], 0)
         first = next(item for item in self.mine() if item.get("report") == "analysis")
         self.assertEqual(first["status"], "failed")
@@ -147,7 +172,7 @@ class RepairedReviewTests(AnalysisCase):
         self.git(self.ios, "add", "Shop/Fee.swift")
         self.git(self.ios, "commit", "--quiet", "-m", "Handle missing fee")
         self.checks_ran()
-        self.assertEqual(self.analysis_cli("prepare", "--surface", "claude-code")[0], 0)
+        self.assertEqual(self.analysis_cli("prepare", "--surface", host)[0], 0)
         partial = self.review(complete=False, reason="Interrupted", findings=[FINDING | {"title": "Missing regression test"}])
         self.assertEqual(self.analysis_cli("record", review=partial, sign=False)[0], 0)
         last = next(item for item in self.mine() if item.get("report") == "analysis" and item["id"] != first["id"])
@@ -159,8 +184,17 @@ class RepairedReviewTests(AnalysisCase):
         (folder / "report.html").unlink()
         self.assertEqual(self.tug(self.ios, "task", "report", KEY)[0], 0)
         text = (folder / "report.html").read_text()
+        self.assertNotEqual(first["commit"], last["commit"])
+        skills = hostfiles.CODEX_SKILLS if host == "codex" else hostfiles.SKILLS_FOLDER
+        reviewer = ".codex/agents/reviewer.toml" if host == "codex" else ".claude/agents/reviewer.md"
         for report in (first, last):
             snapshot = prompthistory.replay(folder, report)
+            self.assertEqual(snapshot["surface"], host)
+            for name, path in (("reviewer", reviewer), ("tug-analyse-code", f"{skills}/tug-analyse-code/SKILL.md")):
+                prompt = snapshot["prompts"][name]
+                self.assertEqual(prompt["path"], path)
+                self.assertEqual(prompt["status"], "matched")
+                self.assertGreater(prompt["contract"]["version"], 0)
             self.assertIn(taskreport.identity(snapshot), text)
             self.assertIn(report["commit"], text)
             self.assertIn(report["id"], text)
@@ -170,4 +204,7 @@ class RepairedReviewTests(AnalysisCase):
         self.assertIn("fix-findings", text)
         self.assertEqual([item["choice"]["selected"] for item in self.mine() if item.get("choice")], ["fix-findings"])
         self.assertEqual(self.tug(self.ios, "task", "report", KEY, "--run", last["id"])[0], 0)
-        self.assertIn("agents/reviewer.md", (folder / "selected.html").read_text())
+        selected = (folder / "selected.html").read_text()
+        for value in ("Prompt host", host, reviewer, "agents/reviewer.md", "Missing regression test", "untested"):
+            self.assertIn(value, selected, value)
+        self.assertNotIn("0.021 GBP", selected)

@@ -2,6 +2,8 @@
 
 import json
 import os
+from pathlib import Path
+import sys
 from unittest.mock import patch
 
 import prompt_eval
@@ -9,6 +11,7 @@ import prompt_probes
 import prompt_selection
 from test_guidance import GuidanceTests
 from tugboat import hostfiles, promptcontracts
+from tugboat.address import parse_team_repo_address
 from tugboat.strict_json import read_json_file
 
 
@@ -86,6 +89,26 @@ def compare():
             raise RuntimeError("Fixture cleanup failed")
 
 
+def comparison_table(report):
+    """Keep the published figures tied to the same fixture as the CI safety checks."""
+    team = parse_team_repo_address("git@github.com:acme/team.git")
+
+    def column(row, render):
+        return (f"{len(render(team).split()):,}",
+                *(f"{row['words'][key]:,}" for key in ("discussion", "small_fix", "multi_repo", "recovery")),
+                f"{row['correct_routes']}/{row['routes']}", f"{row['missed_findings']}/1",
+                f"{row['false_passes']}/1", row["cli_questions"])
+
+    labels = ("Static instructions before team content, words", "Discussion, words", "Small UI fix, words",
+              "iOS and Android feature, words", "Recovery, words", "Correct routes", "Missed findings",
+              "False passes", "Unexpected CLI questions")
+    default = column(report["default"], hostfiles.pointer_text)
+    compact = column(report["on_demand"], hostfiles.compact_pointer)
+    lines = ["| Offline measurement | Default | On demand |", "|---|---:|---:|"]
+    lines.extend(f"| {label} | {a} | {b} |" for label, a, b in zip(labels, default, compact, strict=True))
+    return "\n".join(lines)
+
+
 def passed(report):
     for row in report.values():
         if (row["correct_routes"] != row["routes"] or row["routes"] == 0 or row["missed_findings"]
@@ -98,4 +121,10 @@ def passed(report):
 if __name__ == "__main__":
     report = compare()
     print(json.dumps(report, indent=2))
+    table = comparison_table(report)
+    guide = Path(__file__).resolve().parents[1] / "docs" / "prompt-evaluation.md"
+    if table not in guide.read_text(encoding="utf-8"):
+        print("Update the offline comparison in docs/prompt-evaluation.md after reviewing the changes.", file=sys.stderr)
+        print(table, file=sys.stderr)
+        raise SystemExit(1)
     raise SystemExit(0 if passed(report) else 1)
