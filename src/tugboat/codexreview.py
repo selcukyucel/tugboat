@@ -36,12 +36,21 @@ def _thread(response, folder, model):
     return thread["id"]
 
 
+class _ClosedStream(DataError):
+    pass
+
+
 def _turn(receive, thread, turn, packet):
     """Check the event sequence as well as the terminal summary, which can omit tools."""
     started = supplied = False
     active = answer = None
     while True:
-        method, params = receive()
+        try:
+            method, params = receive()
+        except _ClosedStream as error:
+            if answer:
+                raise reviewworker.Interrupted(require_object(parse_json(answer["text"]), "interrupted review")) from error
+            raise
         if params.get("threadId", thread) != thread or params.get("turnId", turn) != turn:
             raise DataError("Codex changed the review thread or turn.")
         if method in _INFO:
@@ -106,7 +115,9 @@ def _exchange(server, folder, model, instructions, packet):
         while True:
             line = server.stdout.readline(remaining + 1)
             remaining -= len(line)
-            if remaining < 0 or not line:
+            if not line:
+                raise _ClosedStream("Codex timed out or stopped.")
+            if remaining < 0:
                 raise DataError("Codex timed out, stopped or exceeded the review output limit.")
             event = require_object(parse_json(line.decode()), "Codex event")
             if "id" in event:

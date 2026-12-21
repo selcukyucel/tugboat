@@ -62,7 +62,7 @@ def initial(repo, address, state, now, view, surface):
     files = reviewplan.changed_files(repo, base, view.commit)
     plan = reviewplan.evaluate(address, files, candidate=(repo, base, view.commit))
     scope = snapshot(repo, address, state, now, view.commit, base, plan, view.reports, files, initial_host=surface)
-    return request(repo, address, scope, surface)
+    return {**request(repo, address, scope, surface), "review_request": pending["request"]}
 
 
 def snapshot(repo, address, state, now, commit, base, plan, reports, files, *, initial_host=None):

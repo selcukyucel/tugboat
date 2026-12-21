@@ -161,7 +161,7 @@ The secret scan can miss sensitive data.
 4. Map each required role to its authenticated actor ID in `actors`.
 5. Build the initial scope from the host's checks, approved definitions and policy.
 6. Run the reviewer and any required security reviewer before recording acceptance.
-7. Submit the reviewer's returned JSON to the normal analysis recording step.
+7. Submit the original response with its [signed confirmation](#code-review-evidence).
 8. Confirm the original criteria and record the acceptance report.
 9. Run the acceptance verifier with the completed scope.
 10. Call `supervisor.observation(snapshot, analysis_report)` with the final snapshot and the recorded analysis object.
@@ -171,7 +171,7 @@ The secret scan can miss sensitive data.
 Run `tug analysis prepare --surface HOST` after the checks.
 Run `tug analysis delegation --surface HOST --initial` to inspect the initial scope.
 The host must compare the scope with its own records before dispatch.
-The initial scope cannot produce a receipt or approval.
+The initial scope cannot produce the final delegation receipt or approval.
 Use `tug analysis delegation --surface HOST` after recording the analysis and acceptance reports.
 
 The initial scope uses the snapshot fields for team, task, repo, host, base, candidate, revision, roles, definitions, checks and evidence.
@@ -565,3 +565,46 @@ Leaving the code unchanged preserves the verdicts.
 
 Use the host identifier in place of `HOST`.
 The task report lists the original invocation IDs. Rechecking a receipt adds no usage or cost.
+
+## Code review evidence
+
+Each replacement worker must use the same private, persistent `TUG_HOME` on the supervisor machine.
+Tugboat reserves each role before dispatch in `review-worker/attempts.sqlite`.
+A timeout consumes the reservation. Use `tug analysis prepare --fresh --surface HOST` for a new review.
+Independent machines need a common dispatch service to prevent duplicate work across machines.
+
+1. Update the team reviewer from [the starter definition](../src/tugboat/starter/agents/reviewer.md).
+2. Run `tug analysis prepare --surface HOST` after the candidate checks.
+3. Give the supervisor the initial scope, including `review_request`.
+4. Compare that scope with the host's own evidence.
+5. Run the reviewer once.
+6. Send `supervisor.confirmation()` through the authenticated private channel to the publisher.
+7. Call `reviewhost.confirm_review(root, team, surface, statement)` inside the publisher account.
+8. Return the signed JSON to the supervisor.
+9. Save the original response and parsed confirmation together as `.tugboat/analysis/review.json`.
+10. Run `tug analysis record --file .tugboat/analysis/review.json`.
+
+Never expose the confirmation signing function to the client.
+Only the authenticated supervisor can supply the statement. Keep the private key on the publisher.
+The following example runs on the supervisor after the publisher returns its signed JSON.
+The variable `response` holds the original object from `supervisor.run(...)`.
+
+```python
+envelope = {"response": response, "proof": json.loads(signed_confirmation)}
+```
+
+The confirmation binds the request and response digests, team, repository, host and reviewer identity.
+Tugboat verifies the signature with the approved host key before completion and reuse.
+The final delegation receipt still requires all applicable roles and their original evidence.
+
+If the worker stops before confirmation, submit the original response alone.
+A response can say `complete` even when the host did not confirm completion.
+Tugboat keeps its findings and records an untested or blocked outcome.
+Use `--blocked` alone only when no valid response exists.
+A truncated diff alone cannot support full coverage. A tool-free worker cannot claim file reads.
+
+Reports 18 and 19 support team contracts 1 and 2 respectively.
+The `review` field stores the request, accepted response, SHA-256 digest and any signed confirmation.
+The validator rejects possible secrets. Never put secret values in evidence.
+The ordered reviewer findings precede additional findings from local checks.
+Legacy reports retain their original fields. Missing confirmation prevents automatic reuse.

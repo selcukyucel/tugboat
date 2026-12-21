@@ -2127,7 +2127,7 @@ def _configure_analysis(parser: argparse.ArgumentParser) -> None:
     prepare.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
     prepare.add_argument("--surface", choices=sorted(formats.SURFACES), help="check the reviewer for this host")
     prepare.add_argument("--fresh", action="store_true", help="prepare a new code review even when the previous analysis is current")
-    record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Record the reviewer agent's report, as JSON on standard input or in a file: complete, files_reviewed, findings, reason. Only a complete review of every changed file, of the same candidate, in time, can be passed.")
+    record = actions.add_parser("record", help="record the reviewer's report, after Tugboat's own checks", description="Supply JSON on standard input or in a file. For a completed review, supply response and proof from the approved host. A raw tug.review-response/1 preserves findings without confirming completion.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file, or - for standard input (the default)")
     record.add_argument("--blocked", metavar="REASON", help="record that the review could not run, and why, instead of a report")
     record.add_argument("--key", metavar="KEY")
@@ -2237,12 +2237,11 @@ def _analysis(args: argparse.Namespace) -> int:
             print("Remote feature flags to verify:")
             for line in prepared.feature_flags:
                 print(f"  {line}")
-        print(f"Hand both to the reviewer agent, in a context of its own. Then record its report with `tug analysis record` within {analysis.LIMIT_MINUTES} minutes.")
+        print(f"Give .tugboat/analysis/request.json and the diff to the reviewer agent, in a context of its own. Then record its report with `tug analysis record` within {analysis.LIMIT_MINUTES} minutes.")
         return EXIT_OK
     if (args.session is None) != (args.surface is None):
         raise TugError("give --session and --surface together, or neither.")
     pending = analysis.read_pending(repo)
-    reviewed = None
     if pending and args.surface and pending.get("review_surface", args.surface) != args.surface:
         raise TugError("The review was prepared for another host. Run `tug analysis prepare` for this host first.")
     if args.blocked:
@@ -2251,15 +2250,15 @@ def _analysis(args: argparse.Namespace) -> int:
         try:
             text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
             given = parse_json(text)
+            if not pending:
+                raise DataError("No active review. Run `tug analysis prepare` first.")
             verdict = analysis.judge(repo, given, pending)
-            if pending and isinstance(given, dict) and verdict.status != "blocked":
-                reviewed = given["files_reviewed"]
         except (OSError, UnicodeDecodeError) as error:
             raise TugError(f"the review could not be read: {error}") from error
         except DataError as error:
             raise TugError(f"the review was not recorded: {error}") from error
     try:
-        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface, pending=pending, reviewed=reviewed))
+        print(analysis.record(repo, address, verdict, key=args.key, session=args.session, surface=args.surface, pending=pending))
     except DataError as error:
         raise TugError(f"the review was not recorded: {error}") from error
     return EXIT_ERROR if verdict.feature_flag_blocked else EXIT_OK

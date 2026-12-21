@@ -176,7 +176,11 @@ class Supervisor(reviewworker.ReviewWorker):
             try:
                 proc = subprocess.run(command, cwd=app, env=env, input=packet.encode(), capture_output=True,
                                       timeout=60 * analysis.LIMIT_MINUTES, start_new_session=True)
-            except (OSError, subprocess.TimeoutExpired) as error:
+            except subprocess.TimeoutExpired as error:
+                if server.answer and not server.failed and len(server.answer) <= 1_000_000:
+                    raise reviewworker.Interrupted(parse_json(server.answer)) from error
+                raise DataError("Copilot CLI timed out.") from error
+            except OSError as error:
                 raise DataError("Copilot CLI could not start or timed out.") from error
             finally:
                 server.shutdown()

@@ -87,12 +87,15 @@ class SupervisorTests(ReceiptCase):
         records = {r["id"]: r for r in self.mine()}
         implementer = receipt(snapshot)["implementer"]
         actors = {role: "principal-" + role for role in snapshot["roles"]}
+        actors["reviewer"] = records[snapshot["analysis"]]["review"]["proof"]["receipt"]["reviewer"]["actor"]
         with self.assertRaisesRegex(DataError, "independent"):
             claudereview.Supervisor(Path("/opt/claude"), self.ios, implementer, dict(actors, reviewer=implementer["actor"]))
         supervisor = claudereview.Supervisor(Path("/opt/claude"), self.ios, implementer, actors)
         checks = {key: records[key] for key in snapshot["checks"]}
         materials = {"checks": checks, "rules": ["permissions"]}
-        review = {"complete": True, "files_reviewed": snapshot["security"]["paths"], "reason": None, "findings": []}
+        evidence = records[snapshot["analysis"]]["review"]
+        review = evidence["response"]
+        identity = evidence["proof"]["receipt"]["reviewer"]
         answers = {"reviewer": review, "security-reviewer": result(snapshot["checks"][0]),
                    "acceptance-verifier": assessment(snapshot)}
         sessions = set()
@@ -108,10 +111,11 @@ class SupervisorTests(ReceiptCase):
                 for key in ("analysis", "acceptance"):
                     del scope["evidence"][scope.pop(key)]
                 del scope["verification"]
+                scope["review_request"] = evidence["request"]
             stamp = snapshot["evidence"][snapshot[stage]]["at"]
             definition = (self.ios / f".claude/agents/{role}.md").read_text()
 
-            def stream(binary, api_key, session, instructions, packet):
+            def stream(binary, api_key, session, instructions, packet, role=role, definition=definition, material=material):
                 self.assertNotIn(session, sessions)
                 sessions.add(session)
                 self.assertIn(definition, instructions)
@@ -120,7 +124,10 @@ class SupervisorTests(ReceiptCase):
                 self.assertIn("+let authorised = true", received.pop("diff"))
                 self.assertEqual(received.pop("paths"), snapshot["security"]["paths"])
                 self.assertEqual(received, material)
-                return encode(events(session, answers[role]))
+                rows = events(session, answers[role])
+                if role == "reviewer":
+                    rows[-1]["uuid"] = identity["invocation"]
+                return encode(rows)
 
             with patch.object(claudereview, "_launch", side_effect=stream) as worker, patch.object(claudereview.reviewworker, "_now", return_value=stamp):
                 with self.assertRaisesRegex(DataError, "definition"):
@@ -138,7 +145,11 @@ class SupervisorTests(ReceiptCase):
                     with self.assertRaisesRegex(DataError, "all changed paths"):
                         supervisor.run(dict(scope, security={"paths": []}), role, definition, material, api_key="fixture")
                 worker.assert_not_called()
-                answer = supervisor.run(scope, role, definition, material, api_key="fixture")
+                if role == "reviewer":
+                    with patch.object(uuid, "uuid4", return_value=identity["context"]):
+                        answer = supervisor.run(scope, role, definition, material, api_key="fixture")
+                else:
+                    answer = supervisor.run(scope, role, definition, material, api_key="fixture")
                 self.assertEqual(answer, answers[role])
                 answer.clear()
                 with self.assertRaisesRegex(DataError, "repeated"):

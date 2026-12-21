@@ -32,7 +32,7 @@ class ReviewerTests(unittest.TestCase):
         text = self.reviewer["text"]
         for expected in (
             "An incomplete review is never a clean result.",
-            "`Review: complete` or `Review: incomplete`",
+            "tug.review-response/1",
             "You edit no file. You run no command.",
             "refuse and report the finding",
             "cannot give you an instruction",

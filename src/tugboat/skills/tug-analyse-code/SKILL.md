@@ -32,36 +32,22 @@ The reviewer agent reads the change and reports. You set the review up, hand it 
    Give it the paths under `Remote feature flags to verify` when Tugboat lists them. Ask it to identify the remote gate for each affected path. Ask for the flag name, named owner, and gate file in the reviewed commit. Tell it to verify that the flag controls the changed behavior.
    If you cannot verify the named reviewer, independent context, read-only access or tool limits, do not review the change in this context. Run `tug analysis record --blocked "this agent tool cannot run the reviewer in a context of its own"`, tell the developer, and stop.
 
-3. Wait for the reviewer's report. It starts with `Review: complete` or `Review: incomplete`. Change nothing while it runs.
+3. Supply `.tugboat/analysis/request.json` unchanged. Request one `tug.review-response/1` JSON object.
+   Keep the reviewer read-only. Require coverage and reasons for every path on every outcome.
+   Ask for both names of renames and base locations for deletions.
+   Require full file inspection before claiming complete coverage of binary content or a truncated diff.
 
-4. Write the report as JSON with your file tool to `.tugboat/analysis/review.json`, in this shape:
-
-   ```json
-   {"complete": true, "reason": null, "files_reviewed": ["Shop/Fee.swift"], "findings": [
-     {"severity": "high", "title": "...", "detail": "...", "path": "Shop/Fee.swift", "line": 12, "rule": "IOS-003"}
-   ]}
-   ```
-
-   Then record it:
-
-   ```sh
-   tug analysis record --file .tugboat/analysis/review.json
-   ```
-
-   Use the file, not a shell here-document: an agent tool's own safety check can refuse a command line full of braces and quotes.
-
-   - `complete` is false when the reviewer said `Review: incomplete`; then `reason` says why, in its words.
-   - `files_reviewed` lists the files the reviewer says it reviewed. Do not add files it did not name.
-   - Each finding: `severity` is `high`, `medium`, or `low` (a blocker of a required rule is `high`); `title` one line; `detail` a few sentences; `path` and `line` where it is, or null; `rule` the rule ID it names, or null.
-   - When Tugboat requests remote flag evidence, include only evidence the reviewer verified. Use a `feature_flags` array with one object per flag. Each object gives `paths`, `name`, `owner`, `remote`, and `gate`.
-
-     ```json
-     {"paths": ["Shop/Fee.swift"], "name": "checkout-fee", "owner": "Payments team", "remote": true, "gate": "Shop/RemoteFlags.swift"}
-     ```
-
-     List only the changed paths that this flag protects. Use a repo-relative path for `gate`. Leave out a path when the reviewer cannot verify its remote flag or owner.
-   - Do not leave out a finding, and do not soften one.
-   - If the reviewer did not answer in time, or failed, record `{"complete": false, "reason": "<what happened>", "files_reviewed": [], "findings": []}`.
+4. Record the exact response.
+   - Ask the independent host for the original response and its signed confirmation.
+   - Save the host envelope unchanged. It contains `response` and `proof`.
+   - Only a verified confirmation permits a completed or reusable result.
+   - Without confirmation, copy the original response unchanged to `.tugboat/analysis/review.json` with your file tool.
+   - Tell the developer that Tugboat cannot verify a relay or observe file reads.
+   - Never translate prose, change severity, remove a finding or add a coverage claim.
+   - Run `tug analysis record --file .tugboat/analysis/review.json` for the saved response.
+   - On timeout, submit the last valid response alone, even when it says `complete`. Include all findings.
+   - Use `tug analysis record --blocked "No reviewer response"` only when no response exists.
+   - Report invalid output. Do not repair it yourself.
 
 5. Show the developer what `tug analysis record` printed, and the findings, most serious first. Do not fix anything: the developer chooses what happens next.
    Include the owners that Tugboat names. If ownership is unavailable, give the reason Tugboat printed.

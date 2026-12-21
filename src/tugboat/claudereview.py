@@ -20,7 +20,7 @@ _OPTIONS = ("-p", "--bare", "--restricted", "--disable-slash-commands", "--stric
             "--tools", "", "--no-session-persistence", "--output-format", "stream-json", "--verbose")
 
 
-def _result(stream, session):
+def _result(stream, session, *, interrupted=False):
     """Accept only one tool-free turn from this session, with a matching final message."""
     initialized = False
     text = final = None
@@ -52,6 +52,8 @@ def _result(stream, session):
             final = (event["uuid"], require_object(parse_json(text), "review result"))
         else:
             raise DataError("Unrecognized or out-of-order Claude Code event.")
+    if interrupted and text:
+        raise reviewworker.Interrupted(require_object(parse_json(text), "interrupted review"))
     if not final:
         raise DataError("Claude Code did not finish the review.")
     return final
@@ -69,7 +71,14 @@ def _launch(binary, api_key, session, instructions, packet):
                 input=packet.encode(), cwd=folder, env=env, capture_output=True,
                 timeout=60 * analysis.LIMIT_MINUTES, start_new_session=True,
             )
-        except (OSError, subprocess.TimeoutExpired) as error:
+        except subprocess.TimeoutExpired as error:
+            if error.stdout and len(error.stdout) <= 2_000_000:
+                try:
+                    _result(error.stdout.decode("utf-8"), session, interrupted=True)
+                except UnicodeDecodeError:
+                    pass
+            raise DataError("The Claude Code worker timed out.") from error
+        except OSError as error:
             raise DataError("The Claude Code worker failed to start or timed out.") from error
     if proc.returncode or len(proc.stdout) > 2_000_000:
         raise DataError("The Claude Code worker failed or exceeded the output limit.")

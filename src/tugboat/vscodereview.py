@@ -80,13 +80,19 @@ class Supervisor(reviewworker.ReviewWorker):
             env = {key: os.environ[key] for key in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "LANG", "SystemRoot")
                    if key in os.environ}
             env.update(HOME=str(root), TMPDIR=str(root), PATH=os.defpath)
+            interrupted = False
             try:
                 subprocess.run(_command(self.binary, root), cwd=root, env=env, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
                                timeout=60 * analysis.LIMIT_MINUTES, check=True)
+            except subprocess.TimeoutExpired:
+                interrupted = True
             except (OSError, subprocess.SubprocessError) as error:
                 raise DataError("The VS Code review process failed or timed out.") from error
             output = root / "response.json"
             if output.is_symlink() or not output.is_file():
                 raise DataError("VS Code closed without a verified review.")
-            return _result(read_json_file(output, max_bytes=2_000_000), request)
+            result = _result(read_json_file(output, max_bytes=2_000_000), request)
+            if interrupted:
+                raise reviewworker.Interrupted(result[2])
+            return result
