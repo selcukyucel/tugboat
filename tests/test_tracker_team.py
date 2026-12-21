@@ -58,6 +58,7 @@ class FieldTests(unittest.TestCase):
         self.assertIn("Sprint: Iteration", trackercheck.discover(GITHUB, data))
         ok, report = trackercheck.diagnose(GITHUB, {**CHECK, "tracker": "github-projects", "scopes": [{**ACCESS, "scope": REPO}]})
         self.assertFalse(ok)
+        self.assertIn("Partial report", report)
         self.assertIn("acme/shop-android: unverified", report)
 
 

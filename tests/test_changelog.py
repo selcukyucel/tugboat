@@ -34,8 +34,8 @@ def answers():
             release("release/1.0", "2026-11-27T18:00:00Z"),
             release("v2.0-rc.1", "2026-12-03T11:00:00Z", prerelease=True),
         ]],
-        "commits/tags/release%2F1.0": {"sha": BASE},
         "commits/tags/v2.0": {"sha": HEAD},
+        "commits/tags/release%2F1.0": {"sha": BASE},
         COMPARE: [{"status": "ahead", "behind_by": 0, "total_commits": 2,
                    "commits": [{"sha": DIRECT, "commit": {"message": "Keep the fee visible (SHOP-123)\n\nFixes #42"}}]},
                   {"commits": [{"sha": HEAD, "commit": {"message": "Calculate the fee (#9)"}}]}],
@@ -99,6 +99,30 @@ class CollectTests(unittest.TestCase):
         self.assertEqual([entry["changes"] for entry in releases], [None, None])
         self.assertIn("did not return the full comparison", releases[0]["note"])
         self.assertIn("no earlier published release", releases[1]["note"])
+
+    def test_repeated_story_across_releases_has_one_mapping(self):
+        github = GitHub()
+        newer = "d" * 40
+        github.responses["releases?per_page=100"][0].append(release("v2.0.1", "2026-12-11T20:00:00Z"))
+        github.responses["commits/tags/v2.0.1"] = {"sha": newer}
+        github.responses[f"compare/{HEAD}...{newer}?per_page=100"] = [
+            {"status": "ahead", "behind_by": 0, "total_commits": 1,
+             "commits": [{"sha": newer, "commit": {"message": "Fix SHOP-123"}}]}]
+        github.responses["pulls/99"] = {"title": "SHOP-999", "merged_at": "2026-12-10T00:00:00Z"}
+        data = self.collect(github)
+        text = changelog.render(data, [{"key": "SHOP-123", "title": "Delivery", "url": "https://acme.test/browse/SHOP-123"}])
+        self.assertEqual(text.count("Delivery"), 1)
+        self.assertNotIn("SHOP-999", text)
+        self.assertNotIn("pulls/99", github.called)
+        for sha in (HEAD, newer):
+            self.assertIn(sha, text)
+
+    def test_unavailable_comparison_retains_revision(self):
+        github = GitHub()
+        github.responses[COMPARE] = GitError("gh", "HTTP 403")
+        text = changelog.render(self.collect(github), [])
+        self.assertIn(HEAD, text)
+        self.assertIn("HTTP 403", text)
 
     def test_identical_tags_are_distinct_from_a_failed_read(self):
         github = GitHub()

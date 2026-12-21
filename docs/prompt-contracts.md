@@ -217,3 +217,35 @@ Exports omit automatic observations and the story title. The secret scanner reje
 Review the selected text for private details before sharing.
 
 Run `PYTHONPATH=src:tests python -m unittest test_candidate_trace test_checkpoint test_qapack test_reportpage` from the repository root.
+
+## Report scope and freshness
+
+Keep the public skill names stable. The entry files select the operation before the agent reads remote data.
+The manifest covers each reference separately. Check the installed references when you change routing.
+
+| Operation | Evidence boundary |
+|---|---|
+| Progress and overlap | Local task history only. Missing history limits the result. |
+| Changes and discussion | Compare one key with its local baseline. Incomplete comment pages cannot replace the baseline. |
+| Sprint and stand-up | One account and board per input. Use the same timezone for Git and tracker days. |
+| Release | Include all owners and unassigned work. Bind approval, checks and QA to each candidate. |
+| Setup | Field discovery reads one scope. Only full checks combine host observation with tracker diagnostics. |
+| Change log | Compare stable tags. Deduplicate the story index while retaining each commit’s references. |
+
+Contracts 1 and 2 write pull request schemas `tug.report/22` and `tug.report/23`.
+The report stores the observation time in `at`. Omission of `observed_at` uses the local recording time.
+The common `commit` applies to every retained check. Reject input for another head.
+Each check records its source (`run` or `status`) and positive attempt number.
+The connection must verify both sources and read the head again before recording.
+Older records remain readable. Never infer an attempt number from an older record.
+
+Compare incoming attempts with retained history for the same task, repository, PR, commit, source and check name.
+A later observation may complete a pending attempt. It cannot replace that attempt with a lower number.
+An unreadable observation cannot reset the previous attempt number.
+
+The release report checks the latest linked PR for each story and repository.
+A different head invalidates the candidate comparison. Missing, blocked, failed or unfinished local checks contradict a supplied pass.
+Only a new matching observation resolves that conflict. A local pass alone supplies no approval or QA result.
+For sprint calculations, omit the budget and sprint end when the board is unknown. Keep verified issue dates.
+
+Run `PYTHONPATH=src:tests python -m unittest test_pullrequest test_storyreport test_changelog test_tracker_team test_planning test_promptcontracts` for offline regression checks.

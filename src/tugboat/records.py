@@ -72,9 +72,10 @@ EXCEPTION_VERSION = {1: 14, 2: 15}
 EVIDENCE_VERSION = {1: 16, 2: 17}
 REVIEW_VERSION = {1: 18, 2: 19}
 HANDOFF_VERSION = {1: 20, 2: 21}
+PR_VERSION = {1: 22, 2: 23}
 DETAILED_REPORTS = set(EVIDENCE_VERSION.values()) | set(HANDOFF_VERSION.values())
 # The newest schema number this tool reads, for each kind.
-VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(HANDOFF_VERSION.values())}
+VERSIONS: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: max(PR_VERSION.values())}
 # The first schema number of each kind that belongs to team repo contract version 2.
 CONTRACT_2: dict[str, int] = {**dict.fromkeys(KINDS, 2), REPORT: 3}
 # The schema number this tool writes. A report of a kind that came later is written with a higher number,
@@ -129,6 +130,8 @@ class NewerSchema(DataError):
 
 def write_schema(kind: str, contract: int, report: str | None = None) -> str:
     """The schema a record of this kind is written with, in a team repo of this contract version."""
+    if kind == REPORT and report == PULL_REQUEST:
+        return schema_name(kind, PR_VERSION[contract])
     if kind == REPORT and report == QA_PACK:
         return schema_name(kind, HANDOFF_VERSION[contract])
     if kind == REPORT and report == ACCEPTANCE:
@@ -223,7 +226,7 @@ def _contract(record: Mapping[str, Any]) -> int:
     kind, version = schema_of(record)
     if version > VERSIONS[kind]:
         raise NewerSchema(kind, version)
-    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1], REVIEW_VERSION[1], HANDOFF_VERSION[1]):
+    if kind == REPORT and version in (OWNERSHIP_REPORT_VERSION[1], QUESTION_VERSION[1], DECISION_VERSION[1], ASSUMPTION_VERSION[1], WATCHED_VERSION[1], EXCEPTION_VERSION[1], EVIDENCE_VERSION[1], REVIEW_VERSION[1], HANDOFF_VERSION[1], PR_VERSION[1]):
         return 1
     return 2 if version >= CONTRACT_2[kind] else 1
 
@@ -688,16 +691,25 @@ def _pull_request(record: Mapping[str, Any], label: str) -> dict[str, Any]:
     if f"{found.group(1)}/{found.group(2)}".lower() != str(record["repo"]).lower():
         raise DataError(f"{label} pull_request is in {found.group(1)}/{found.group(2)}, and the record is about {record['repo']}")
     checks = []
+    detailed = schema_of(record)[1] in PR_VERSION.values()
+    fields = {"name", "status", "conclusion", "url"}
+    if detailed:
+        fields.update({"source", "attempt"})
     for index, raw in enumerate(require_list(record["ci_checks"], f"{label} ci_checks", maximum=200)):
         check_label = f"{label} ci_checks[{index}]"
         check = require_object(raw, check_label)
-        require_exact_fields(check, required=frozenset({"name", "status", "conclusion", "url"}), label=check_label)
+        require_exact_fields(check, required=frozenset(fields), label=check_label)
         checks.append({
             "name": _line(check["name"], f"{check_label} name", 200),
             "status": require_choice(check["status"], f"{check_label} status", RESULT_STATUSES),
             "conclusion": _line(check["conclusion"], f"{check_label} conclusion", 40),
             "url": _optional(check["url"], _link, f"{check_label} url"),
         })  # fmt: skip
+        if detailed:
+            checks[-1].update(
+                source=require_choice(check["source"], "check source", frozenset({"run", "status"})),
+                attempt=require_int(check["attempt"], "check attempt", minimum=1, maximum=2**63 - 1),
+            )
     return {
         "pull_request": {
             "number": number,
@@ -816,6 +828,8 @@ def validate_report(data: object) -> dict[str, Any]:
     fields, check = _REPORTS[kind]
     label = f"{kind} report"
     _, version = schema_of(record)
+    if version in PR_VERSION.values() and kind != PULL_REQUEST:
+        raise DataError("Only pull requests can use the check attempt schema.")
     has_review = version in REVIEW_VERSION.values()
     has_ownership = has_review or version in OWNERSHIP_REPORT_VERSION.values()
     if has_review:

@@ -16,13 +16,13 @@ PR = {
     "head_sha": HEAD,
     "head_branch": "feat/fee",
     "base_branch": "main",
-    "checks": [
+    "checks": [dict(check, head_sha=HEAD, attempt=1) for check in (
         {"name": "build", "status": "completed", "conclusion": "success", "url": "https://github.com/acme/shop-ios/actions/runs/1"},
         {"name": "unit tests", "status": "completed", "conclusion": "failure"},
         {"name": "ci/lint", "state": "error"},
         {"name": "ui tests", "status": "in_progress"},
         {"name": "danger", "status": "completed", "conclusion": "skipped"},
-    ],
+    )],
 }
 
 
@@ -65,7 +65,7 @@ class RecordTests(StartCase):
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn(f"Recorded pull request #12 (open) for {KEY}, at its head {HEAD[:12]}: checks failed. Tugboat opened, changed, and pushed nothing.", out)
         (report,) = self.stored()
-        self.assertEqual((report["schema"], report["commit"], report["branch"]), ("tug.report/2", HEAD, "feat/fee"))
+        self.assertEqual((report["schema"], report["commit"], report["branch"]), ("tug.report/22", HEAD, "feat/fee"))
         self.assertEqual([(item["name"], item["status"], item["conclusion"]) for item in report["ci_checks"]], [
             ("build", "passed", "success"), ("unit tests", "failed", "failure"), ("ci/lint", "blocked", "error"), ("ui tests", "untested", "in_progress"), ("danger", "untested", "skipped"),
         ])  # fmt: skip
@@ -77,6 +77,52 @@ class RecordTests(StartCase):
         # Nothing in the app repo changed, and nothing was pushed or published.
         self.assertEqual(self.git(self.ios, "status", "--porcelain"), status_before)
         self.assertEqual(self.git(self.remote, "branch", "--list", "records"), "")
+
+    def test_force_push_and_rerun_keep_only_current_attempts(self):
+        green = PR["checks"][0]
+        self.assertEqual(self.record({**PR, "checks": [green]})[0], 0)
+        new_head = "b" * 40
+        pushed = {**PR, "head_sha": new_head}
+        code, _, err = self.record({**pushed, "checks": [green]})
+        self.assertEqual(code, 1)
+        self.assertIn("check head_sha differs", err)
+        pending = {**green, "head_sha": new_head, "attempt": 2, "status": "queued"}
+        status = {"head_sha": new_head, "name": "build", "attempt": 10, "state": "pending"}
+        checks = [pending, {**green, "head_sha": new_head}, status, {**status, "attempt": 8, "state": "success"}]
+        code, out, err = self.record({**pushed, "checks": checks})
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("checks untested", out)
+        shown = self.tug(self.ios, "pr", "show")[1]
+        self.assertIn("run build attempt 2: queued", shown)
+        self.assertIn("status build attempt 10: pending", shown)
+        self.assertNotIn("passed", shown)
+        self.assertNotIn(HEAD[:12], shown)
+        earlier = min(r["at"] for r in self.stored())
+        self.assertEqual(self.record({**PR, "observed_at": earlier})[0], 1)
+
+    def test_later_read_cannot_restore_superseded_run_or_status(self):
+        green = PR["checks"][0]
+        status = {"name": "build", "state": "success", "head_sha": HEAD, "attempt": 8}
+        queued = {**green, "attempt": 2, "status": "queued", "conclusion": None}
+        self.assertEqual(self.record({**PR, "checks": [green]})[0], 0)
+        self.assertEqual(self.record({**PR, "checks": [queued, {**status, "attempt": 9, "state": "pending"}]})[0], 0)
+        for stale in (green, status):
+            code, _, err = self.record({**PR, "checks": [stale]})
+            self.assertEqual(code, 1)
+            self.assertIn("Stale check attempt", err)
+        self.assertIn("attempt 2: queued", self.tug(self.ios, "pr", "show")[1])
+        self.assertEqual(self.record({**PR, "checks": [], "checks_error": "403"})[0], 0)
+        self.assertEqual(self.record({**PR, "checks": [green]})[0], 1)
+        self.assertEqual(self.record({**PR, "checks": [{**green, "attempt": 2}, {**status, "attempt": 10}]})[0], 0)
+        self.assertIn("2 passed", self.tug(self.ios, "pr", "show")[1])
+
+    def test_legacy_record_still_reads_without_attempts(self):
+        self.assertEqual(self.record()[0], 0)
+        report, = self.stored()
+        report["schema"] = "tug.report/2"
+        for check in report["ci_checks"]:
+            del check["attempt"], check["source"]
+        self.assertEqual(records.validate_record(report), report)
 
     def test_at_the_head_the_brief_says_the_results_are_for_this_checkout(self):
         head = self.git(self.ios, "rev-parse", "HEAD")

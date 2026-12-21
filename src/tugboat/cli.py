@@ -2668,7 +2668,7 @@ def _qa_pack(args: argparse.Namespace) -> int:
 
 def _configure_pr(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
-    record = actions.add_parser("record", help="link the developer's pull request to the task and record its check results, from JSON", description="Record an app repo pull request that the developer opened, and the results of its checks, as the agent read them through the GitHub connection: JSON with number, url, title, state, merged, draft, head_sha, head_branch, base_branch, and checks (name, and GitHub's status, conclusion, or state, and url). The results are bound to the pull request's head commit. Tugboat opens, changes, and pushes nothing. Run by the skill `tug-pr-status`.")
+    record = actions.add_parser("record", help="link the developer's pull request to the task and record its check results, from JSON", description="Record an app repo pull request that the developer opened, and the results of its checks, as the agent read them through the GitHub connection: JSON with number, url, title, state, merged, draft, head_sha, head_branch, base_branch, optional observed_at with timezone, and checks (name, head_sha, numeric attempt, and GitHub's status, conclusion, or state, and url). The results are bound to the pull request's head commit. Tugboat opens, changes, and pushes nothing. Run by the skill `tug-pr-status`.")
     record.add_argument("--file", metavar="FILE", default="-", help="the JSON file; standard input when not given")
     record.add_argument("--key", metavar="KEY", help="the task, when this machine holds more than one")
     record.add_argument("--surface", choices=sorted(formats.SURFACES), help="given together with --session")
@@ -2694,7 +2694,7 @@ def _pr(args: argparse.Namespace) -> int:
         found = checkrun.held_task(repo, address, args.key)
         if found is None:
             raise TugError("this machine holds no task in this repo. `tug task start` starts one.")
-        shown = pullrequest.lines(pullrequest.latest(found[0]), pullrequest.here(repo), when=brief.when)
+        shown = pullrequest.lines(pullrequest.latest(found[0]), pullrequest.here(repo), when=brief.when, attempts=True)
         print("\n".join(shown) if shown else "No pull request is linked to this task yet. The skill `tug-pr-status` links the one the developer opened.")
         return EXIT_OK
     if (args.session is None) != (args.surface is None):

@@ -458,7 +458,7 @@ A record that fails is left out of every state, brief, and history, and the read
 |---|---|---|
 | Claim | `tug.claim/1` | None |
 | Task event | `tug.task-event/1` | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `step`, `results`, `next_action`, `agent`; and `story` at the step `started`, `choice` at `choice-made`, `state` at `checkpoint` |
-| Report | `tug.report/1`; `tug.report/2` for a pull request report; `tug.report/4` for analysis with ownership | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
+| Report | `tug.report/1`; `tug.report/22` for a pull request with check attempts (legacy `tug.report/2`); `tug.report/4` for analysis with ownership | `branch`, `commit`, `session`, `surface`, `team_repo_revision`, `report` (`checks`, `analysis`, `acceptance`, `qa-pack`, or `pull-request`), and the fields of that report |
 | Question report | `tug.report/6` | Report position, session and team revision, `report` set to `question`, and a `question` object |
 | Assumption report | `tug.report/10` | Report position, session, team revision, `report: assumption` and an `assumption` object |
 | Decision with watched inputs | `tug.report/12` | Personal decision with a signed `proposal.watch` and a snapshot for approvals and rejections |

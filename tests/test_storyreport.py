@@ -20,9 +20,9 @@ ISSUE = {"key": "SHOP-1", "status": "In Review", "category": "in-progress", "ass
 ACTIVE = {"name": "Next", "state": "active"}
 SPRINT = {**ISSUE, "sprints": [ACTIVE]}
 SHA = "a" * 40
-EVIDENCE = {"repo": "acme/shop-ios", "commit": SHA, "approved_commit": SHA, "qa_commit": SHA, "qa": "passed"}
+EVIDENCE = {"repo": "acme/shop-ios", "commit": SHA, "approved_commit": SHA, "review": "approved", "checks": "passed", "checks_commit": SHA, "qa_commit": SHA, "qa": "passed"}
 RELEASE = {"key": "SHOP-1", "status": "Delivered", "category": "done", "fix_versions": ["3.1", "3.2"],
-           "links": [], "evidence": [EVIDENCE]}
+           "links": [], "assignees": [], "repos": ["acme/shop-ios"], "evidence": [EVIDENCE]}
 LINK = {"kind": "depends-on", "key": "SHOP-2", "state": "open"}
 
 
@@ -174,7 +174,7 @@ class ReportTests(LocalTests):
     def test_github_iteration_and_exact_milestone(self):
         gh = {**SPRINT, "key": "acme/shop-ios#1", "status": "closed", "category": None, "assignees": ["Pat"]}
         self.assertIn("Assigned 1 | Completed 1", self.report("sprint", gh, profile=GITHUB))
-        given = {"key": gh["key"], "status": "closed", "links": [], "milestone": "3.2", "evidence": [EVIDENCE]}
+        given = {"key": gh["key"], "status": "closed", "links": [], "milestone": "3.2", "assignees": ["pat"], "repos": ["acme/shop-ios"], "evidence": [EVIDENCE]}
         self.assertIn("1/1", self.report("release", given, profile=GITHUB))
         self.assertIn("0/0", self.report("release", {**given, "milestone": "3.20"}, profile=GITHUB))
 
@@ -198,10 +198,31 @@ class ReportTests(LocalTests):
         record = {"task": {"key": "SHOP-1", "tracker": "jira"}, "repo": repos[1], "report": records.PULL_REQUEST, "commit": SHA}
         listing = recordstore.Listing((recordstore.Stored("pr", record),), ())
         with mock.patch.object(recordstore, "read_all", return_value=listing):
-            self.assertIn(missing, self.report("release", RELEASE))
+            self.assertIn(missing, self.report("release", {**RELEASE, "repos": None}))
             self.assertIn("1/1", self.report("release", {**RELEASE, "repos": repos[:1]}))
         with mock.patch.object(recordstore, "read_all", return_value=recordstore.Listing((), (), True)):
             self.assertIn("Release readiness unverified", self.report("release", RELEASE))
+
+    def test_recorded_pr_conflicts_take_precedence_over_supplied_success(self):
+        pr = {"task": {"key": "SHOP-1", "tracker": "jira"}, "repo": EVIDENCE["repo"],
+              "report": records.PULL_REQUEST, "commit": SHA, "ci_checks": [{"status": "passed"}]}
+
+        def release(*observations):
+            stored = tuple(recordstore.Stored(str(i), item) for i, item in enumerate(observations))
+            with mock.patch.object(recordstore, "read_all", return_value=recordstore.Listing(stored, ())):
+                return self.report("release", RELEASE)
+
+        for change in ({"commit": "b" * 40}, {"ci_checks": []}, {"checks_error": "403", "ci_checks": []},
+                       {"ci_checks": [{"status": "passed"}, {"status": "untested"}]},
+                       {"ci_checks": [{"status": "blocked"}]}, {"ci_checks": [{"status": "failed"}]}):
+            conflict = {**pr, **change}
+            with self.subTest(change=change):
+                result = release(pr, conflict)
+                self.assertIn("Release readiness unverified", result)
+                self.assertIn("0/1", result)
+                self.assertNotIn("checks passed", result)
+                self.assertIn("1/1", release(conflict, pr))
+                self.assertIn("1/1", release(pr, {**conflict, "task": {"key": "SHOP-2", "tracker": "jira"}}))
 
     def test_unknown_release_scope_and_dependencies(self):
         for report in (self.report("release"), self.report("release", RELEASE, complete=False),
@@ -210,6 +231,30 @@ class ReportTests(LocalTests):
             self.assertNotIn("All supplied checks passed", report)
         for extra in ({"links": None}, {"links": [LINK]}, {"category": None}, {"evidence": None}):
             self.assertIn("0/1", self.report("release", {**RELEASE, **extra}))
+
+    def test_local_midnight_and_actor_in_one_board(self):
+        events = [{"actor": "pat", "at": "2026-07-09T23:00:00Z", "action": "started"},
+                  {"actor": "pat", "at": "2026-07-10T23:00:00Z", "action": "completed"},
+                  {"actor": "alex", "at": "2026-07-10T12:00:00Z", "action": "reviewed"}]
+        data = {"tracker": "jira", "user": "pat", "board": "Mobile", "timezone": "Europe/London",
+                "stories": [{**ISSUE, "activity": events}], "complete": True}
+        report = storyreport.render(TEAM, PROFILE, "standup", data, day="2026-07-11", repo=self.root)
+        self.assertIn("Board: Mobile", report)
+        self.assertIn("started", report)
+        self.assertNotIn("completed", report)
+        self.assertNotIn("reviewed", report)
+        with self.assertRaises(DataError):
+            storyreport.render(TEAM, PROFILE, "standup", {**data, "timezone": "City/Missing"}, repo=self.root)
+
+    def test_unassigned_release_retains_review_and_missing_qa(self):
+        pending = {**EVIDENCE, "review": "changes-requested", "checks": "untested", "qa": None, "qa_commit": None}
+        result = self.report("release", {**RELEASE, "evidence": [pending]},
+                             {**RELEASE, "key": "SHOP-2", "assignees": ["alex", "pat"]})
+        for text in ("unassigned", "alex, pat", "review changes-requested", "checks untested",
+                     "QA unverified", "Release readiness unverified", "1/2"):
+            self.assertIn(text, result)
+        for change in ({"checks_commit": "b" * 40}, {"review": None}, {"checks": "blocked"}):
+            self.assertIn("0/1", self.report("release", {**RELEASE, "evidence": [{**EVIDENCE, **change}]}))
 
     def test_standup_filters_activity_and_history(self):
         at = datetime(2026, 12, 10, 12).astimezone().isoformat()

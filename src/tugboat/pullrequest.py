@@ -29,7 +29,7 @@ from typing import Any
 from tugboat import records
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
-from tugboat.validate import require_exact_fields, require_list, require_object
+from tugboat.validate import canonical_timestamp, require_exact_fields, require_int, require_list, require_object
 
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 # GitHub's words, for a check run (its conclusion, or its status while it runs) and for a commit status (its state).
@@ -52,8 +52,8 @@ _WORDS = {
     "expected": records.UNTESTED,
 }
 _GIVEN = frozenset({"number", "url", "title", "state", "merged", "draft", "head_sha", "head_branch", "base_branch", "checks"})
-_GIVEN_OPTIONAL = frozenset({"checks_error"})
-_GIVEN_CHECK_REQUIRED = frozenset({"name"})
+_GIVEN_OPTIONAL = frozenset({"checks_error", "observed_at"})
+_GIVEN_CHECK_REQUIRED = frozenset({"name", "head_sha", "attempt"})
 _GIVEN_CHECK_OPTIONAL = frozenset({"status", "conclusion", "state", "url"})
 MAX_NAMES = 5
 
@@ -62,25 +62,41 @@ def status_of(check: dict[str, Any]) -> tuple[str, str]:
     """Tugboat's result for one check, and GitHub's own word for it."""
     words = [str(check.get(key) or "").strip().lower() for key in ("conclusion", "state", "status")]
     conclusion, state, status = words
-    if conclusion:
+    if status and status != "completed":
+        word = status
+    elif conclusion:
         word = conclusion
     elif state:
         word = state
-    elif status and status != "completed":
-        word = status
     else:
         word = "unknown"
     return _WORDS.get(word, records.UNTESTED), word[:40]
 
 
-def _checks(given: object) -> list[dict[str, Any]]:
-    found = []
+def _checks(given: object, head: str) -> list[dict[str, Any]]:
+    """Take the latest attempt per source and name, independent of page order."""
+    latest = {}
     for index, raw in enumerate(require_list(given, "checks", maximum=200)):
         item = require_object(raw, f"checks[{index}]")
         require_exact_fields(item, required=_GIVEN_CHECK_REQUIRED, optional=_GIVEN_CHECK_OPTIONAL, label=f"checks[{index}]")
+        if item["head_sha"] != head:
+            raise DataError("check head_sha differs from the pull request head. Refresh both check sources.")
+        name = records._line(item["name"], "check name", 200)
+        attempt = require_int(item["attempt"], "check attempt", minimum=1, maximum=2**63 - 1)
+        source = "status" if "state" in item else "run"
+        if (source == "run" and "status" not in item) or (source == "status" and ("status" in item or "conclusion" in item)):
+            raise DataError("supply a check run status or a commit state separately")
+        if source == "run" and item["status"] not in ("completed", "queued", "in_progress", "waiting", "requested", "pending", "expected"):
+            raise DataError("a check run needs its current status")
         status, word = status_of(item)
-        found.append({"name": item["name"], "status": status, "conclusion": word, "url": item.get("url") or None})
-    return found
+        check = {"name": name, "source": source, "attempt": attempt,
+                 "status": status, "conclusion": word, "url": item.get("url") or None}
+        previous = latest.get((source, name))
+        if previous and previous["attempt"] == attempt and previous != check:
+            raise DataError("conflicting results for the same check attempt")
+        if not previous or previous["attempt"] < attempt:
+            latest[source, name] = check
+    return list(latest.values())
 
 
 def build_report(given: object, *, state, now, team_repo_revision: str, session: str | None, surface: str | None) -> dict[str, Any]:  # noqa: ANN001
@@ -94,9 +110,15 @@ def build_report(given: object, *, state, now, team_repo_revision: str, session:
         raise DataError("head_sha must be the full commit ID of the pull request's head")
     if pr["state"] not in {"open", "closed"} or not isinstance(pr["merged"], bool):
         raise DataError('state must be "open" or "closed", and merged true or false, as GitHub gives them')
+    moment = datetime.now(timezone.utc)
+    if "observed_at" in pr:
+        observed = datetime.fromisoformat(canonical_timestamp(pr["observed_at"], "observed_at"))
+        if observed > moment:
+            raise DataError("observed_at cannot be in the future")
+        moment = observed
     author = now.login or state.claims[0].author
     report = {
-        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, datetime.now(timezone.utc), contract=now.contract),
+        **_base_record(records.REPORT, state.task, now.repo, state.platform, author, now.machine, moment, contract=now.contract),
         "schema": records.write_schema(records.REPORT, now.contract, records.PULL_REQUEST),
         "branch": pr["head_branch"],
         "commit": head,
@@ -113,7 +135,7 @@ def build_report(given: object, *, state, now, team_repo_revision: str, session:
             "head_branch": pr["head_branch"],
             "base_branch": pr["base_branch"],
         },
-        "ci_checks": _checks(pr["checks"]),
+        "ci_checks": _checks(pr["checks"], head),
         "checks_error": pr.get("checks_error") or None,
     }
     return records.validate_record(report)
@@ -125,7 +147,7 @@ def latest(state) -> dict[str, Any] | None:  # noqa: ANN001
     return found[-1] if found else None
 
 
-def lines(report: dict[str, Any] | None, here: str | None, *, when=None) -> list[str]:  # noqa: ANN001
+def lines(report: dict[str, Any] | None, here: str | None, *, when=None, attempts: bool = False) -> list[str]:  # noqa: ANN001
     """The pull request part of the brief. `here` is the commit checked out now."""
     if report is None:
         return []
@@ -138,7 +160,8 @@ def lines(report: dict[str, Any] | None, here: str | None, *, when=None) -> list
         where = " This checkout is at that commit." if here == report["commit"] else " This checkout is at another commit, so these results are not for the code here."
     out = [f"Pull request: #{pr['number']}{title} ({state}), {pr['url']}. Its head is {head}" + (f" on {pr['head_branch']}" if pr["head_branch"] else "") + f".{where}"]
     checks = report["ci_checks"]
-    read = f", read {when(report['at'])}" if when else ""
+    observed = when(report["at"]) if when else report["at"]
+    read = f", read {observed}"
     if report["checks_error"]:
         out.append(f"Its checks for {head} could not be read{read}: {report['checks_error']}. They are not known: blocked, not passed.")
         return out
@@ -159,7 +182,32 @@ def lines(report: dict[str, Any] | None, here: str | None, *, when=None) -> list
             shown = ", ".join(names[:MAX_NAMES]) + (f" and {len(names) - MAX_NAMES} more" if len(names) > MAX_NAMES else "")
             parts.append(f"{len(names)} {status}: {shown}")
     out.append(f"Its checks for {head}{read}: " + "; ".join(parts) + ".")
+    for check in checks:
+        if attempts and "attempt" in check:
+            out.append(f"  {check['source']} {check['name']} attempt {check['attempt']}: {check['conclusion']}")
     return out
+
+
+def _check_freshness(state, report: dict[str, Any]) -> None:  # noqa: ANN001
+    """An observation can advance a run, but cannot restore a superseded attempt."""
+    prior = latest(state)
+    if prior and datetime.fromisoformat(prior["at"]) >= datetime.fromisoformat(report["at"]):
+        raise TugError("Refresh the pull request. Its recorded observation is at least as recent.")
+    attempts = {(c["source"], c["name"]): c["attempt"] for c in report["ci_checks"]}
+    if not attempts:
+        return
+    # History is scoped to this task and repository. A failed read can hide an earlier rerun.
+    for item in reversed(state.history):
+        old = item.record
+        if (old.get("report") != records.PULL_REQUEST or old["commit"] != report["commit"]
+                or old["pull_request"]["number"] != report["pull_request"]["number"]):
+            continue
+        for check in old["ci_checks"]:
+            if "attempt" not in check:
+                continue
+            attempt = attempts.get((check["source"], check["name"]))
+            if attempt is not None and attempt < check["attempt"]:
+                raise TugError(f"Stale check attempt for {check['name']}. Refresh both check sources.")
 
 
 def record(repo: Path, address, given: object, *, key: str | None = None, session: str | None = None, surface: str | None = None) -> str:  # noqa: ANN001
@@ -174,6 +222,7 @@ def record(repo: Path, address, given: object, *, key: str | None = None, sessio
         report = build_report(given, state=state, now=now, team_repo_revision=teamcopy.read_state(repo)["revision"], session=session, surface=surface)
     except DataError as error:
         raise TugError(f"the pull request was not recorded: {error}") from error
+    _check_freshness(state, report)
     recordcheck.write(address, report)
     pr = report["pull_request"]
     statuses = [check["status"] for check in report["ci_checks"]]

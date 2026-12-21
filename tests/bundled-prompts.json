@@ -110,11 +110,11 @@
     "tug-change-log": {
       "contract": {
         "handoffs": [],
-        "sha256": "02cfeca2778c4d6f36f75ad7f6ed617c2e56dcd6ffc110fb25b123bb3af03136",
-        "version": 1
+        "sha256": "331003887093523dcb11fabaa63b99b9c9399d74e28ad8d62ca51e0505e251d1",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "0a3763243559273df4a09fdc1ac760925b5dccabc90f4576b5213ca78bbca134",
+      "sha256": "068c431cabc52c829fcdd6ade253b1da1f0e22d941dbfa989117aea1dd3d09bf",
       "source": "skills/tug-change-log/SKILL.md"
     },
     "tug-checkpoint": {
@@ -200,11 +200,11 @@
     "tug-pr-status": {
       "contract": {
         "handoffs": [],
-        "sha256": "d750f35c0b1cd5e062d7371e9dd5d9a754834e2a69af926c65374dadd48eea60",
-        "version": 1
+        "sha256": "a9c324d921173cb2372c584b8a6dad593150330ec914117735311e4ac1502a42",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "df15b3b6b48b78e8da7689a2f07c2295ed70aa5e2c67b4b54abef8c5a5483ec3",
+      "sha256": "853eac907cdcbd6a7862f1b50392550c7422bc7d4803d959b14e0297c9eede34",
       "source": "skills/tug-pr-status/SKILL.md"
     },
     "tug-qa-pack": {
@@ -218,13 +218,18 @@
       "source": "skills/tug-qa-pack/SKILL.md"
     },
     "tug-setup-check": {
+      "assets": {
+        "fields.md": "e022587aba3bd6c31be8324df277656868baa8454178d847e6b8a71e5bb81a27",
+        "host.md": "606fd5499403254ffed3c1ebdb4495ba859a7816cb07c77dfdbf5bb092e35109",
+        "tracker.md": "bd492f5e2a0517536b03ceaa31504d9b78bc939749fae33b6951d5dd7a99dde3"
+      },
       "contract": {
         "handoffs": [],
-        "sha256": "20222540203d980c2bc211c4339ee924ab554b5ba16845d0488e47223c177658",
-        "version": 1
+        "sha256": "6d51206d184f6e00e4047ed08ba4e982aa36b9068c5372f04156a5a42660445f",
+        "version": 2
       },
       "kind": "skill",
-      "sha256": "0a38c5960b7c7521b8a02dc0b3dfd3fa219a8d58e66d60566577c659a23f56f8",
+      "sha256": "be36dd262a29f67d306619ee227d8f60b9fc93c05d5d299b2eab5a65a750822d",
       "source": "skills/tug-setup-check/SKILL.md"
     },
     "tug-story-ready": {
@@ -243,13 +248,22 @@
       "source": "skills/tug-story-ready/SKILL.md"
     },
     "tug-story-report": {
+      "assets": {
+        "changes.md": "e4623d687df3b98e56881bd37a434874195dd11e8e5d02aaa304147b6fb9dfff",
+        "discussion.md": "0b1f96361387ab99d543d6d7b50071ecb5b2a9202d920c9eb2c693d3b40a3a49",
+        "inputs.md": "fd06f75ec924bf9d2a758b6d725dfc4b2b3549319c0506e68c28c80646ddd931",
+        "progress.md": "f07699c0a424deac48fb137e3cca8b267be767d64b661d53bcfcd6b92afd21c4",
+        "release.md": "d4a065448ba4b0fa9c300c6d2fb93df554f7e152ac1d592c6ad89902f6bcec6b",
+        "sprint.md": "798863a915e309af657fb894b58ea9a77529a8a8984b3b2bd475d48548364573",
+        "standup.md": "a09cb7270cf5705f3ec7964a6ff2def751eaf0cdce3bed5efdf16af219ef6763"
+      },
       "contract": {
         "handoffs": [],
-        "sha256": "536d1c3049c529e15592888e71802df6f874e391dd250f64f25c7d42bb1e00ed",
-        "version": 2
+        "sha256": "bc3bf940929c3d83429916c368e20a166e62d187c17cb8e7a1fd80fe2477eca2",
+        "version": 3
       },
       "kind": "skill",
-      "sha256": "8acdd7ea19e81111566205f64d5a2ff52eb8b67476a699c725546af8366cabec",
+      "sha256": "5709f49d6db9ceab1ce07d7d3654a7c3fd84de072d0d07444cdbf33f7cc17634",
       "source": "skills/tug-story-report/SKILL.md"
     },
     "tug-suggest-rule": {

@@ -26,6 +26,20 @@ class PromptContractTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(actual["prompts"][name], entry)
 
+    def test_local_overlap_and_field_discovery_have_separate_read_scopes(self):
+        skills = promptcontracts.ROOT / "skills"
+        for skill, reference, command, forbidden in (
+            ("tug-story-report", "progress.md", "tug task overlap", ("tug stories jql", "tug profile", "tug stories discussion")),
+            ("tug-setup-check", "fields.md", "tug stories fields", ("tug doctor", "tug setup ", "tug stories jql")),
+        ):
+            folder = skills / skill
+            router = (folder / "SKILL.md").read_text()
+            self.assertIn(f"]({reference})", router)
+            procedure = (folder / reference).read_text()
+            self.assertIn(command, procedure)
+            for other in forbidden:
+                self.assertNotIn(other, procedure)
+
     def test_pilot_and_versioned_dependencies(self):
         contracts = self.check_contracts()
         self.assertTrue({"reviewer", "tug-analyse-code", "tug-acceptance-report"} <= contracts.keys())

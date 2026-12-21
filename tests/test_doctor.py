@@ -585,6 +585,7 @@ class SessionTests(DoctorCase):
         text = (self.ios / ".claude/skills/tug-setup-check/SKILL.md").read_text(encoding="utf-8")
         fields, body = frontmatter.parse(text)
         self.assertEqual(formats.validate_skill_header(fields)["name"], doctor.SKILL)
+        body = (self.ios / ".claude/skills/tug-setup-check/host.md").read_text(encoding="utf-8")
         self.assertIn("tug doctor observe --surface <name> --tracker <result> --github <result>", body)
         for name in observed.SURFACES:
             self.assertIn(f"`{name}`", body)
