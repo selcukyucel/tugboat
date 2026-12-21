@@ -52,7 +52,9 @@ class TrackerWorkflows(PublishCase):
             self.assertIn("Jira projects: SHOP", self.command("profile", "show"))
         scope = "SHOP" if tracker == "jira" else "acme/shop-ios"
         metadata = {"scope": scope, "fields": [{"id": "customfield_1234", "name": "Acceptance Criteria"}], "complete": True}
-        discovered = self.command("stories", "fields", data={**metadata, "tracker": tracker})
+        with mock.patch("tugboat.trackercheck.diagnose", side_effect=AssertionError("unexpected tracker diagnostic")), \
+             mock.patch("tugboat.cli._doctor", side_effect=AssertionError("unexpected host diagnostic")):
+            discovered = self.command("stories", "fields", data={**metadata, "tracker": tracker})
         self.assertIn("Configured acceptance field found", discovered)
         check = {**metadata, "access": "ok", "search": "ok", "fields_access": "ok"}
         diagnostics = {"tracker": tracker, "connection": "ok", "scopes": [check]}
@@ -119,7 +121,7 @@ class TrackerWorkflows(PublishCase):
         self.assertIn("Baseline saved", self.command("stories", "changes", key, data=baseline))
         self.assertIn("Changed: description, assignees", self.command("stories", "changes", key, data={**baseline, "description": "New", "assignees": []}))
         assigned = {"key": key, "status": item["status"], "category": "in-progress", "links": evidence["links"], "assignees": [given["user"]]}
-        report = {"tracker": tracker, "user": given["user"], "complete": True}
+        report = {"tracker": tracker, "user": given["user"], "board": "Mobile", "complete": True}
         active = {**assigned, "points": 3.5, "sprints": [{"name": "Current", "state": "active"}]}
         summary = self.command("stories", "sprint", "--sprint", "Current", "--date", "2026-12-10",
                                data={**report, "stories": [active], "capacity": 3, "end": "2026-12-11"})
@@ -166,17 +168,20 @@ class TrackerWorkflows(PublishCase):
         progress = self.command("stories", "progress", key)
         for text in ("ios — acme/shop-ios", "QA handoff at", "Pull request #", "Evidence differs"):
             self.assertIn(text, progress)
-        self.assertIn("No overlap found", self.command("task", "overlap", key, "--path", "Checkout.swift"))
+        with mock.patch.object(stories, "jql", side_effect=AssertionError("unexpected tracker query")), \
+             mock.patch.object(stories, "load", side_effect=AssertionError("unexpected assignment read")), \
+             mock.patch("socket.socket.connect", side_effect=AssertionError("unexpected connection")):
+            self.assertIn("No overlap found", self.command("task", "overlap", key, "--path", "Checkout.swift"))
         head = self.git(self.ios, "rev-parse", "HEAD").strip()
         version = {"fix_versions": ["2.9", "3.2"]} if jira else {"milestone": "3.2"}
-        candidate = {"repo": "acme/shop-ios", "commit": head, "approved_commit": head}
-        finished = {**version, "key": key, "status": "Shipped" if jira else "closed", "category": "done", "links": [], "evidence": [candidate]}
+        candidate = {"repo": "acme/shop-ios", "commit": head, "approved_commit": head, "review": "approved", "checks_commit": head, "checks": "passed"}
+        finished = {**version, "key": key, "status": "Shipped" if jira else "closed", "category": "done", "links": [], "repos": ["acme/shop-ios"], "assignees": [], "evidence": [candidate]}
         release = {"tracker": tracker, "complete": True, "stories": [finished]}
         result = self.command("stories", "release", "3.2", data=release)
         self.assertIn("QA handoff recorded, result unverified", result)
         self.assertIn("0/1", result)
         candidate.update(qa="passed", qa_commit=head)
-        self.assertIn("1/1", self.command("stories", "release", "3.2", data=release))
+        self.assertIn("candidate differs from the recorded PR head", self.command("stories", "release", "3.2", data=release))
         self.assertEqual(self.command("stories", "list", "--phase", "review", "--epic", "Checkout", *filters), listed)
         self.assertIn("title only): missing reference", self.command("task", "trace"))
         path = self.tmp / "body.json"
@@ -187,6 +192,18 @@ class TrackerWorkflows(PublishCase):
         self.assertIn("head differs", trace)
         path.write_text(json.dumps({**body, "url": PR["url"] + "3"}))
         self.assertEqual(self.tug(self.ios, "task", "trace", "--pr-file", str(path))[0], 1)
+        # Reconcile both the head and the latest rerun before accepting release evidence.
+        green = {**PR["checks"][0], "head_sha": head}
+        current = {**PR, "head_sha": head}
+        self.command("pr", "record", data={**current, "checks": [green]})
+        self.assertIn("1/1", self.command("stories", "release", "3.2", data=release))
+        pending = {**green, "attempt": 2, "status": "queued", "conclusion": None}
+        self.command("pr", "record", data={**current, "checks": [pending]})
+        result = self.command("stories", "release", "3.2", data=release)
+        self.assertIn("recorded PR checks untested", result)
+        self.assertIn("Release readiness unverified", result)
+        candidate.update(qa=None, qa_commit=None)
+        self.assertIn("QA handoff recorded, result unverified", self.command("stories", "release", "3.2", data=release))
         same = self.command("acceptance", "compare", "--key", key, data="- [x] USE BOLD\n- Show fee")
         self.assertIn("acceptance criteria changed", same)
         self.assertIn("acceptance report is stale", same)

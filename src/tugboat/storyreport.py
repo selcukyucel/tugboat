@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, NamedTuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from tugboat import detect, records, recordstore, stories, storyreview, trace
 from tugboat.address import TeamRepoAddress
@@ -37,7 +38,7 @@ def _issue(profile: dict[str, Any], raw: object, kind: str) -> Issue:
     if kind == "sprint":
         fields.update({"points", "due"})
     if kind == "release":
-        fields.update({"evidence", "repos", "fix_versions" if tracker == "jira" else "milestone"})
+        fields.update({"assignees", "evidence", "repos", "fix_versions" if tracker == "jira" else "milestone"})
     else:
         fields.update({"assignees", "sprints" if kind == "sprint" else "activity"})
     require_exact_fields(item, required=frozenset({"key", "status"}), optional=frozenset(fields), label="report story")
@@ -160,13 +161,13 @@ def _sprint(issues: list[Issue], sprint: str | None, *, capacity: Decimal | None
     return lines
 
 
-def _commits(repo: Path, profile: dict[str, Any], yesterday: date, keys: dict[str, str]) -> list[str]:
+def _commits(repo: Path, profile: dict[str, Any], yesterday: date, keys: dict[str, str], zone: ZoneInfo | None) -> list[str]:
     """Use committer time for the local day, and author email for attribution."""
     remote = detect.remote_address(repo)
     if not remote or remote.slug.casefold() not in {r["github"].casefold() for r in profile["app_repos"]}:
         return ["Git activity unverified for this repository."]
-    start = datetime.combine(yesterday, time.min).astimezone()
-    end = datetime.combine(yesterday + timedelta(days=1), time.min).astimezone()
+    start = datetime.combine(yesterday, time.min, tzinfo=zone).astimezone()
+    end = datetime.combine(yesterday + timedelta(days=1), time.min, tzinfo=zone).astimezone()
     try:
         identity = git("var", "GIT_AUTHOR_IDENT", cwd=repo)
         email = identity.rpartition("<")[2].partition(">")[0].strip().casefold()
@@ -193,7 +194,7 @@ def _commits(repo: Path, profile: dict[str, Any], yesterday: date, keys: dict[st
     return lines
 
 
-def _standup(issues: list[Issue], profile: dict[str, Any], repo: Path, today: date, user: str) -> list[str]:
+def _standup(issues: list[Issue], profile: dict[str, Any], repo: Path, today: date, user: str, zone: ZoneInfo | None) -> list[str]:
     yesterday = today - timedelta(days=1)
     tracker = profile["tracker"]["kind"]
     work, plan, blockers, unknown = [], [], [], []
@@ -209,7 +210,7 @@ def _standup(issues: list[Issue], profile: dict[str, Any], repo: Path, today: da
                 at = datetime.fromisoformat(canonical_timestamp(event["at"], "activity time"))
                 action = require_choice(event["action"], "action", frozenset({"started", "updated", "commented", "reviewed", "completed", "reopened"}))
                 mine = actor.casefold() == user.casefold() if tracker == "github-projects" else actor == user
-                if mine and at.astimezone().date() == yesterday:
+                if mine and at.astimezone(zone).date() == yesterday:
                     work.append(f"{issue.title} — {action}")
         if issue.done:
             continue
@@ -221,8 +222,8 @@ def _standup(issues: list[Issue], profile: dict[str, Any], repo: Path, today: da
             unknown.append(issue.key + " workflow")
         elif not issue.uncertain and issue.phase in ("ready", "development", "review", "qa"):
             plan.append(issue.label)
-    work.extend(_commits(repo, profile, yesterday, {i.key.casefold(): i.title for i in issues}))
-    lines = [f"Yesterday ({yesterday}, local time)", *dict.fromkeys(work),
+    work.extend(_commits(repo, profile, yesterday, {i.key.casefold(): i.title for i in issues}, zone))
+    lines = [f"Yesterday ({yesterday}, {zone or 'local time'})", *dict.fromkeys(work),
              f"Today ({today}, suggested from workflow)", *(plan or ["No verified active or ready work."]),
              "Blockers", *(blockers or ["None confirmed."])]
     if unknown:
@@ -255,9 +256,10 @@ def _waiting_questions(address: TeamRepoAddress, repo: Path, issues: list[Issue]
     return ["Waiting for review (local records)", *lines] if lines else []
 
 
-def _release_evidence(issue: Issue, repos: set[str], reports: dict[tuple[str, str, str], str]) -> list[str]:
+def _release_evidence(issue: Issue, repos: set[str],
+                      reports: dict[tuple[str, str, str], dict[str, Any]]) -> tuple[list[str], list[str]]:
     """Only verified approvals and passing QA on the candidate count. A QA handoff is context."""
-    gaps = []
+    gaps, details = [], []
     if issue.done is not True:
         gaps.append("unfinished" if issue.done is False else "completion unverified")
     if issue.blockers:
@@ -272,33 +274,64 @@ def _release_evidence(issue: Issue, repos: set[str], reports: dict[tuple[str, st
     for raw in evidence:
         entry = require_object(raw, "repository evidence")
         require_exact_fields(entry, required=frozenset({"repo", "commit"}),
-                             optional=frozenset({"approved_commit", "qa_commit", "qa"}), label="repository evidence")
+                             optional=frozenset({"review", "approved_commit", "qa_commit", "qa", "checks", "checks_commit"}), label="repository evidence")
         repo = validate_repo_ref(entry["repo"], "repository").casefold()
         if repo not in repos or repo in seen:
             raise DataError("each evidence repository must be in the profile and appear once per story")
         seen.add(repo)
         sha = {name: records._revision(entry[name], name) if entry.get(name) is not None else None
-               for name in ("commit", "approved_commit", "qa_commit")}
+               for name in ("commit", "approved_commit", "qa_commit", "checks_commit")}
         qa = entry.get("qa")
         if qa is not None:
             qa = require_choice(qa, "QA result", frozenset({"passed", "failed", "blocked", "untested"}))
         candidate = sha["commit"]
+        review = entry.get("review")
+        if review is not None:
+            require_choice(review, "review", frozenset({"approved", "changes-requested", "pending", "dismissed"}))
+        checks = entry.get("checks")
+        if checks is not None:
+            require_choice(checks, "checks", records.RESULT_STATUSES)
         if not candidate:
             gaps.append(f"{repo} commit, review and QA unverified")
             continue
-        if sha["approved_commit"] != candidate:
+        if review != "approved":
+            gaps.append(f"{repo} review {review or 'unverified'}")
+        if sha["checks_commit"] != candidate:
+            gaps.append(f"{repo} checks " + ("for another commit" if sha["checks_commit"] else "unverified"))
+        elif checks != records.PASSED:
+            gaps.append(f"{repo} checks {checks or 'unverified'}")
+        if sha["approved_commit"] != candidate and (review == "approved" or sha["approved_commit"]):
             gaps.append(f"{repo} review " + ("for another commit" if sha["approved_commit"] else "unverified"))
         if sha["qa_commit"] != candidate:
             if sha["qa_commit"]:
                 gaps.append(f"{repo} QA for another commit")
             elif qa in ("failed", "blocked"):
                 gaps.append(f"{repo} QA {qa}, revision unverified")
-            elif reports.get((issue.key.casefold(), repo, records.QA_PACK)) == candidate:
+            elif reports.get((issue.key.casefold(), repo, records.QA_PACK), {}).get("commit") == candidate:
                 gaps.append(f"{repo} QA handoff recorded, result unverified")
             else:
                 gaps.append(f"{repo} QA unverified")
         elif qa != "passed":
             gaps.append(f"{repo} QA {qa or 'unverified'}")
+        local = reports.get((issue.key.casefold(), repo, records.PULL_REQUEST))
+        if local and local["commit"] != candidate:
+            gaps.append(f"{repo} candidate differs from the recorded PR head. Refresh PR status")
+            details.append(f"  {repo} candidate {candidate[:12]} conflicts with PR head {local['commit'][:12]}")
+            continue
+        if local and checks == records.PASSED and sha["checks_commit"] == candidate:
+            result = records.BLOCKED if local.get("checks_error") else records.overall(
+                [check["status"] for check in local.get("ci_checks", [])])
+            if result != records.PASSED:
+                gaps.append(f"{repo} recorded PR checks {result}. Refresh PR status")
+                checks = None
+        if review == "approved" and sha["approved_commit"] != candidate:
+            review = None
+        if sha["checks_commit"] != candidate:
+            checks = None
+        if sha["qa_commit"] != candidate:
+            qa = None
+        details.append(f"  {repo} candidate {candidate[:12]} | review {review or 'unverified'}"
+                       f" | checks {checks or 'unverified'} | QA {qa or 'unverified'}")
     # The tracker can name affected repositories independently of the supplied evidence.
     # Without that list, flag missing evidence for repositories with local PR or QA records.
     if issue.raw.get("repos") is not None:
@@ -311,10 +344,11 @@ def _release_evidence(issue: Issue, repos: set[str], reports: dict[tuple[str, st
         if seen - expected:
             gaps.append("evidence outside the listed affected repositories")
     else:
+        gaps.append("affected repositories unverified")
         expected = {repo for key, repo, _ in reports if key == issue.key.casefold() and repo in repos}
     for repo in sorted(expected - seen):
         gaps.append(f"{repo} missing commit, review and QA evidence")
-    return gaps
+    return gaps, details
 
 
 def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Issue], version: str, complete: bool,
@@ -322,10 +356,11 @@ def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Iss
     repos = {r["github"].casefold() for r in profile["app_repos"]}
     reports = {}
     listing = recordstore.read_all(address)
+    # The store orders observations by time. Only the latest linked PR applies per story and repo.
     for stored in listing.records:
         record = stored.record
         if record.get("report") in (records.PULL_REQUEST, records.QA_PACK) and record["task"]["tracker"] == profile["tracker"]["kind"]:
-            reports[record["task"]["key"].casefold(), record["repo"].casefold(), record["report"]] = record["commit"]
+            reports[record["task"]["key"].casefold(), record["repo"].casefold(), record["report"]] = record
     from tugboat import recordverify, risks
 
     checked = None
@@ -334,11 +369,15 @@ def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Iss
     lines = [f"Release {one_line(version, 200)} — advisory evidence check"]
     if listing.cut_short or listing.unreadable:
         lines.append("Local record history is incomplete.")
-        if any(i.raw.get("repos") is None for i in issues):
-            complete = False
+        complete = False
     passed = 0
     for issue in issues:
-        gaps = _release_evidence(issue, repos, reports)
+        gaps, details = _release_evidence(issue, repos, reports)
+        if issue.raw.get("assignees") is None:
+            owners = "assignees unverified"
+            gaps.append("assignment coverage missing")
+        else:
+            owners = ", ".join(records._lines(issue.raw["assignees"], "assignees", maximum=100, length=200)) or "unassigned"
         decisions = []
         if checked:
             task = {"tracker": profile["tracker"]["kind"], "key": issue.key}
@@ -347,19 +386,17 @@ def _release(address: TeamRepoAddress, profile: dict[str, Any], issues: list[Iss
                 decisions.extend(risks.lines(address, task, slug, entry["commit"], checkout=checkout, checked=checked, gaps=gaps))
         if not gaps:
             passed += 1
-        lines.append(issue.label + " — " + (", ".join(gaps) if gaps else "evidence complete"))
-        for entry in issue.raw.get("evidence") or []:
-            if entry["commit"]:
-                lines.append(f"  {entry['repo'].strip()} candidate {entry['commit'].strip()[:12]}")
+        lines.append(issue.label + f" ({owners}) — " + (", ".join(gaps) if gaps else "evidence complete"))
+        lines.extend(details)
         lines.extend("  " + line for line in decisions)
-        for (key, repo, kind), sha in reports.items():
+        for (key, repo, kind), report in reports.items():
             if key == issue.key.casefold():
-                lines.append(f"  Recorded {kind} in {repo} at {sha[:12]}")
+                lines.append(f"  Recorded {kind} in {repo} at {report['commit'][:12]}")
     lines.append(f"Stories with complete evidence: {passed}/{len(issues)}.")
     if not complete or not issues:
         lines.append("Release readiness unverified. Coverage is incomplete or empty.")
     elif passed != len(issues):
-        lines.append("Release has outstanding gaps.")
+        lines.append("Release has outstanding gaps. Release readiness unverified.")
     else:
         lines.append("All supplied checks passed. Release approval remains with the team.")
     return lines
@@ -373,6 +410,8 @@ def render(address: TeamRepoAddress, profile: dict[str, Any], kind: str, data: o
     if kind != "release":
         required.add("user")
     optional = frozenset({"capacity", "end"}) if kind == "sprint" else frozenset()
+    if kind != "release":
+        optional |= {"board", "timezone"}
     require_exact_fields(given, required=frozenset(required), optional=optional, label="story report")
     tracker = profile["tracker"]["kind"]
     if given["tracker"] != tracker or tracker not in stories.TRACKER_NAMES:
@@ -403,21 +442,34 @@ def render(address: TeamRepoAddress, profile: dict[str, Any], kind: str, data: o
         elif matches:
             selected.append(issue)
     lines = [f"Assigned to {one_line(user, 100)}"] if user else []
+    if kind != "release":
+        board = records._line(given["board"], "board", 200) if given.get("board") is not None else "unverified"
+        zone = None
+        if given.get("timezone") is not None:
+            try:
+                zone = ZoneInfo(records._line(given["timezone"], "timezone", 100))
+            except (ZoneInfoNotFoundError, ValueError) as error:
+                raise DataError("use an IANA timezone such as Europe/London") from error
+        current = datetime.now(zone).date()
+        today = date.fromisoformat(validate_date(day, "date")) if day is not None else current
+        lines.append(f"Board: {board}. Assessment date {today} ({zone or 'local time'}).")
     if unknown or not complete:
         lines.append("Partial report. Totals cover verified matches only.")
     if unknown:
         lines.append("Membership unverified: " + ", ".join(unknown))
     if kind == "sprint":
-        today = date.fromisoformat(validate_date(day, "date")) if day is not None else date.today()
         end = date.fromisoformat(validate_date(given["end"], "end")) if given.get("end") is not None else None
         capacity = stories.points(given["capacity"], "capacity") if given.get("capacity") is not None else None
+        if board.casefold() in {"unverified", "unknown"}:
+            if capacity is not None or end is not None:
+                lines.append("Provide one verified board for sprint capacity and deadline checks.")
+            capacity = end = None
         lines.extend(_sprint(selected, sprint, capacity=capacity, end=end, today=today, complete=complete and not unknown))
     elif kind == "standup":
-        today = date.fromisoformat(validate_date(day, "date")) if day is not None else date.today()
         if today == date.min or repo is None:
             raise DataError("stand-up requires an app repository and a date with a preceding day")
-        lines.extend(_standup(selected, profile, repo, today, user))
-        if today == date.today():
+        lines.extend(_standup(selected, profile, repo, today, user, zone))
+        if today == current:
             lines.extend(_waiting_questions(address, repo, selected))
     else:
         lines.extend(_release(address, profile, selected, version, complete and not unknown, repo))

@@ -19,7 +19,7 @@ BUG = {"key": "SHOP-2", "issue_type": "Bug", "title": "Total mismatch", "state":
 
 class SprintTests(unittest.TestCase):
     def render(self, *items, **extra):
-        data = {"tracker": "jira", "user": "pat", "complete": True, "stories": list(items), **extra}
+        data = {"tracker": "jira", "user": "pat", "board": "Mobile", "complete": True, "stories": list(items), **extra}
         return storyreport.render(TEAM, PROFILE, "sprint", data, day="2026-12-12")
 
     def test_fractional_points_and_remaining_budget(self):
@@ -39,6 +39,17 @@ class SprintTests(unittest.TestCase):
         overloaded = self.render(SPRINT, {**SPRINT, "key": "SHOP-2", "points": 5}, capacity=3)
         self.assertIn("Missing estimates: SHOP-1", overloaded)
         self.assertIn("exceeds capacity by 2 points", overloaded)
+
+    def test_missing_board_suppresses_sprint_budget_and_end_but_keeps_issue_deadlines(self):
+        for scope in ({}, {"board": None}, {"board": "unknown"}, {"board": "Unverified"}):
+            data = {"tracker": "jira", "user": "pat", "complete": True, "capacity": 10, "end": "2026-12-10",
+                    "stories": [{**SPRINT, "points": 0, "due": "2026-12-11"}], **scope}
+            result = storyreport.render(TEAM, PROFILE, "sprint", data, day="2026-12-12", sprint="Next")
+            self.assertIn("Sprint capacity unverified", result)
+            self.assertIn("Sprint deadline unverified", result)
+            self.assertIn("overdue since 2026-12-11", result)
+            self.assertNotIn("Unallocated capacity", result)
+            self.assertNotIn("sprint deadline passed", result)
 
     def test_multiple_active_sprints_do_not_share_a_deadline_or_capacity(self):
         also = {"name": "Another", "state": "active"}

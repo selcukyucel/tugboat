@@ -12,7 +12,7 @@ from test_decisionpolicy import POLICY
 from test_formats import PROFILE
 from test_init import to_contract_2
 from test_team_repo import TeamRepoCase
-from test_qapack import PackCase
+from test_qapack import PACK, PackCase
 from test_questions import REPO, TASK
 from test_taskstart import KEY
 
@@ -55,9 +55,10 @@ class RiskTests(DecisionCase):
         self.file.write_text(json.dumps(self.draft))
 
     def release(self, candidate, qa="failed"):
-        entry = {"repo": REPO, "commit": candidate, "approved_commit": candidate, "qa_commit": candidate, "qa": qa}
+        entry = {"repo": REPO, "commit": candidate, "approved_commit": candidate, "review": "approved",
+                 "checks": "passed", "checks_commit": candidate, "qa_commit": candidate, "qa": qa}
         data = {"tracker": "github-projects", "complete": True, "stories": [
-            {"key": KEY, "status": "closed", "links": [], "milestone": "2.9", "repos": [REPO], "evidence": [entry]}]}
+            {"key": KEY, "status": "closed", "links": [], "milestone": "2.9", "assignees": [], "repos": [REPO], "evidence": [entry]}]}
         return storyreport.render(self.address, profile.load(self.address).profile, "release", data, version="2.9")
 
     def test_failure_remains_in_all_reports_and_does_not_follow_commit(self):
@@ -81,7 +82,11 @@ class RiskTests(DecisionCase):
             self.assertIn("Risk accepted by pat-dev", out)
             self.assertIn("failed", out)
             self.assertIn(self.item["expires"], out)
-        self.assertEqual(PackCase.pack(self)[0], 0)
+        # Refresh the same tracker task list used by CheckpointCase.reports before handoff.
+        state, _ = checkrun.held_task(self.ios, self.address, KEY)
+        acceptance.compare(self.ios, state, ["The fee shows."], source={"kind": "task-list", "name": "body"})
+        code, out, err = PackCase.tug_in(self, self.ios, "qa-pack", "record", judgement=PACK)
+        self.assertEqual((code, err), (0, ""), out)
         pack, = PackCase.packs(self)
         self.assertTrue(any("failed" in s and "Risk accepted by" in s for s in pack["risks"]))
         release = self.release(self.sha)

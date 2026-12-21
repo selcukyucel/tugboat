@@ -1472,7 +1472,8 @@ An issue can belong to multiple sprints. The local list checks that a named spri
 ### Tracker fields and access checks
 
 Ask the agent to run `tug-setup-check` after setup or when tracker access changes.
-The agent reads the configured Jira projects or GitHub repositories through its signed-in connection.
+For field discovery alone, name one configured Jira project or GitHub repository. The agent reads only its field metadata.
+A full check separates team approval, configuration, observed behavior, unsupported features and gaps in access.
 Tugboat checks the supplied metadata locally. It never changes tracker permissions or the project profile.
 
 1. Run `tug stories fields` with field IDs, names and optional schema identifiers for one scope.
@@ -1581,7 +1582,8 @@ Each match includes its evidence. A similar symptom cannot prove a common cause.
 ### Workflow phases and daily reports
 
 Ask the agent to run `tug-story-report` for story changes, sprint progress, a stand-up or a release check.
-The agent uses the project's tracker connection. Tugboat reads JSON from standard input or `--file FILE`.
+Progress and overlap use local records only. Other reports use the project's tracker connection.
+Tugboat reads JSON from standard input or `--file FILE`.
 The reports use a separate read that includes completed work. They leave the assignment list unchanged.
 
 | Request | Command | Scope |
@@ -1620,7 +1622,7 @@ These commands print queries. The agent runs them through the tracker connection
 
 ```sh
 tug stories sprint --sprint "Sprint 13" <<'JSON'
-{"tracker":"jira","user":"pat","complete":true,"capacity":8,"end":"2026-12-14","stories":[
+{"tracker":"jira","user":"pat","board":"Mobile","timezone":"Europe/London","complete":true,"capacity":8,"end":"2026-12-14","stories":[
  {"key":"SHOP-123","assignees":["pat"],"status":"In Review","category":"in-progress","links":[],"points":3,"due":"2026-12-13",
   "sprints":[{"name":"Sprint 13","state":"active"}]}]}
 JSON
@@ -1634,6 +1636,7 @@ Supply `points` from the confirmed story point field. Fractional estimates and z
 The assignment list also shows saved estimates. The estimates stay local.
 Use `capacity` for the signed-in developer's full sprint budget in points. Use `end` for the sprint deadline and `due` for individual issues.
 Select one active sprint for these comparisons. Omit unverified fields.
+Without a verified board, Tugboat omits capacity and sprint deadline calculations. It still checks individual issue deadlines.
 
 - **Remaining work** counts points on unfinished issues. Unknown status has a separate total.
 - **Capacity after completed work** subtracts completed points from the sprint budget.
@@ -1642,13 +1645,21 @@ Select one active sprint for these comparisons. Omit unverified fields.
 Tugboat warns about excess workload, blockers, overdue work, deadlines after the sprint end and unfinished work within two calendar days of a deadline.
 These are advisory warnings. They do not predict a completion date. Use `--date YYYY-MM-DD` to assess against a specific local date.
 
-The stand-up uses the previous local calendar day. Use `--date YYYY-MM-DD` to set today's date.
+Use one board per sprint or stand-up report. Supply its ID in `board`.
+Set `timezone` to a name such as `Europe/London`. The default is the machine’s local timezone.
+The stand-up uses the previous calendar day in that timezone. Use `--date YYYY-MM-DD` to set today's date.
 It checks tracker actions by the signed-in account and up to 500 non-merge commits on the current branch.
 Git author email identifies your commits. Commit time determines the day. The suggested plan excludes confirmed blockers and unverified dependencies.
 
 The release report compares each story’s affected repositories (`repos`) with its supplied evidence.
 If the list is missing, Tugboat checks for omitted repositories in local pull request and QA records.
-Approval and passing QA results must match the candidate commit. A QA pack alone cannot prove that QA passed.
+Supply `assignees` for each story. An empty list means unassigned. A missing list leaves assignment unknown.
+Each candidate needs a current approved review, successful checks and passing QA.
+Supply `approved_commit`, `checks_commit` and `qa_commit` for those results. All three must match the candidate.
+A QA pack alone cannot prove that QA passed.
+Tugboat compares each candidate with the latest local pull request record for that story and repository.
+A different head or conflicting check results leave readiness unverified.
+Ask the agent to refresh the linked pull request with `tug-pr-status` before repeating the release report.
 Empty or partial coverage leaves readiness unverified. The team makes the release decision.
 
 See the [story report skill](src/tugboat/skills/tug-story-report/SKILL.md) for activity and release evidence formats.
@@ -1677,7 +1688,8 @@ For a terminal report, run this command with a signed-in GitHub CLI.
 tug change-log collect --since 2026-12-01 --until 2026-12-11 | tug change-log render
 ```
 
-The skill looks up story references from included commits. When a commit title names a pull request, Tugboat verifies its merge commit before it uses that pull request for references. The skill passes the tracker results to `tug change-log render --stories FILE`. The log marks any remaining references as unverified.
+Each release shows its tag, revision and UTC publication date. A merge alone does not establish inclusion.
+The skill looks up each distinct story reference once across releases. It identifies missing mappings and inaccessible sources. When a commit title names a pull request, Tugboat verifies its merge commit before it uses that pull request for references. The skill passes the tracker results to `tug change-log render --stories FILE`. The log marks any remaining references as unverified.
 
 ### Compare options for a story
 
@@ -3045,7 +3057,10 @@ tug pr show     # what was last recorded
 - **The pull request must be in this app repo.** The results are bound to its head commit, and the brief says whether this checkout is at that commit.
 - **GitHub's words become the four results Tugboat uses:** a success is passed; a failure or a time-out is failed; a check that was cancelled, needs an action, could not start, or ended in an error is blocked; one still queued or running, skipped, or neutral is untested. GitHub's own word stays beside it.
 - **The brief shows the newest record**: the pull request, its state, its head, and which checks failed, were blocked, or did not finish.
-- **It is a report record under `tug.report/2`.** A teammate's older `tug` skips it as written by a newer tool, and reads every other record as before.
+- Each check needs its own `head_sha` and a positive integer `attempt`. Tugboat keeps the latest attempt per source and name.
+- Tugboat rejects older attempts for the same pull request and commit, even after a failed read.
+- The agent verifies the head again after reading all pages. The [input example](src/tugboat/skills/tug-pr-status/SKILL.md) includes the observation time.
+- Older clients skip the new pull request reports. Update Tugboat before reading them.
 
 ## Setup check
 

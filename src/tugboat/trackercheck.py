@@ -166,7 +166,7 @@ def diagnose(profile: dict[str, Any], data: object) -> tuple[bool, str]:
     if not seen:
         problems.append("coverage")
         lines.append("No scopes tested.")
-    lines.append("Some checks failed or remain unverified." if problems else "All supplied read checks passed.")
+    lines.append("Partial report. Some checks failed or remain unverified." if problems else "All supplied read checks passed.")
     return not problems, "\n".join(lines)
 
 

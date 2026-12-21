@@ -159,24 +159,26 @@ def collect(program: str, address: TeamRepoAddress, tracker: str, since: str, un
         earlier = releases[index - 1] if index else None
         base_tag = earlier["tag"] if earlier else None
         changes, note = None, None
-        if earlier is None:
-            note = "Included changes unverified. GitHub lists no earlier published release for comparison."
-        elif earlier["published_at"] == release["published_at"]:
-            note = "Included changes unverified. The release and its comparison release have the same publication time."
-        else:
-            try:
+        head = None
+        try:
+            head = _revision(program, address, release["tag"], revisions)
+            if earlier is None:
+                note = "Included changes unverified. GitHub lists no earlier published release for comparison."
+            elif earlier["published_at"] == release["published_at"]:
+                note = "Included changes unverified. The release and its comparison release have the same publication time."
+            else:
                 base = _revision(program, address, earlier["tag"], revisions)
-                head = _revision(program, address, release["tag"], revisions)
                 changes, partial = _changes(program, address, tracker, base, head, release["published_at"])
                 if tracker == "jira" and jira_projects:
                     for change in changes:
                         change["story_refs"] = [key for key in change["story_refs"] if key.partition("-")[0] in jira_projects]
                 if partial:
                     note = "Some pull request references in commit titles could not be verified."
-            except (DataError, GitError) as error:
-                reason = error.reason if isinstance(error, GitError) else str(error)
-                note = f"Included changes unverified. {reason}."
-        entries.append({**release, "base": base_tag, "changes": changes, "note": note})
+        except (DataError, GitError) as error:
+            reason = error.reason if isinstance(error, GitError) else str(error)
+            source = "comparison" if head else "tag revision"
+            note = f"Included changes unverified. GitHub {source}: {reason}."
+        entries.append({**release, "revision": head, "base": base_tag, "changes": changes, "note": note})
     return {"schema": SCHEMA, "host": address.host, "repo": address.slug, "tracker": tracker,
             "since": since, "until": until, "releases": entries}
 
@@ -231,12 +233,14 @@ def render(given: object, story_data: object) -> str:
         blocks.append(reportpage.Text("GitHub lists no published stable releases in this range."))
     for value in releases:
         entry = require_object(value, "release entry")
-        require_exact_fields(entry, required=frozenset({"tag", "published_at", "base", "changes", "note"}), label="release entry")
+        require_exact_fields(entry, required=frozenset({"tag", "published_at", "base", "changes", "note"}), optional=frozenset({"revision"}), label="release entry")
         tag = records._line(entry["tag"], "release tag", 255)
         published = canonical_timestamp(entry["published_at"], "release publication time")
         if not since <= published[:10] <= until:
             raise DataError("a release is outside the change log date range")
         facts: list[tuple[str, str | reportpage.Link]] = [("Published", published), ("Release", reportpage.Link(f"{web}/releases/tag/{quote(tag, safe='')}"))]
+        revision = records._revision(entry["revision"], "release revision") if entry.get("revision") is not None else "unverified"
+        facts.append(("Revision", revision))
         if entry["base"] is not None:
             base = records._line(entry["base"], "comparison tag", 255)
             facts.append(("Compared with", base))
@@ -257,7 +261,7 @@ def render(given: object, story_data: object) -> str:
             pr = f"#{require_int(number, 'pull request number', minimum=1, maximum=999999999)}" if number is not None else ""
             keys = [_key(key, tracker) for key in require_list(item["story_refs"], "story references", maximum=MAX_REFERENCES)]
             referenced.update(keys)
-            rows.append((sha[:12], title, pr, ", ".join(keys)))
+            rows.append((sha[:12], title, pr, ", ".join(dict.fromkeys(keys)) or "No story mapping"))
         if rows:
             blocks.append(reportpage.Table(("Commit", "Change", "Pull request", "Story references"), tuple(rows)))
         else:
