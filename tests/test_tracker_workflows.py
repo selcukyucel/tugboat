@@ -7,7 +7,7 @@ import unittest
 from datetime import date, timedelta
 from unittest import mock
 
-from tugboat import analysis, checkrun, hook, recordstore, stories
+from tugboat import analysis, checkrun, hook, recordstore, stories, taskreport
 
 from test_init import TEAM
 from test_inversion import DRAFT
@@ -196,7 +196,8 @@ class TrackerWorkflows(PublishCase):
         self.assertIn("an acceptance criterion changed", err)
         snapshot, = (self.ios / ".tugboat/acceptance/observations").glob("*.json")
         observation = json.loads(snapshot.read_text())
-        self.assertEqual(set(observation), {"at", "digest", "items", "source"})
+        self.assertEqual(set(observation), {"at", "digest", "exact", "items", "source"})
+        self.assertEqual(observation["exact"], taskreport.identity([observation["source"], ["New requirement."]]))
         self.assertEqual(observation["items"], [observation["digest"]])
         self.assertRegex(observation["digest"], "^[0-9a-f]{64}$")
         self.command("acceptance", "criteria", data="- New requirement.")
