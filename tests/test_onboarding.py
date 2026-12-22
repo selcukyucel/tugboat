@@ -26,11 +26,11 @@ class EnvironmentTests(InitCase):
              mock.patch("tugboat.sync.sync_team_repo", side_effect=AssertionError("sync")):
             for number, (name, command) in enumerate(cases, 1):
                 with self.subTest(choice=number):
-                    out = self.ok(self.ios, answers=["2", str(number)])
+                    out = self.ok(self.ios, answers=["2", str(number), "continue"])
                     self.assertIn(self.question, out)
                     self.assertIn(f"Recommended setup — {name}.", out)
                     self.assertIn(command, out)
-                    self.assertEqual(len(self.questions), 2)
+                    self.assertEqual(len(self.questions), 3)
                     self.assertNotIn("Which roles", out)
         self.assertTrue(self.untouched(self.ios))
         self.assertFalse(paths.tug_home().exists())

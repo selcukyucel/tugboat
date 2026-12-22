@@ -213,21 +213,26 @@ def _title(approved: dict[str, Any] | None, proposed: dict[str, Any], lines: lis
 
 def _welcome(start: str | os.PathLike[str], options: Options, installed: bool) -> int | None:
     """Only an explicit Team route continues into repository detection."""
-    from tugboat import initstate, onboarding
+    from tugboat import initstate, onboarding, recommendation
 
     while True:
         result = onboarding.choose(start, options.team_repo, installed=installed)
         if result is not None or installed or options.team_repo:
             return result
-        choice = onboarding.environment()
-        while choice == "join":
-            # The user may have switched branches while the menu was open.
-            result = initstate.route(start)
-            if result is not None:
-                return result
-            choice = onboarding.join()
-            if choice == "back":
-                choice = onboarding.environment()
+        while True:
+            choice = onboarding.environment()
+            if choice in recommendation.INITIAL:
+                choice = recommendation.review(start, choice)
+            elif choice == "join":
+                # The user may have switched branches while the menu was open.
+                result = initstate.route(start)
+                if result is not None:
+                    return result
+                choice = onboarding.join()
+            else:
+                break
+            if choice != "back":
+                break
         if choice == "connect":
             return None
         if choice == "back":

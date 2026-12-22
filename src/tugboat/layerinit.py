@@ -80,10 +80,12 @@ def requested(args):
 
 
 def capabilities():
-    print("Core supports offline guidance, local task history and reports. Project adds tracked commands and guidance.")
-    print("Organisation adds shared rules. Team adds product guidance. Shared sources require independent approval.")
-    print("Publishing, cross-machine handover and shared approvals require Team setup and signer trust.")
-    print("Local task records stay on this machine. Setup never publishes them. Host trust is separate.")
+    print("Core supports offline guidance, local task history and reports. Setup never publishes local records.")
+    print("Shared sources require independent approval. Tool approval and local hook trust are separate.")
+    print("Command checks need trusted hooks in each approved coding tool.")
+    print("Publishing, cross-machine handover and shared approvals require existing Team services, "
+          "permissions and a trusted signer.")
+    print("Team guidance alone does not enable those services.")
 
 
 def check(repo, surface=None):
@@ -218,6 +220,7 @@ def _preview(repo, inputs, old, platform, application, online):
         plan = layersync.plan(repo, result)
         previous = parse_json(old.decode()) if old else {}
         print(result.report)
+        print(f"Extra Git repositories: {len(result.document['sources'])}")
         print(configlock._changes(previous, result.document) if old else
               f"Create {apprepo.LOCK} with {len(result.snapshot.effective)} definitions.")
         for definition in result.snapshot.effective:
