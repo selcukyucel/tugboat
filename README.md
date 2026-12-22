@@ -2920,7 +2920,7 @@ At the start of a session the hook runs a sync and hands its report to the agent
 
 ## Build and test profile
 
-Each app repo says how it is built, tested, and linted in one file at its root, `tugboat-checks.json`. The developer commits it, so every machine and CI use the same one. It is not in `.tugboat/`, because Git ignores that folder.
+Each app repo says how it is built, tested, and linted in one file at its root, `tugboat-checks.json`. The developer commits it, so every machine and CI use the same one. The [configuration inventory](docs/team-repo-contract.md#configuration-sources-and-piper-compatibility) leaves this file in place.
 
 ```
 tug checks new     # writes it from what is in the repo
@@ -3241,7 +3241,7 @@ It works in this order:
 | Optional hooks in `.codex/hooks.json` | Removes Tugboat's entries and keeps other hooks. |
 | Tugboat's hooks and permission rules in `.claude/settings.local.json` | Takes them out. Settings of your own stay. The file is deleted when it holds nothing else. |
 | The generated files under `.claude/` | Deletes them, also one that was edited after Tugboat wrote it. A file that Git tracks now is left. |
-| The folder `.tugboat/` | Deletes it, after the question about drafts. |
+| Local state under `.tugboat/` | Deletes local state after the question about drafts. Keeps `config.yaml` and `project/`. |
 | Task records | Not in the app repo, so removing Tugboat from a repo does not touch them. They are asked about when the clone of the team repo is deleted. |
 | Tugboat's block in the repo's local Git exclude file | Takes it out. Every other line stays. |
 | `.github/workflows/tugboat-secret-scan.yml` | Deletes it only while it is exactly what Tugboat wrote and nobody committed it. A committed one belongs to the repo: a pull request there removes it. |
@@ -3285,7 +3285,9 @@ Do the steps in this order. The hooks come first, because a hook that calls a `t
 sed -n '/^# >>> tugboat/,/^# <<< tugboat/p' "$(git rev-parse --git-path info/exclude)"
 ```
 
-- Delete each file and folder it names, apart from `.claude/settings.local.json` when you kept that file in step 1.
+- Keep `.tugboat/config.yaml` and `.tugboat/project/`.
+- Keep `.claude/settings.local.json` if you kept it in step 1.
+- Delete only generated files. Lines that start with `!` identify exceptions.
 - `.tugboat/capture/` holds notes and decision records an agent drafted and nobody proposed yet. Look there first.
 
 **3. Delete that block from the exclude file**, from the line `# >>> tugboat` to the line `# <<< tugboat`.

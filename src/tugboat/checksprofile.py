@@ -1,8 +1,7 @@
 """The build and test profile: how one app repo is built, tested, and linted.
 
 The developer commits it at the root of the app repo as `tugboat-checks.json`.
-It is not under `.tugboat/`, because Git ignores that folder and this file
-must reach every machine and CI.
+The legacy profile remains separate from tracked Project inputs.
 
 An iOS profile names the Xcode project or workspace, the scheme, the test
 target, and the destination. An Android profile names the Gradle wrapper, the
@@ -57,7 +56,7 @@ _ANDROID_APP = re.compile(r"com\.android\.application|android\.application")
 # ---- the format
 
 
-def _command(value: object, label: str) -> list[str] | None:
+def validate_command(value: object, label: str) -> list[str] | None:
     if value is None:
         return None
     words = require_list(value, label, maximum=MAX_WORDS, minimum=1)
@@ -145,7 +144,7 @@ def validate(data: object) -> dict[str, Any]:
         "schema": SCHEMA,
         "platform": platform,
         platform: _ios(profile["ios"]) if platform == "ios" else _android(profile["android"]),
-        "commands": {step: _command(commands[step], f"{FILE} commands {step}") for step in STEPS},
+        "commands": {step: validate_command(commands[step], f"{FILE} commands {step}") for step in STEPS},
     }
 
 

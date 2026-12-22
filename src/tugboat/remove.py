@@ -6,7 +6,7 @@ The order matters, as it does for init, in reverse:
 2. Ask what to do with drafts nobody proposed yet. Wait for a confirmation.
 3. Take the hooks out first. A hook that stays while the rest goes would
    call a tool that no longer knows the repo.
-4. Delete the generated files, the folder `.tugboat/`, and Tugboat's block
+4. Delete the generated files, local state under `.tugboat/`, and Tugboat's block
    in the local Git exclude file.
 5. Offer the pull request that takes the repo out of the project profile,
    and offer to delete a team repo clone that no repo uses any more. Task
@@ -66,7 +66,7 @@ class Plan(NamedTuple):
     generated: tuple[str, ...]  # generated files that will be deleted
     edited: tuple[str, ...]  # those of them that were changed after Tugboat wrote them
     committed: tuple[str, ...]  # generated files that Git tracks now. They are left.
-    local_folder: bool  # `.tugboat/` is there
+    local_folder: bool  # local state exists
     excludes: tuple[str, ...]  # the lines of Tugboat's block in the local exclude file
     callers: tuple[tuple[str, str], ...]  # (path, one of the CALLER_ values) for each caller workflow that is there
     drafts: tuple[str, ...]  # drafts nobody proposed yet, from `.tugboat/capture/`
@@ -161,6 +161,13 @@ def _callers(repo: Path, address: TeamRepoAddress | None) -> tuple[tuple[str, st
     return tuple(found)
 
 
+def _local_state(folder: Path) -> bool:
+    if folder.is_symlink() or not folder.is_dir():
+        return folder.is_symlink() or folder.exists()
+    children = list(folder.iterdir())
+    return not children or any(child.name not in apprepo.INPUTS for child in children)
+
+
 def read_plan(repo: Path) -> Plan:
     """Everything of Tugboat's in one app repo. Nothing is changed."""
     address = _address(repo)
@@ -187,7 +194,7 @@ def read_plan(repo: Path) -> Plan:
         generated=tuple(generated),
         edited=tuple(edited),
         committed=tuple(path for path in present if path in tracked),
-        local_folder=apprepo.local_folder(repo).exists() or apprepo.local_folder(repo).is_symlink(),
+        local_folder=_local_state(apprepo.local_folder(repo)),
         excludes=tuple(excludes),
         callers=_callers(repo, address),
         drafts=_drafts(repo),
@@ -239,7 +246,7 @@ def render_plan(found: Plan) -> str:
             were = "was" if len(found.edited) == 1 else "were"
             lines.append(f"  {len(found.edited)} of them {were} changed after Tugboat wrote {'it' if len(found.edited) == 1 else 'them'}, and {'goes' if len(found.edited) == 1 else 'go'} too: {_named(found.edited)}")
     if found.local_folder:
-        lines.append(f"- The folder {apprepo.LOCAL_FOLDER}/, with the read-only copy of the team repo and Tugboat's state for this repo.")
+        lines.append(f"- The folder {apprepo.LOCAL_FOLDER}/, with the read-only copy of the team repo and Tugboat's state for this repo. Keep config.yaml and project/.")
     if found.excludes:
         lines.append(f"- Tugboat's block of {_count(len(found.excludes), 'line')} in this repo's local Git exclude file. Every other line stays.")
     for path, what in found.callers:
@@ -386,8 +393,17 @@ def execute(found: Plan, unpublished: str | None = None) -> Result:
             kept = _keep_drafts(repo)
             done.append(f"moved {_count(len(found.drafts), 'draft file')} to {kept}")
         if found.local_folder:
-            _delete_tree(local)
-            done.append(f"deleted the folder {apprepo.LOCAL_FOLDER}/")
+            if local.is_dir() and not local.is_symlink():
+                for child in local.iterdir():
+                    if child.name not in apprepo.INPUTS:
+                        _delete_tree(child)
+                if any(local.iterdir()):
+                    done.append("deleted local state and kept project inputs")
+                else:
+                    local.rmdir()
+                    done.append(f"deleted the folder {apprepo.LOCAL_FOLDER}/")
+            else:
+                _delete_tree(local)
     except OSError as error:
         problems.append(f"the folder {apprepo.LOCAL_FOLDER}/ could not be deleted ({error.strerror or error})")
 

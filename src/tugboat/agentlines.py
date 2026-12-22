@@ -21,7 +21,7 @@ What the numbers are, and are not:
   changes with a shell command is not counted, and a developer's own edit
   in their editor never reaches the hook: it is never counted as the
   agent's.
-- Only files Git would track: nothing under `.tugboat/`, and at the event
+- Only files Git would track: exclude local Tugboat state, and at the event
   nothing that Git ignores.
 """
 
@@ -125,7 +125,9 @@ def note(repo: Path, cwd: str, surface: str, session: object, tool_input: object
         found = {}
         for given, number in counts(tool_input).items():
             path = pretool.repo_relative(repo, cwd, given)
-            if path is not None and path != ".tugboat" and not path.startswith(".tugboat/"):
+            if path is None:
+                continue
+            if path == apprepo.CONFIG or path.startswith(apprepo.PROJECT + "/") or path.partition("/")[0] != apprepo.LOCAL_FOLDER:
                 found[path] = found.get(path, 0) + number
         if not found:
             return  # nothing of the repo's own code

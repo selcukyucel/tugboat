@@ -221,6 +221,8 @@ def run(start: str | os.PathLike[str], options: Options) -> int:
         if result is not None:
             return result
     found = detect.detect(start, platform=options.platform)
+    from tugboat.layers import check_legacy_install
+    check_legacy_install(found.root)
     print("Tugboat found this:")
     print(detect.render(found))
     if not options.yes:

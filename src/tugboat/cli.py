@@ -2829,7 +2829,7 @@ def _visual(args: argparse.Namespace) -> int:
             raise TugError("Use evidence IDs from reports for this task and commit.")
         metadata = dict(author=now.login or state.claims[0].author, candidate=view.commit, evidence=args.evidence)
     if args.action == "start":
-        apprepo.ensure_excluded(repo, "/.tugboat/")
+        apprepo.exclude_local_state(repo)
         visual.start(directory, args.note, **metadata)
     elif args.action == "update":
         visual.update(directory, args.stage, args.note, **metadata)

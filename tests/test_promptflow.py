@@ -72,11 +72,15 @@ class OverrideTests(HostCase):
                 installed = self.app / folder / "tug-analyse-code/SKILL.md"
                 self.assertEqual(installed.read_bytes(), original + b"\nTeam rule references: COM-001.\n")
         self.push("skills/tug-analyse-code/SKILL.md", OVERRIDE.replace("version: 2", "version: 9"))
-        problem = " ".join(self.apply().problems)
+        with self.assertRaises(DataError) as rejected:
+            self.apply()
+        problem = str(rejected.exception)
         self.assertIn("skills/tug-analyse-code/SKILL.md", problem)
         self.assertIn("set contract_version to 2", problem)
         for folder in (hostfiles.CODEX_SKILLS, hostfiles.SKILLS_FOLDER):
-            self.assertFalse((self.app / folder / "tug-analyse-code/SKILL.md").exists())
+            installed = self.app / folder / "tug-analyse-code/SKILL.md"
+            self.assertEqual(installed.read_bytes(), original + b"\nTeam rule references: COM-001.\n")
+        self.assertEqual((self.copy / "skills/tug-analyse-code/SKILL.md").read_text(), OVERRIDE)
 
 
 class IntentTests(StartCase):

@@ -620,6 +620,7 @@ def check_protected_paths(repo: Path) -> list[Check]:
 
 def check_git_sees_nothing(repo: Path) -> list[Check]:
     generated = [f"{apprepo.LOCAL_FOLDER}/", settingsmerge.SETTINGS_FILE, *sorted(hostfiles.read_manifest(repo))]
+    generated.extend(f":(exclude){apprepo.LOCAL_FOLDER}/{name}" for name in apprepo.INPUTS)
     try:
         seen = [line[3:] for line in git("status", "--porcelain", "--", *generated, cwd=repo).splitlines() if line.strip()]
     except GitError as error:

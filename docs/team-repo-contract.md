@@ -19,6 +19,110 @@ Where this document and the code differ, the code is what Tugboat does, and this
 - **A reader may ignore a whole folder it does not use**, such as the estate map. It must not apply part of a file.
 - **An optional file with its own schema does not raise the contract version** when a reader that does not know it can ignore it without misreading any other file. A reader that does not know it ignores it. The first is `radar/radar.json` (`tug.radar/1`), added on 9 December 2026 with Tugboat 0.56.0. Tugboat 0.55.0 and Piper ignore it.
 
+### Configuration sources and Piper compatibility
+
+The optional inventory in [layers.py](../src/tugboat/layers.py) reads four sources in this order.
+It returns immutable metadata and command arguments.
+It does not merge content, fetch repositories, run commands or change an installation.
+
+| Source | Owner | Location | Version |
+| --- | --- | --- | --- |
+| Core | Tugboat maintainers | Installed package | Installed release and individual prompt versions |
+| Organisation | Engineering organisation | Independent Git repository | `tugboat-layer.json` |
+| Team | Product team | Independent Git repository | `tugboat-layer.json` or the existing Team marker |
+| Project | Application maintainers | Tracked `.tugboat/config.yaml` and `.tugboat/project/` | Project version in the application manifest |
+
+**Compatibility.** Existing Team repositories keep their marker, profile, paths and record formats.
+Piper can continue to read contracts 1 and 2 with its existing version checks.
+The inventory validates a legacy Team with the existing Team checker.
+It reads rules from `policies/<scope>/` and preserves example and adopted status.
+Top-level Markdown files such as `policies/overview.md` stay outside the rule inventory.
+It uses the Git identity for the legacy layer ID and the marker schema for its format version.
+No reader should infer Organisation policy from a legacy Team or move files automatically.
+
+A layered source has a separate schema. Its manifest takes precedence over legacy discovery.
+Piper and other readers must reject unsupported layered sources before applying content.
+Do not interpret a layered repository as a legacy Team when both markers exist.
+Legacy installation stops when it finds the application manifest or a layered Team source.
+Use the inspection API for these sources until layered installation is available.
+Keep existing `tugboat-checks.json` files in place.
+
+**Application manifest.** Use one top-level field per line with JSON objects for nested fields.
+A complete JSON object also works. The reader rejects duplicate keys and unknown fields.
+
+```yaml
+schema: tug.config/1
+organisation: https://github.com/acme/standards
+team: git@github.com:acme/shop.git
+project: {"id":"shop-ios","version":"1.0.0","commands":{"test":["swift","test"]}}
+```
+
+Only `schema` is required. Omit any combination of the three optional fields.
+Without a manifest the inventory returns Core alone.
+A Project requires a unique lowercase slug and a three-part version.
+Optional build, test and lint commands use argument lists from the checks profile format.
+The inventory grants no permission to run them.
+
+**Shared manifest.** Put `tugboat-layer.json` at the root of each new shared Git repository.
+For example, a Team can reference Organisation directly.
+
+```json
+{
+  "schema": "tug.layer/1",
+  "role": "team",
+  "id": "shop",
+  "version": "1.0.0",
+  "organisation": "https://github.com/acme/standards"
+}
+```
+
+Use `"role": "organisation"` for Organisation. Omit the parent field there.
+An application and its Team must name the same Organisation when both declare it.
+The reader compares host, owner and repository without case or transport differences.
+It rejects repeated layer IDs, repeated checkout roots, cycles and role mismatches.
+A missing checkout stops inspection.
+
+**Content.** New shared sources use the following paths at their root.
+Project uses the same paths under `.tugboat/project/`.
+Markdown follows the existing content validators.
+
+| Path | Stable ID | Scope | Initial merge category |
+| --- | --- | --- | --- |
+| `rules/**/*.md` | Rule ID | Rule scope | additive |
+| `knowledge/**/*.md` | Relative path below knowledge without the extension | Repository | additive |
+| `decisions/**/*.md` | Decision ID | Repository or all | additive |
+| `agents/<name>.md` | Agent name | Platform from rules or all | default |
+| `skills/<name>/SKILL.md` | Skill name | Platform from rules or all | default |
+| Project commands | Step name | Project | default |
+
+Each item includes its kind, relative source path and version.
+Content inherits the source version. A versioned skill extension uses the referenced prompt version.
+Keep knowledge paths stable across edits. A rename changes the note ID.
+The optional `categories` object in a shared manifest or Project maps local `kind:id` keys to `mandatory`, `default` or `additive`.
+For example, `{"rule:IOS-001":"mandatory"}` requires a local rule with that ID.
+Categories leave adoption status and enforcement mode unchanged.
+
+Core exposes bundled prompt contracts, starter rule defaults and mandatory workflow procedures.
+Starter examples cannot satisfy external rule references.
+Agents and ordinary skills can reference existing rules in their own or a preceding layer.
+Ordinary skills name rules in the header or body. A reference cannot activate an example.
+Versioned skill extensions must reference adopted rules in their own or a preceding layer.
+
+Legacy sync checks the staged Team copy before replacing the installed copy.
+Host installation checks the cached copy again.
+An unresolved prompt reference or unsupported skill contract version stops the update and preserves the previous files.
+Correct the reference or contract version in the source before retrying sync.
+
+Runtime enforcement, schema validation, permissions, signer identities and task records remain outside content merging.
+Team tool approval and each host's local hook trust remain separate decisions.
+Generated host files, local caches, draft files and personal preferences stay outside tracked inputs.
+Removal preserves both application inputs.
+
+**Offline inspection.** Call `tugboat.layers.core()` without a repository.
+Call `tugboat.layers.inventory(app_path, checkout)` for the ordered sources.
+The caller supplies a function that maps each checked Git address to a local checkout path.
+The caller owns revision verification. Omit the function when the application has no Git sources.
+
 ### Bootstrap history extension
 
 Tugboat 0.76.0 adds optional `tug.bootstrap-history/1` records to contracts 1 and 2.

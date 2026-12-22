@@ -44,7 +44,7 @@ class Report(NamedTuple):
         return [problem for problem in self.problems if problem.level == "warning"]
 
 
-def _read_markdown(path: Path) -> tuple[dict[str, Any], str]:
+def read_markdown(path: Path) -> tuple[dict[str, Any], str]:
     try:
         with path.open("rb") as handle:
             raw = handle.read(MAX_MARKDOWN_BYTES + 1)
@@ -112,7 +112,7 @@ class _Checker:
         return self.attempt(path, lambda: validate(read_json_file(path)))
 
     def markdown(self, path: Path, validate: Callable[[dict[str, Any], str], dict[str, Any]]) -> dict[str, Any] | None:
-        return self.attempt(path, lambda: validate(*_read_markdown(path)))
+        return self.attempt(path, lambda: validate(*read_markdown(path)))
 
 
 def _bootstrap_history(check: _Checker) -> None:
@@ -286,7 +286,7 @@ def check_team_repo(root: str | os.PathLike[str]) -> Report:
     adopted = {key for key, status in rule_statuses.items() if status == "adopted"}
 
     def check_skill(path: Path):
-        fields, body = _read_markdown(path)
+        fields, body = read_markdown(path)
         result = formats.validate_skill_header(fields)
         rendered = promptcontracts.override(fields, body, adopted=adopted)
         if rendered is None and (promptcontracts.ROOT / "skills" / result["name"]).is_dir():
