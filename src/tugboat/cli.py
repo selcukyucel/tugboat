@@ -58,6 +58,7 @@ def _configure_init(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--platform", choices=("ios", "android"), help="only for a repo that holds both an iOS and an Android project")
     parser.add_argument("--team-repo", metavar="ADDRESS", help="the team repo, as git@github.com:owner/name.git or https://github.com/owner/name.git. Asked for when not given.")
     layers = parser.add_argument_group("local and layered setup")
+    layers.add_argument("--layers", action="store_true", help="review or change sources in an existing checkout")
     layers.add_argument("--solo", action="store_true", help="start offline with Core and optional --project NAME")
     layers.add_argument("--layered", action="store_true", help="use locked sources with --team-repo or --organisation")
     layers.add_argument("--repo", metavar="OWNER/NAME", help="application identity for layered setup")
@@ -98,6 +99,12 @@ def _list_option(text: str | None, table: object, option: str, *, none_allowed: 
 
 def _init(args: argparse.Namespace) -> int:
     from tugboat import initrepo, profile
+
+    if args.layers:
+        from tugboat import layersetup
+        if args != build_parser().parse_args(["init", "--layers"]):
+            raise TugError("Use tug init --layers separately. For offline inspection run tug setup layers --check.")
+        return layersetup.run()
 
     from tugboat import layerinit
     if layerinit.requested(args):
@@ -330,13 +337,16 @@ def _sync(args: argparse.Namespace) -> int:
 def _configure_setup(parser: argparse.ArgumentParser) -> None:
     from tugboat.setup import HOSTS
 
-    parser.add_argument("tool", nargs="?", choices=tuple(HOSTS), help="coding tool to configure in this checkout")
+    parser.add_argument("tool", nargs="?", choices=(*HOSTS, "layers"), help="coding tool or layers to review guidance sources")
     parser.add_argument("--check", action="store_true", help="report local configuration and observed hooks without making changes")
 
 
 def _setup(args: argparse.Namespace) -> int:
     from tugboat import setup
 
+    if args.tool == "layers":
+        from tugboat import layersetup
+        return layersetup.run(check=args.check)
     return setup.run(".", args.tool, check=args.check)
 
 
