@@ -51,8 +51,8 @@ def revision_report(locked: dict[str, str], current: dict[str, str], *,
 
 
 def trusted_sources(repo: Path, platform: str, application: str | None,
-                    locked: dict[str, str]) -> dict[str, Trusted]:
-    path = apprepo.trust_file(repo)
+                    locked: dict[str, str], *, approval_path: Path | None = None) -> dict[str, Trusted]:
+    path = approval_path or apprepo.trust_file(repo)
     if path.is_symlink():
         raise DataError("The trust file cannot be a symbolic link.")
     if not path.exists():

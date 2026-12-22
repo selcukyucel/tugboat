@@ -27,6 +27,12 @@ Both workers can reuse a [dedicated Copilot sign-in](docs/review-delegation.md#p
 If the host cannot verify independent access, ask another reviewer for a manual review.
 Automated verification stays blocked until the host supplies valid evidence.
 
+## Start without a Team
+
+Run `tug init --solo --yes` in an application Git checkout to work offline.
+Run `tug init --solo --project shop --yes` to add tracked Project guidance.
+See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
+
 ## Join a team
 
 Version 0.73.0 adds the [Start here guide](src/tugboat/starter/onboarding/README.md), an activity menu and resumable onboarding.
@@ -674,7 +680,7 @@ The format of a team repo is a versioned contract: [docs/team-repo-contract.md](
 - **The version is read first.** Before sync applies anything from the team repo, it reads `tugboat.json`. A version this tool does not read stops the sync, and nothing is applied. The sync says to update `tug`.
 - **Every file must match it.** `tug team check` refuses a JSON file whose schema belongs to another contract version, and a `policies/general/` folder in a version 1 repo.
 - **It writes what the team repo is on.** In a version 2 team repo, Tugboat writes version 2 records, each with `"tool": "tugboat"`, and a first profile of version 2, with a minimum version for Tugboat only. In a version 1 team repo it writes version 1, as before. The version comes from the copy of the team repo in the app repo: the same revision its records name.
-- **No tracker, no Tugboat.** `tug init` refuses a project whose profile names no tracker. Tugboat's daily loop starts from a story, so such a project is served by another tool, such as Piper.
+- **Tracker requirement for legacy Team setup.** Legacy `tug init` refuses a project whose profile names no tracker. Tugboat's daily loop starts from a story, so such a project is served by another tool, such as Piper.
 
 To move a team repo from version 1 to 2, in two pull requests that a person merges:
 

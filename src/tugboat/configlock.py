@@ -7,7 +7,7 @@ import os
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 from tugboat import apprepo, layers, locksource, promptcontracts, resolution, workflows
 from tugboat.errors import DataError, TugError
@@ -31,6 +31,14 @@ def _inputs(repo: Path, inventory: tuple[layers.Layer, ...]) -> str:
         files[apprepo.CONFIG] = hashlib.sha256(manifest.read_bytes()).hexdigest()
     for layer in inventory:
         if layer.role == layers.Role.PROJECT:
+            choices = repo / apprepo.PROJECT / "profile.json"
+            if choices.is_symlink():
+                raise DataError("The Project profile cannot be a symbolic link.")
+            if choices.exists():
+                from tugboat import formats
+                raw = read_text_file(choices)
+                formats.validate_profile(parse_json(raw))
+                files["profile.json"] = hashlib.sha256(raw.encode()).hexdigest()
             for item in layer.items:
                 if item.source != apprepo.CONFIG:
                     path = repo / apprepo.PROJECT / item.source
@@ -208,6 +216,21 @@ def _changes(old: dict, new: dict) -> str:
     return "\n".join(lines) or "No configuration changes."
 
 
+def check_scope(repo: Path, previous: Mapping, platform: str, application: str | None) -> None:
+    """Use the installed scope even if branch inputs or command options change."""
+    marker = apprepo.enrollment(repo)
+    if marker.is_symlink():
+        raise DataError("Unsafe enrollment record.")
+    scopes = [previous] if previous.get("sources") else []
+    if marker.exists():
+        scopes.append(require_object(parse_json(read_text_file(marker)), "enrollment"))
+    for scope in scopes:
+        if (scope.get("repo"), scope.get("platform")) != (application, platform):
+            raise DataError("Cannot change the enrolled application scope. Release its shared sources first.")
+        if not apprepo.trust_file(repo).exists():
+            raise DataError("Missing trusted source pins. Restore tugboat-trust.json before changing shared layers.")
+
+
 def run(repo: Path, action: str, *, platform: str | None = None, application: str | None = None,
         only: tuple[str, ...] = (), online: bool = False, say: Callable[[str], None] = print) -> Result:
     """Create or refresh only on request. Frozen and preview never write to the checkout."""
@@ -235,6 +258,7 @@ def run(repo: Path, action: str, *, platform: str | None = None, application: st
         raise DataError("Unexpected source role in the lock.")
     locked = {role: locksource.revision(require_object(source, role).get("commit"))
               for role, source in sources.items()}
+    check_scope(repo, old, platform, application)
     trusted = locksource.trusted_sources(repo, platform, application, locked)
     revisions = {src.role: src.current for src in trusted.values()}
     retain_pins = action == "frozen" or bool(only)

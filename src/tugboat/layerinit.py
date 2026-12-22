@@ -1,0 +1,354 @@
+"""Explicit layered onboarding. Preview candidates outside the working tree."""
+
+from __future__ import annotations
+
+import fcntl
+import shutil
+import tempfile
+from pathlib import Path
+
+from tugboat import apprepo, configlock, detect, formats, layers, layersync, locksource
+from tugboat import hostfiles, observed, onboarding, paths, profile, prompts, settingsmerge, teamcopy
+from tugboat.address import parse_team_repo_address
+from tugboat.errors import DataError, TugError
+from tugboat.strict_json import MAX_BYTES, parse_json, pretty_json, read_json_file
+from tugboat.validate import require_object
+
+
+OPTIONS = ("solo", "project", "team_repo", "organisation", "detach", "migrate", "repo", "platform", "prefer")
+
+
+def _pending(repo):
+    return layersync._journal(repo).with_name("tugboat-init.json")
+
+
+def current():
+    try:
+        repo = apprepo.find_app_repo(".")
+    except TugError:
+        return None
+    return repo if apprepo.has_layered_config(repo) or _pending(repo).exists() else None
+
+
+def connected_team(repo):
+    """Old Team state is retained for rollback, even after replacing or detaching Team."""
+    state = teamcopy.read_state(repo)
+    if not state or not apprepo.has_layered_config(repo):
+        return state
+    if not (repo / apprepo.LOCK).is_file():
+        return None
+    locked = require_object(read_json_file(repo / apprepo.LOCK), "lock")
+    source = require_object(locked.get("sources"), "sources").get("team")
+    if not source or require_object(source, "team").get("identity") != locksource.identity(parse_team_repo_address(state["team_repo"])):
+        return None
+    configlock.run(repo, "frozen", say=lambda _: None)
+    return state
+
+
+def requested(args):
+    return bool(args.solo or args.layered or args.organisation or args.detach or args.migrate or args.rollback
+                or args.prefer or args.repo or args.preview or ((args.check or args.resume) and current()))
+
+
+def capabilities():
+    print("Core supports offline guidance, local task history and reports. Project adds tracked commands and guidance.")
+    print("Organisation adds shared rules. Team adds product guidance. Shared sources require independent approval.")
+    print("Publishing, cross-machine handover and shared approvals require Team setup and signer trust.")
+    print("Local task records stay on this machine. Setup never publishes them. Host trust is separate.")
+
+
+def check(repo, surface=None):
+    capabilities()
+    try:
+        result, plan = layersync.active(repo, surface)
+    except TugError as error:
+        raise TugError(f"{error} Check the approved sources and run tug init --resume.") from error
+    if _pending(repo).exists():
+        raise TugError("An installation is unfinished. Run tug init --resume.")
+    if surface != observed.CODEX and any(host != observed.CODEX for host in plan.hosts):
+        settings = settingsmerge.read_settings(repo) or {}
+        merged = settingsmerge.merged_settings(settings, hostfiles.HOOKS, hostfiles.resolve_tug_command())
+        if settings != merged:
+            raise TugError("Missing or stale host hooks. Run tug init --resume.")
+    print(result.report)
+    print(f"Ready. Configuration {plan.revision}. Host files verified for {', '.join(plan.hosts)}.")
+    print(*plan.gaps, sep="\n")
+    return 0
+
+
+def _confirm(args):
+    if args.check or args.preview:
+        print("Preview only. No checkout changes.")
+        return False
+    if args.yes:
+        return True
+    if not prompts.interactive():
+        raise TugError("Review the preview. Repeat with --yes to apply these changes.")
+    return prompts.confirm("Install these changes in this checkout?")
+
+
+def _read(repo, name):
+    path = repo / name
+    if path.is_symlink() or path.parent.is_symlink():
+        raise DataError(f"Unsafe input {name}.")
+    return path.read_bytes() if path.exists() else None
+
+
+def _migrate(repo, data, state, trusted, application, platform, prefer, online):
+    if not state or not application:
+        raise DataError("Migration requires an existing Team installation and an application identity.")
+    address = parse_team_repo_address(state["team_repo"])
+    source = trusted.get(locksource.identity(address))
+    if not source or source.role != "team" or source.current != state["revision"]:
+        raise DataError("Approve the installed Team revision in tugboat-trust.json before migration.")
+    locksource.prepare(source, online=online)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "team"
+        locksource.materialize(source, source.current, root)
+        approved = formats.validate_profile(read_json_file(root / "profile.json"))
+    pending = profile.read_pending(address)
+    if paths.pending_profile_file(address).exists() and not pending:
+        raise DataError("Repair the local profile proposal before migration.")
+    local = _read(repo, layersync.PROJECT_PROFILE)
+    choices = formats.validate_profile(parse_json(local.decode())) if local else None
+    if pending and choices and pending.profile != choices:
+        raise DataError("Resolve the local Project profile and pending Team proposal before migration.")
+    choices = choices or (pending.profile if pending else None)
+    if choices and choices != approved:
+        changed = sorted(k for k in approved.keys() | choices.keys() if approved.get(k) != choices.get(k))
+        print("Competing project choices — " + ", ".join(changed))
+        if not prefer:
+            raise DataError("Resolve competing choices with --prefer local or --prefer team.")
+    selected = choices if choices and prefer == "local" else approved
+    entry = profile.find_repo(selected, application)
+    if not entry or entry["platform"] != platform or selected["project"] != approved["project"]:
+        raise DataError("Preserve the approved project identifier, application and platform during migration.")
+    project = data.setdefault("project", {"id": selected["project"], "version": "1.0.0"})
+    if project.get("id") != selected["project"]:
+        raise DataError("Resolve the conflicting Project identifier before migration.")
+    data["team"] = address.url
+    print(f"Import project {project['id']} and its profile. Keep Team decisions, signer trust, ownership and history in place.")
+    return pretty_json(selected).encode()
+
+
+def _rollback(repo, args, backup):
+    if not backup.is_file() or backup.is_symlink():
+        raise TugError("No migration backup in this worktree.")
+    records = require_object(parse_json(backup.read_text(encoding="utf-8")), "migration backup")
+    saved = require_object(records.get(apprepo.LOCK), "migration lock")
+    scope = require_object(saved.get("scope"), "migration scope")
+    trust = apprepo.trust_file(repo)
+    archive = backup.with_name("tugboat-released-trust.json")
+    # Only a release previously verified for this exact migration may resume rollback.
+    if trust.is_symlink() or archive.is_symlink() or (archive.exists() and not archive.is_file()):
+        raise DataError("Cannot archive the release approval. Check the Git directory and retry rollback.")
+    source = trust if trust.exists() else archive
+    approval = source.read_bytes() if source.is_file() else None
+    if (not approval or (source == archive and saved.get("release") != layersync.digest(approval))
+            or locksource.trusted_sources(repo, scope["platform"], scope["repo"], {}, approval_path=source)):
+        raise DataError("Rollback requires the authority to issue an unexpired trust file with empty sources.")
+    layersync._recover(repo, backup, preview=True)
+    print("Restore the previous Team installation and archive the empty release approval. Keep local task history.")
+    if _confirm(args):
+        if source.is_symlink() or source.read_bytes() != approval or (source == archive and trust.exists()):
+            raise DataError("Approval changed during rollback. Check the release again.")
+        if source == trust:
+            updated = {**records, apprepo.LOCK: {**saved, "release": layersync.digest(approval)}}
+            layersync._replace(backup, pretty_json(updated).encode(), 0o600)
+            trust.replace(archive)
+        # Recovery is idempotent. It deletes the backup only after restoring every file.
+        layersync._recover(repo, backup)
+        print("Restored the previous installation.")
+    return 0
+
+
+def _preview(repo, inputs, old, platform, application, online):
+    with tempfile.TemporaryDirectory(prefix="tug-init-") as folder:
+        stage = Path(folder)
+        (stage / ".git").mkdir()
+        apprepo.local_folder(stage).mkdir()
+        project = repo / apprepo.PROJECT
+        if project.is_symlink():
+            raise DataError("Unsafe Project directory.")
+        if project.exists():
+            shutil.copytree(project, stage / apprepo.PROJECT, symlinks=True)
+        for name, raw in inputs.items():
+            (stage / name).parent.mkdir(parents=True, exist_ok=True)
+            (stage / name).write_bytes(raw)
+        if old:
+            (stage / apprepo.LOCK).write_bytes(old)
+        trust = apprepo.trust_file(repo)
+        if trust.exists():
+            shutil.copyfile(trust, apprepo.trust_file(stage))
+        result = configlock.run(stage, "preview" if old else "create", platform=platform,
+                                application=application, online=online, say=lambda _: None)
+        plan = layersync.plan(repo, result)
+        previous = parse_json(old.decode()) if old else {}
+        print(result.report)
+        print(configlock._changes(previous, result.document) if old else
+              f"Create {apprepo.LOCK} with {len(result.snapshot.effective)} definitions.")
+        for definition in result.snapshot.effective:
+            item = definition.item
+            if item.kind == "command":
+                print(f"Effective {item.id} command {list(item.command)}")
+        print("Approved hosts — " + ", ".join(plan.hosts))
+        print(*plan.gaps, sep="\n")
+        return result, plan
+
+
+def run(args):
+    try:
+        return _run(args)
+    except (OSError, UnicodeError) as error:
+        raise TugError(f"Cannot read or update layered setup. Check the application files. {error}") from error
+
+
+def _run(args):
+    if args.resume and args.preview:
+        raise TugError("Use --preview separately from --resume.")
+    repo = apprepo.find_app_repo(".")
+    if args.activity and args.activity != "developer":
+        if args.tool or not (args.check or args.resume):
+            raise TugError("Use a reading activity with --check or --resume without --tool.")
+        from tugboat import readiness
+        state = connected_team(repo)
+        if state:
+            readiness.reader(parse_team_repo_address(state["team_repo"]), args.activity)
+            return 0
+        print(onboarding.ACTIVITIES[args.activity])
+        onboarding.example(args.activity)
+        capabilities()
+        print("Read the project guidance. No developer installation or signing setup is required.")
+        return 0
+    if any((args.tracker, args.jira_projects, args.ci, args.surfaces, args.approval, args.change, args.propose_again)):
+        raise TugError("Use legacy Team setup for shared profile changes.")
+    if args.prefer and not args.migrate:
+        raise TugError("--prefer requires --migrate.")
+    edits = any((args.solo, args.project, args.team_repo, args.organisation, args.detach, args.migrate,
+                 args.rollback, args.repo, args.platform))
+    pending = _pending(repo)
+    resumed = None
+    if pending.is_symlink():
+        raise DataError("Unsafe setup record.")
+    if args.resume and pending.exists() and not edits:
+        resumed = require_object(read_json_file(pending), "unfinished setup")
+        if set(require_object(resumed.get("options"), "saved choices")) != set(OPTIONS) or "lock" not in resumed:
+            raise DataError("Incomplete saved setup. Repeat the original setup command.")
+        for name in OPTIONS:
+            setattr(args, name, resumed["options"][name])
+        edits = True
+    if not edits and (args.check or args.resume):
+        if args.resume:
+            capabilities()
+            print(layersync.sync(repo, online=False, surface=args.tool))
+            return 0
+        return check(repo, args.tool)
+    capabilities()
+    if apprepo.local_folder(repo).is_symlink():
+        raise DataError("Unsafe application folder.")
+    journal = layersync._journal(repo)
+    backup = journal.with_name("tugboat-migration.json")
+    if journal.exists():
+        if not args.resume or args.preview:
+            raise TugError("Interrupted installation. Run tug init --resume to recover.")
+        with (apprepo.trust_file(repo).parent / "tugboat-install.lock").open("a") as mutex:
+            fcntl.flock(mutex, fcntl.LOCK_EX)
+            layersync._recover(repo, journal)
+    if args.rollback:
+        if any(getattr(args, name) for name in OPTIONS):
+            raise TugError("Use --rollback separately from other changes.")
+        if args.preview or args.check:
+            return _rollback(repo, args, backup)
+        with (apprepo.trust_file(repo).parent / "tugboat-install.lock").open("a") as mutex:
+            fcntl.flock(mutex, fcntl.LOCK_EX)
+            return _rollback(repo, args, backup)
+    old = _read(repo, apprepo.LOCK)
+    previous = require_object(parse_json(old.decode()), "lock") if old else {}
+    state = teamcopy.read_state(repo)
+    if state and not old and not args.migrate:
+        raise TugError("Existing Team setup stays in place. Use tug init --migrate --preview to opt in.")
+    if args.migrate and backup.exists():
+        if resumed and old and layersync.digest(old) == resumed["lock"]:
+            pending.unlink()
+        return check(repo, args.tool)
+    if args.migrate and (args.team_repo or args.detach or args.solo or old):
+        raise TugError("Migrate the existing Team separately from source changes.")
+    original = _read(repo, apprepo.CONFIG)
+    data: dict = dict(layers._document(repo / apprepo.CONFIG, "tug.config/1", set(), {"project", "team", "organisation"})) if original is not None else {"schema": "tug.config/1"}
+    initial = pretty_json(data)
+    if "project" in data:
+        require_object(data["project"], "Project")
+    if args.solo and (args.team_repo or args.organisation or args.detach or previous.get("sources") or "team" in data or "organisation" in data):
+        raise TugError("Solo setup cannot remove shared sources. Request an approved detach.")
+    if args.project:
+        if "project" in data and data["project"].get("id") != args.project:
+            raise DataError("Keep the existing Project identifier.")
+        data.setdefault("project", {"id": args.project, "version": "1.0.0"})
+    for role, address in (("team", args.team_repo), ("organisation", args.organisation)):
+        if role in args.detach:
+            if address or role not in data:
+                raise DataError(f"Cannot detach {role}. Check the declared sources.")
+            del data[role]
+        elif address:
+            data[role] = parse_team_repo_address(address).url
+    trust = apprepo.trust_file(repo)
+    if trust.is_symlink():
+        raise DataError("Unsafe trust file.")
+    approval = trust.read_bytes() if trust.exists() else None
+    scope = require_object(read_json_file(trust), "trust") if approval else {}
+    remote = detect.remote_address(repo)
+    application = args.repo or previous.get("repo") or scope.get("repo") or (remote.slug if remote else None)
+    platform = args.platform or scope.get("platform") or previous.get("platform") or "general"
+    if not args.platform and previous.get("platform") not in (None, "general", platform):
+        raise DataError("The approved platform differs. Review the application scope before changing --platform.")
+    configlock.check_scope(repo, previous, platform, application)
+    trusted = locksource.trusted_sources(repo, platform, application, {})
+    for source in trusted.values():
+        print(f"Independent approval for {source.role} — {source.identity} at {source.current}.")
+    if args.detach or previous.get("sources"):
+        if not approval or any(s.role in args.detach for s in trusted.values()):
+            raise DataError("Detach requires the authority to update tugboat-trust.json and omit the released role.")
+    inputs = {}
+    profile_before = _read(repo, layersync.PROJECT_PROFILE) if args.migrate else None
+    if args.migrate:
+        inputs[layersync.PROJECT_PROFILE] = _migrate(repo, data, state, trusted, application, platform, args.prefer, not args.check)
+    if original is not None and pretty_json(data) == initial:
+        inputs[apprepo.CONFIG] = original
+    elif original or len(data) > 1:
+        inputs[apprepo.CONFIG] = pretty_json(data).encode()
+    result, plan = _preview(repo, inputs, old, platform, application, online=not (args.check or args.solo))
+    if args.tool and args.tool not in plan.hosts:
+        raise DataError(f"{args.tool} is outside the approved host scope.")
+    inputs[apprepo.LOCK] = pretty_json(result.document).encode()
+    if len(inputs[apprepo.LOCK]) > MAX_BYTES:
+        raise DataError("Configuration exceeds the lock size limit.")
+    changes = layersync._apply(repo, plan, journal, inputs=inputs, preview=True)
+    print(f"Proposed lock {plan.revision}. Files to change together with local exclusions — {changes}.")
+    if resumed:
+        if resumed["lock"] != layersync.digest(inputs[apprepo.LOCK]):
+            raise TugError("The approved configuration changed. Preview setup again with the original options.")
+    elif not _confirm(args):
+        return 0
+    with (trust.parent / "tugboat-install.lock").open("a") as mutex:
+        fcntl.flock(mutex, fcntl.LOCK_EX)
+        if journal.exists() or _read(repo, apprepo.CONFIG) != original or _read(repo, apprepo.LOCK) != old or (
+                trust.read_bytes() if trust.exists() else None) != approval:
+            raise DataError("Configuration changed during preview. Repeat setup.")
+        if locksource.trusted_sources(repo, platform, application, {}) != trusted:
+            raise DataError("Approval changed during setup. Preview again.")
+        if args.migrate and (_read(repo, layersync.PROJECT_PROFILE) != profile_before or backup.exists()):
+            raise TugError("Migration inputs changed. Preview the migration again.")
+        if not changes:
+            pending.unlink(missing_ok=True)
+            print("The installation is current.")
+            return 0
+        saved = {"options": {key: getattr(args, key) for key in OPTIONS},
+                 "lock": layersync.digest(inputs[apprepo.LOCK])}
+        layersync._replace(pending, pretty_json(saved).encode(), 0o600)
+        try:
+            layersync._apply(repo, plan, journal, inputs=inputs, backup=backup if args.migrate else None)
+            pending.unlink()
+        except OSError as error:
+            raise TugError(f"Installation failed. Check file access and resume setup. {error}") from error
+    print("Installed. Run tug init --check. Commit the application inputs after review.")
+    return 0

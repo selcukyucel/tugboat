@@ -49,9 +49,36 @@ def trust_file(repo: Path) -> Path:
     return common / "tugboat-trust.json"
 
 
+def worktree_git(repo: Path) -> Path:
+    folder = repo / ".git"
+    if folder.is_file():
+        return Path(git("rev-parse", "--absolute-git-dir", cwd=repo))
+    return folder
+
+
+def enrollment(repo: Path) -> Path:
+    return worktree_git(repo) / "tugboat-enrollment.json"
+
+
 def lock_required(repo: Path) -> bool:
-    lock = repo / LOCK
-    return lock.is_symlink() or lock.exists() or os.path.lexists(trust_file(repo))
+    if os.path.lexists(repo / LOCK) or os.path.lexists(enrollment(repo)):
+        return True
+    if os.path.lexists(worktree_git(repo) / "tugboat-migration.json"):
+        return True
+    if not os.path.lexists(trust_file(repo)):
+        return False
+    # Pre-provisioned trust is not consent to switch an existing Team installation.
+    # A branch cannot supply the legacy setup record that grants this exception.
+    from tugboat import teamcopy
+
+    state = local_folder(repo) / teamcopy.STATE_FILE
+    if (os.path.lexists(repo / CONFIG) or state.parent.is_symlink() or state.is_symlink()
+            or not teamcopy.read_state(repo)):
+        return True
+    try:
+        return bool(git("ls-files", "--", state.relative_to(repo).as_posix(), cwd=repo))
+    except GitError:
+        return True
 
 
 def has_layered_config(repo: Path) -> bool:
