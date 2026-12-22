@@ -372,9 +372,12 @@ def sync(repo: Path, *, online: bool, surface: str | None = None) -> str:
     return "\n".join([result.report, f"Installed {wanted.revision}. Changed {changed} files.", *wanted.gaps])
 
 
+_RESUME = "To restore local tool files and hooks from the lock, run tug init --resume."
+
+
 def active(repo: Path, surface: str | None = None):
     if _journal(repo).exists():
-        raise DataError("Incomplete installation. Run tug sync to recover.")
+        raise DataError(f"Incomplete installation. {_RESUME}")
     result = configlock.run(repo, "frozen", say=lambda _: None)
     wanted = plan(repo, result)
     if surface and surface not in wanted.hosts:
@@ -382,11 +385,11 @@ def active(repo: Path, surface: str | None = None):
     manifest = repo / MANIFEST
     expected = wanted.manifest()
     if not manifest.is_file() or manifest.is_symlink() or read_json_file(manifest) != expected:
-        raise DataError("No matching active installation. Run tug sync.")
+        raise DataError(f"No matching active installation. {_RESUME}")
     for name, expected_digest in expected["files"].items():
         path = repo / name
         if not hostfiles.safe_target(repo, name) or not path.is_file() or digest(path.read_bytes()) != expected_digest:
-            raise DataError(f"{name} changed. Run tug sync before continuing.")
+            raise DataError(f"{name} changed. {_RESUME}")
     if permissions.read_compiled(repo) != wanted.compiled:
-        raise DataError("Protected paths changed. Run tug sync.")
+        raise DataError(f"Protected paths changed. {_RESUME}")
     return result, wanted

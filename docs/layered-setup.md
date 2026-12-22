@@ -7,6 +7,23 @@ Tugboat checks local files and Git records without fetching sources or installin
 Outside an application checkout, you can still choose a reading activity.
 The browser guide works without an installation.
 
+## Try the guided menus
+
+The tagged v0.93.0 release starts Team setup after **Develop a change**.
+For the guided menus, use a build from `main`. The version number alone does not distinguish these builds.
+To try the development build in an isolated environment, start in a local clone of Tugboat on `main`.
+
+1. Run `uv sync` while online.
+2. Run `source .venv/bin/activate`.
+3. Open your application checkout in the same terminal.
+4. Run `tug init`.
+
+The first menu selects an activity. The next question for developers selects a setup.
+Activities and professional roles personalise guidance. They grant no permissions.
+Generated tool files, caches, settings and local task history stay on this machine.
+Publishing signed records, shared approvals and handover between machines require Team services, permissions and a trusted signer.
+Check tool approval and local hook trust separately.
+
 ## Start in a fresh checkout
 
 1. Run `tug init`.
@@ -114,20 +131,29 @@ The check verifies files. Check tool approval and [local hook trust](team-repo-c
 
 ## Open an existing checkout
 
-For a checkout with `.tugboat/tugboat.lock`, run `tug init --check` in the application folder.
-If the local installation is missing, run `tug init --resume` after you verify the source approvals.
-Run `tug init --check` again to verify the installed files.
+For a checkout with `.tugboat/tugboat.lock` on the guided version, run `tug init` in the application folder.
+It inspects local files and approvals without installing anything. On v0.93.0, start with `tug init --check`.
+For a fresh clone, ask the administrator to verify the application, platform and each locked revision, including any required parent.
 
-On `main`, plain `tug init` also inspects the checkout and suggests the next step.
+Resuming installs local tool files and hooks from the reviewed lock.
+If approval changed during an interruption, use [guided recovery](#change-guidance-in-an-existing-checkout) to review the new proposal.
+
+**Before you sync**, review the locked sources.
+Sync checks GitHub access for account approvals and can download approved revisions into a local cache.
+It installs local tool files and hooks and updates local Git exclusions.
+Check tool approval and local hook trust separately.
 
 | Result | Next action |
 | --- | --- |
-| Missing local approval | Ask the administrator for [independent trust](team-repo-contract.md#application-configuration-lock) in the Git common directory. |
-| Missing approved cache for a GitHub account | Run `tug sync` with network access. |
+| Missing or partial approval | Ask the administrator for [independent approval](team-repo-contract.md#application-configuration-lock) in the Git common directory. Then run `tug init` again on the guided version. |
+| Missing administrator-provided cache | Ask the administrator to restore the trusted cache. Then repeat the inspection. |
+| Missing GitHub account cache or previous access failure | Verify account access. To proceed with network access, run `tug sync`. |
 | Local files missing or setup interrupted | Run `tug init --resume`. |
 | Local files match the installation record | Run `tug init --check` to verify the configuration and current policy. |
 | Existing Team installation | Select **Check this Team installation** or **Resume** if available. |
 | Missing tracked files or conflicting records | Restore the reviewed configuration before setup. |
+
+After sync or resume, run `tug init --check` to verify the installed files.
 
 If the checkout becomes enrolled during an interrupted solo installation, Tugboat stops the retry.
 Restore the shared manifest and lock before continuing.
@@ -343,3 +369,13 @@ Rollback checks for conflicting edits before archiving the release approval.
 It keeps the migration backup until it restores all files.
 If rollback stops, correct the reported problem. Run `tug init --rollback --yes` again.
 Tugboat verifies the archived approval against the migration record before it continues.
+
+## Verify the onboarding release walkthrough
+
+Use the [development environment](#try-the-guided-menus) in the Tugboat repository.
+Run `python -m unittest discover -s tests -p test_onboarding_release.py -v` from the repository root.
+
+The tests select menu entries by their displayed text in temporary Git repositories.
+They check an offline start, a shared Team across two apps, Organisation alone, a fresh clone and interrupted setup.
+They also compare the setup choices in the README, the browser guide and the fictional walkthrough.
+They simulate missing approvals, cache recovery and GitHub access checks with local Git repositories. They do not verify live account access or hook execution.

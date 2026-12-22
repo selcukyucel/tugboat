@@ -63,7 +63,8 @@ class RecommendationTests(InitFixture):
                 if count:
                     self.assertIn("Missing local approval", out)
                     self.assertIn("tugboat-trust.json", out)
-                    self.assertIn("#attach-or-change-a-shared-source", out)
+                    section = "#use-organisation-without-team" if choice == "standards" else "#attach-or-change-a-shared-source"
+                    self.assertIn(recommendation.GUIDE + section, out)
                     self.assertIn("tugboat-layer.json", out)
                     self.assertLess(out.index("contacts GitHub"), out.index("Continue to preview"))
                     self.assertIn("local cache", out)

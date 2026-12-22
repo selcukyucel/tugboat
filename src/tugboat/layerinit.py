@@ -109,10 +109,7 @@ def capabilities():
 
 def check(repo, surface=None):
     capabilities()
-    try:
-        result, plan = layersync.active(repo, surface)
-    except TugError as error:
-        raise TugError(f"{error} Check the approved sources and run tug init --resume.") from error
+    result, plan = layersync.active(repo, surface)
     if _pending(repo).exists():
         raise TugError("An installation is unfinished. Run tug init --resume.")
     check_hooks(repo, plan.hosts, surface)

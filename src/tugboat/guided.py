@@ -66,6 +66,7 @@ def finish(repo: Path) -> int:
         return status
     print("This check verifies files. It cannot confirm that a coding tool runs hooks.")
     print("Check tool approval before use. Review local hook trust separately.")
+    print("To add Project guidance or shared sources later, run tug setup layers.")
     tool = prompts.one("Optional coding tool setup instructions", [
         ("skip", "Skip tool setup"), *((host, observed.NAMES[host]) for host in observed.SURFACES)
     ], default="skip")

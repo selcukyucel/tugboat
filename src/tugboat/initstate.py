@@ -65,6 +65,10 @@ def _layered(repo: Path) -> int:
     _, lock, platform, application, pins = configlock.read_lock(repo, "frozen")
     for role, commit in pins.items():
         print(f"Locked {role} revision {commit}.")
+        if role == "organisation" and app.team and not app.organisation:
+            parent = require_object(lock["sources"][role], role).get("identity")
+            address = parse_team_repo_address(f"https://{parent}")
+            print(f"Locked parent Organisation for Team — {locksource.identity(address)}. Verify it independently.")
     for role in ("team", "organisation"):
         address = getattr(app, role)
         # A Team may supply its own Organisation reference.
@@ -81,10 +85,12 @@ def _layered(repo: Path) -> int:
         raise DataError("Project inputs differ from the lock. Check config.yaml and Project files. Run tug lock preview.")
     print("Local inputs match the lock. Tool approval and local hook trust are separate.")
     if pins and not apprepo.trust_file(repo).exists():
-        raise DataError("Missing local approval. Ask the administrator for tugboat-trust.json in the Git common directory. "
+        raise DataError("Missing local approval. Ask the administrator to verify each repository and revision. "
+                        "Request tugboat-trust.json in the Git common directory for this application and platform. "
                         "Then run tug init again.")
     configlock.check_scope(repo, lock, platform, application)
     trusted = locksource.trusted_sources(repo, platform, application, pins)
+    approved_pins = []
     for role, commit in pins.items():
         source = require_object(lock["sources"][role], role)
         address = getattr(app, role)
@@ -93,17 +99,24 @@ def _layered(repo: Path) -> int:
             raise DataError(f"Conflicting {role} identities in the manifest and lock.")
         approved = trusted.get(identity) if isinstance(identity, str) else None
         if not approved or approved.role != role:
-            raise DataError(f"Missing local approval for {role}. Restore tugboat-trust.json and run tug init --check.")
-        locksource.prepare(approved, online=False)
-        locksource.verify_commit(approved, commit)
-        print(f"Verified local {role} revision {commit} for {approved.identity}.")
+            raise DataError(f"Missing local approval for {role}. Ask the administrator to verify the repository and revision. "
+                            "Request an updated tugboat-trust.json in the Git common directory. Then run tug init again.")
+        approved_pins.append((approved, commit))
     for source in trusted.values():
         if source.role not in pins:
-            raise DataError(f"Missing enrolled {source.role} source. Restore the manifest and lock.")
+            raise DataError(f"Missing enrolled {source.role} source. Restore the manifest and lock. "
+                            "For a newly approved source, run tug setup layers to review the change.")
+    # Check all approvals before suggesting a network sync for a missing cache.
+    for approved, commit in approved_pins:
+        locksource.prepare(approved, online=False)
+        locksource.verify_commit(approved, commit)
+        print(f"Verified local {approved.role} revision {commit} for {approved.identity}.")
     if _installed(repo, lock) and (not pins or apprepo.enrollment(repo).is_file()):
         print("Run tug init --check to verify the installation and current policy.")
     else:
         print("Local setup is missing or out of date. Run tug init --resume.")
+        print("This installs local tool files and hooks from the lock. Review local hook trust separately.")
+        print("Then run tug init --check to verify the installation.")
     return 0
 
 
@@ -185,6 +198,7 @@ def route(start: str | os.PathLike[str] = ".") -> int | None:
             raise DataError(f"Cannot inspect local setup. {error}") from error
     if mode == "interrupted":
         print("Setup was interrupted. Run tug init --resume to recheck and continue.")
+        print("If approvals changed, run tug setup layers to review the revised proposal before installation.")
         return 0
     if mode == "team":
         return initrepo.run(start, initrepo.Options(), installed=True)
