@@ -17,7 +17,7 @@ from tugboat import apprepo, hostfiles, layers, layersync, locksource, observed,
 from tugboat.gitrun import git
 
 
-class InitTests(unittest.TestCase):
+class InitFixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -52,6 +52,8 @@ class InitTests(unittest.TestCase):
         self.assertNotIn("internal error", err)
         return out + err
 
+
+class InitTests(InitFixture):
     def test_solo_history_and_host_readiness(self):
         git("remote", "remove", "origin", cwd=self.app)
         with patch.object(locksource, "_fetch", side_effect=AssertionError), patch.object(

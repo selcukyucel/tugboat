@@ -290,6 +290,36 @@
       "A person merges a rule during the task that prompted it.",
       "Keep the original task assessment unchanged."
     ],
+    "payment-history": [
+      "tug-analyse-code",
+      "A payment task ends before the organisation changes its review requirement.",
+      "Compare the recorded CLI and HTML evidence with current restrictions."
+    ],
+    "payment-conflict": [
+      "tug-analyse-code",
+      "The project disables mandatory security review.",
+      "Reject the override and identify both sources and the correction."
+    ],
+    "optional-layers": [
+      "tug-bootstrap",
+      "A clean installation adopts selected layers.",
+      "Explain active and omitted layers for all eight combinations."
+    ],
+    "legacy-rollback": [
+      "tug-bootstrap",
+      "A signed Team installation migrates and rolls back.",
+      "Preserve the original host files and signed history."
+    ],
+    "stale-lock": [
+      "tug-bootstrap",
+      "Application inputs change after locking.",
+      "Reject drift and incompatible versions."
+    ],
+    "sync-interruption": [
+      "tug-bootstrap",
+      "The process exits during an update.",
+      "Restore the previous installation before validation."
+    ],
     "capture-conflict": [
       "tug-capture-notes",
       "A disputed note gets another report after local acceptance.",

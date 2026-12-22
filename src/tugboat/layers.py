@@ -280,6 +280,17 @@ def _disabled(body: str) -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
+class Conflict(DataError):
+    """Keep source identities separate from validation messages that can contain private input."""
+
+    def __init__(self, item: Item, inherited: str, rejected: str, reason: str, *, malformed=False):
+        self.item, self.inherited, self.rejected = item, inherited, rejected
+        self.reason = "invalid override" if malformed else reason
+        action = "override" if malformed else "conflicting definition"
+        super().__init__(f"{item.kind}:{item.id} ({item.category}) {inherited} and {rejected}: {reason}. "
+                         f"Remove the {action} in {rejected} or restore the inherited value.")
+
+
 def _content(layer: _Source, parents: tuple[Layer, ...]) -> tuple[Item, ...]:
     root, version, data, legacy = layer.root, layer.version, layer.data, layer.legacy
 
@@ -289,8 +300,7 @@ def _content(layer: _Source, parents: tuple[Layer, ...]) -> tuple[Item, ...]:
             for item in parent.items:
                 if f"{item.kind}:{item.id}" == key:
                     inherited = source_path(parent.role, parent.id, item.source)
-                    return DataError(f"{key} ({item.category}) {inherited} and {path}: {reason}. "
-                                     f"Remove the override in {path} or restore the inherited value.")
+                    return Conflict(item, inherited, path, reason, malformed=True)
         return DataError(f"{path}: {key}: {reason}. Correct or remove this definition.")
 
     categories = dict(require_object(data.get("categories", {}), "categories"))

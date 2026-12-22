@@ -27,6 +27,8 @@ class Definition:
 class Snapshot:
     effective: tuple[Definition, ...]
     replacements: tuple[tuple[Definition, Definition], ...]
+    contributions: tuple[Definition, ...] = ()
+    roles: tuple[Role, ...] = ()
 
 
 def _applies(item: Item, platform: str, repo: str | None) -> bool:
@@ -52,9 +54,7 @@ def _applies(item: Item, platform: str, repo: str | None) -> bool:
 
 
 def _conflict(old: Definition, new: Definition, reason: str) -> Never:
-    item = old.item
-    raise DataError(f"{item.kind}:{item.id} ({item.category}) {old.path} and {new.path}: {reason}. "
-                    f"Remove the conflicting definition in {new.path} or restore the inherited value.")
+    raise layers.Conflict(old.item, old.path, new.path, reason)
 
 
 def _replace(old: Definition, new: Definition) -> bool:
@@ -103,6 +103,7 @@ def resolve(inventory: Iterable[Layer], *, platform: str, repo: str | None) -> S
         raise DataError("duplicate layer id")
     effective = {}
     replacements = []
+    contributions = []
     contracts = {item.id: item for item in ordered[0].items if item.kind == "skill"}
     for layer in ordered:
         for item in sorted(layer.items, key=lambda i: (i.kind, i.id, i.source)):
@@ -118,6 +119,7 @@ def resolve(inventory: Iterable[Layer], *, platform: str, repo: str | None) -> S
                     raise DataError(f"{item.source}: missing matching Core contract for skill:{item.id}")
                 item = replace(item, handoffs=base.handoffs, contract_digest=base.contract_digest)
             new = Definition(layer.role, layer.id, item)
+            contributions.append(new)
             old = effective.get(key)
             if old:
                 if not _replace(old, new):
@@ -140,7 +142,8 @@ def resolve(inventory: Iterable[Layer], *, platform: str, repo: str | None) -> S
             if (not rule or rule.role == Role.CORE
                     or definition.item.requires_adopted and rule.item.status != "adopted"):
                 raise DataError(f"{definition.path}: unresolved rule:{name}. Restore an applicable rule.")
-    return Snapshot(tuple(effective.values()), tuple(replacements))
+    return Snapshot(tuple(effective.values()), tuple(replacements), tuple(contributions),
+                    tuple(layer.role for layer in ordered))
 
 
 class Configuration:
