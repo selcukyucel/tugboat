@@ -153,7 +153,7 @@ class ReadmeStartTests(unittest.TestCase):
             self.assertNotIn(question, out)
             self.assertIn("Local inputs match the lock", out)
             self.assertIn("tug init --check", out)
-            self.assertIn("On `main`, it reports the existing configuration", opening)
+            self.assertIn("In v0.94.0, it reports the existing configuration", opening)
         else:
             self.assertIn(question, out)
             self.assertRegex(opening, rf"fresh checkout, run `tug init`[^\n]+{re.escape(question)}")

@@ -9,7 +9,7 @@ Start in one Git repository. Add shared product knowledge or organisation standa
 
 No Team repository? [Compare setups in your browser](src/tugboat/starter/onboarding/README.md#choose-a-setup) or [explore the fictional CHECKOUT-42 story](src/tugboat/starter/onboarding/README.md#explore).
 
-**Interactive setup on [main](docs/layered-setup.md#try-the-guided-menus).** In a fresh checkout, run `tug init` in a terminal to see **What do you want to do first?**
+**Interactive setup in [v0.94.0](docs/layered-setup.md#try-the-guided-menus).** In a fresh checkout, run `tug init` in a terminal to see **What do you want to do first?**
 Select **Develop a change**, even if you work alone. Under **How will you use Tugboat?**, choose the answer that fits your work.
 Select **Explore the project** from the first menu to read instead.
 Activities and professional roles personalise guidance. They grant no permissions.
@@ -33,7 +33,7 @@ For offline setup, select **Start locally** or **Keep project guidance in this r
 Review the files before typing `y`. Press Enter to cancel at the installation prompt.
 After installation, look for `Ready. Configuration`.
 
-**First offline check with v0.93.0.** [Install Tugboat](#set-up) on macOS with Git before going offline.
+**First offline check with v0.94.0.** [Install Tugboat](#set-up) on macOS with Git before going offline.
 In a fresh application Git checkout, run these commands.
 
 ```sh
@@ -46,7 +46,7 @@ No Git remote, tracker, signing key or coding tool login is required.
 
 In v0.93.0, **Develop a change** starts Team setup.
 After the offline quick start, `tug init` still opens the activity menu in v0.93.0.
-On `main`, it reports the existing configuration and suggests the next step.
+In v0.94.0, it reports the existing configuration and suggests the next step.
 Use `tug init --check` to verify the installation on either version.
 
 ## Status
@@ -87,14 +87,14 @@ Keep generated files and unsigned [local task records](docs/layered-setup.md#wor
 
 See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
 
-Already using Core? On `main`, run `tug setup layers` to [add guidance to this checkout](docs/layered-setup.md#change-guidance-in-an-existing-checkout).
+Already using Core? Run `tug setup layers` to [add guidance to this checkout](docs/layered-setup.md#change-guidance-in-an-existing-checkout).
 Run `tug setup layers --check` for an offline check without changes.
 
 ## Join an existing project
 
 Open the application checkout on the project branch.
 
-- If it contains `.tugboat/tugboat.lock`, run `tug init` on the guided version or `tug init --check` on v0.93.0. Follow [existing checkout setup](docs/layered-setup.md#open-an-existing-checkout) for missing files or approvals.
+- If it contains `.tugboat/tugboat.lock`, run `tug init` on v0.94.0 or `tug init --check` on v0.93.0. Follow [existing checkout setup](docs/layered-setup.md#open-an-existing-checkout) for missing files or approvals.
 - For an existing Team profile, follow [Team installation](#team-installation).
 
 Keep the project’s selected sources. Review [migration and rollback](docs/layered-setup.md#migrate-an-existing-team-installation) before changing an existing Team installation.
@@ -119,7 +119,7 @@ Each service controls access. Reading the guide grants no approval rights.
 ### Choose an activity in Terminal
 
 In a fresh checkout, run `tug init` for the activity menu.
-On `main`, select **Develop a change** to [choose a setup](#choose-a-starting-point).
+Select **Develop a change** to [choose a setup](#choose-a-starting-point).
 Select **Explore the project** to read the guide.
 If Tugboat reports an existing configuration, follow the [existing checkout instructions](docs/layered-setup.md#open-an-existing-checkout).
 For a reading activity, you can run the command outside a Git checkout.
@@ -211,7 +211,7 @@ The other ways are on [uv's installation page](https://docs.astral.sh/uv/getting
 **2. Install Tugboat.**
 
 ```sh
-uv tool install git+https://github.com/selcukyucel/tugboat@v0.93.0
+uv tool install git+https://github.com/selcukyucel/tugboat@v0.94.0
 tug version
 ```
 

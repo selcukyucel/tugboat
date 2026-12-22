@@ -1,7 +1,7 @@
 # Start locally and add shared sources
 
 Use an application Git checkout with Tugboat installed. Core comes with Tugboat.
-The guided source menus below are available on `main`. For v0.93.0, use the [explicit commands](#choose-a-mode).
+The guided source menus are available from v0.94.0. For v0.93.0, use the [explicit commands](#choose-a-mode).
 With the guided menus, run `tug init` in a terminal to inspect the checkout before setup.
 Tugboat checks local files and Git records without fetching sources or installing files.
 Outside an application checkout, you can still choose a reading activity.
@@ -10,7 +10,7 @@ The browser guide works without an installation.
 ## Try the guided menus
 
 The tagged v0.93.0 release starts Team setup after **Develop a change**.
-For the guided menus, use a build from `main`. The version number alone does not distinguish these builds.
+For the guided menus, [install Tugboat v0.94.0](../README.md#set-up) and run `tug init` in your application checkout.
 To try the development build in an isolated environment, start in a local clone of Tugboat on `main`.
 
 1. Run `uv sync` while online.
