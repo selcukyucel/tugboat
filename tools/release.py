@@ -46,7 +46,11 @@ def main() -> int:
     if git("tag", "--list", tag):
         sys.exit(f"release: tag {tag} already exists. Raise the version in {VERSION_FILE.name} first.")
 
-    env = {**os.environ, "PYTHONPATH": os.fspath(ROOT / "src")}
+    # Never inherit live host opt-ins. Even a scripted editor can open a Keychain prompt.
+    env = dict(os.environ, PYTHONPATH=os.fspath(ROOT / "src"),
+               TUG_TEST_HOST_DISCOVERY="0", TUG_TEST_COPILOT_SESSION="0",
+               TUG_TEST_VSCODE="0", TUG_TEST_VSCODE_WORKER="0",
+               GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="file")
     tests = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=ROOT, env=env, check=False)
     if tests.returncode != 0:
         sys.exit("release: the tests failed. No tag was created.")

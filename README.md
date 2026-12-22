@@ -3448,6 +3448,11 @@ uv run tug version
 
 ### Release
 
+Use the offline release suite only. It disables installed host tests even when the shell enables them.
+Do not start VS Code or run separate live host checks for a release.
+Never access the macOS Keychain during a release.
+The [offline adapter tests](docs/review-delegation.md#offline-checks-for-all-four-adapters) cover all four hosts with local fixtures.
+
 1. Raise `__version__` in `src/tugboat/__init__.py`. A version is three numbers, such as `0.2.0`.
 2. Commit on `main`.
 3. Run `uv run python tools/release.py`. It checks the tree, runs the tests, and creates the tag `v` plus the version. It does not push.
