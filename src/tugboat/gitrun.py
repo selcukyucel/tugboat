@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 from tugboat.errors import TugError
@@ -29,10 +31,25 @@ class GitError(TugError):
         self.reason = reason
 
 
+_local_only = ContextVar("local_git_only", default=False)
+
+
+@contextmanager
+def local_only() -> Iterator[None]:
+    """Keep inspection local even in partial clones and repositories with a file monitor."""
+    token = _local_only.set(True)
+    try:
+        yield
+    finally:
+        _local_only.reset(token)
+
+
 def git_environment() -> dict[str, str]:
     env = {key: value for key, value in os.environ.items() if key not in _INHERITED}
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["LC_ALL"] = "C"
+    if _local_only.get():
+        env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_OPTIONAL_LOCKS="0")
     # Do not replace a transport the developer chose.
     env.setdefault("GIT_SSH_COMMAND", "ssh -oBatchMode=yes -oConnectTimeout=10")
     return env
@@ -74,4 +91,6 @@ def git(*args: str, cwd: Path | None = None, timeout: float = DEFAULT_TIMEOUT) -
     """Run `git <args>` and return what it printed, without the final line break."""
     # The Git command, skipping any `-c name=value` in front of it.
     action = next((arg for arg in args if not arg.startswith("-") and "=" not in arg), args[0])
+    if _local_only.get():
+        args = ("-c", "core.fsmonitor=false", *args)
     return run_process(["git", *args], action=action, cwd=cwd, timeout=timeout).rstrip("\n")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -11,6 +12,7 @@ from tugboat import apprepo, configlock, detect, formats, layers, layersync, loc
 from tugboat import hostfiles, observed, onboarding, paths, profile, prompts, settingsmerge, teamcopy
 from tugboat.address import parse_team_repo_address
 from tugboat.errors import DataError, TugError
+from tugboat.gitrun import git
 from tugboat.strict_json import MAX_BYTES, parse_json, pretty_json, read_json_file
 from tugboat.validate import require_object
 
@@ -22,12 +24,38 @@ def _pending(repo):
     return layersync._journal(repo).with_name("tugboat-init.json")
 
 
+def _checkout(repo):
+    head = git("rev-parse", "--revs-only", "HEAD", cwd=repo)
+    return layersync.digest(pretty_json([str(repo.resolve()), head]).encode())
+
+
+def read_pending(repo):
+    pending = _pending(repo)
+    resumed = require_object(read_json_file(pending), "unfinished setup")
+    options = require_object(resumed.get("options"), "saved choices")
+    if (set(options) != set(OPTIONS) or not isinstance(resumed.get("lock"), str)
+            or not re.fullmatch("[0-9a-f]{64}", resumed["lock"])
+            or not isinstance(options["detach"], list)
+            or any(role not in ("team", "organisation") for role in options["detach"])
+            or any(not isinstance(options[key], bool) for key in ("solo", "migrate"))
+            or any(options[key] is not None and not isinstance(options[key], str)
+                   for key in ("project", "team_repo", "organisation", "repo", "platform", "prefer"))):
+        raise DataError("Incomplete saved setup. Repeat the original setup command.")
+    if "checkout" not in resumed or "prior" not in resumed:
+        raise DataError("Cannot verify the saved checkout. Repeat the original setup command to review the proposal.")
+    if resumed["checkout"] != _checkout(repo):
+        raise DataError("The checkout changed. Review the original setup command again.")
+    return resumed
+
+
 def current():
     try:
         repo = apprepo.find_app_repo(".")
     except TugError:
         return None
-    return repo if apprepo.has_layered_config(repo) or _pending(repo).exists() else None
+    if apprepo.has_layered_config(repo) or _pending(repo).exists() or layersync._journal(repo).exists():
+        return repo
+    return None
 
 
 def connected_team(repo, *, history=False):
@@ -66,15 +94,19 @@ def check(repo, surface=None):
         raise TugError(f"{error} Check the approved sources and run tug init --resume.") from error
     if _pending(repo).exists():
         raise TugError("An installation is unfinished. Run tug init --resume.")
-    if surface != observed.CODEX and any(host != observed.CODEX for host in plan.hosts):
-        settings = settingsmerge.read_settings(repo) or {}
-        merged = settingsmerge.merged_settings(settings, hostfiles.HOOKS, hostfiles.resolve_tug_command())
-        if settings != merged:
-            raise TugError("Missing or stale host hooks. Run tug init --resume.")
+    check_hooks(repo, plan.hosts, surface)
     print(result.report)
     print(f"Ready. Configuration {plan.revision}. Host files verified for {', '.join(plan.hosts)}.")
     print(*plan.gaps, sep="\n")
     return 0
+
+
+def check_hooks(repo, hosts, surface=None):
+    if surface != observed.CODEX and any(host != observed.CODEX for host in hosts):
+        settings = settingsmerge.read_settings(repo) or {}
+        merged = settingsmerge.merged_settings(settings, hostfiles.HOOKS, hostfiles.resolve_tug_command())
+        if settings != merged:
+            raise TugError("Missing or stale host hooks. Run tug init --resume.")
 
 
 def _confirm(args):
@@ -135,9 +167,9 @@ def _migrate(repo, data, state, trusted, application, platform, prefer, online):
 def _rollback(repo, args, backup):
     if not backup.is_file() or backup.is_symlink():
         raise TugError("No migration backup in this worktree.")
-    records = require_object(parse_json(backup.read_text(encoding="utf-8")), "migration backup")
-    saved = require_object(records.get(apprepo.LOCK), "migration lock")
-    scope = require_object(saved.get("scope"), "migration scope")
+    records = layersync.migration_records(backup)
+    saved = records[apprepo.LOCK]
+    scope = saved["scope"]
     trust = apprepo.trust_file(repo)
     archive = backup.with_name("tugboat-released-trust.json")
     # Only a release previously verified for this exact migration may resume rollback.
@@ -232,9 +264,7 @@ def _run(args):
     if pending.is_symlink():
         raise DataError("Unsafe setup record.")
     if args.resume and pending.exists() and not edits:
-        resumed = require_object(read_json_file(pending), "unfinished setup")
-        if set(require_object(resumed.get("options"), "saved choices")) != set(OPTIONS) or "lock" not in resumed:
-            raise DataError("Incomplete saved setup. Repeat the original setup command.")
+        resumed = read_pending(repo)
         for name in OPTIONS:
             setattr(args, name, resumed["options"][name])
         edits = True
@@ -264,6 +294,10 @@ def _run(args):
             fcntl.flock(mutex, fcntl.LOCK_EX)
             return _rollback(repo, args, backup)
     old = _read(repo, apprepo.LOCK)
+    prior = layersync.digest(old) if old is not None else None
+    if resumed and prior not in (resumed["prior"], resumed["lock"]):
+        raise DataError("The previous lock changed. Review the original setup command again.")
+    checkout = _checkout(repo)
     previous = require_object(parse_json(old.decode()), "lock") if old else {}
     state = teamcopy.read_state(repo)
     if state and not old and not args.migrate:
@@ -287,6 +321,10 @@ def _run(args):
         data.setdefault("project", {"id": args.project, "version": "1.0.0"})
     for role, address in (("team", args.team_repo), ("organisation", args.organisation)):
         if role in args.detach:
+            # Installation can finish before the pending record is removed. Rebuild
+            # and verify that proposal below without removing the same source twice.
+            if resumed and prior == resumed["lock"] and role not in data and not address:
+                continue
             if address or role not in data:
                 raise DataError(f"Cannot detach {role}. Check the declared sources.")
             del data[role]
@@ -332,8 +370,8 @@ def _run(args):
         return 0
     with (trust.parent / "tugboat-install.lock").open("a") as mutex:
         fcntl.flock(mutex, fcntl.LOCK_EX)
-        if journal.exists() or _read(repo, apprepo.CONFIG) != original or _read(repo, apprepo.LOCK) != old or (
-                trust.read_bytes() if trust.exists() else None) != approval:
+        if (_checkout(repo) != checkout or journal.exists() or _read(repo, apprepo.CONFIG) != original
+                or _read(repo, apprepo.LOCK) != old or (trust.read_bytes() if trust.exists() else None) != approval):
             raise DataError("Configuration changed during preview. Repeat setup.")
         if locksource.trusted_sources(repo, platform, application, {}) != trusted:
             raise DataError("Approval changed during setup. Preview again.")
@@ -344,7 +382,7 @@ def _run(args):
             print("The installation is current.")
             return 0
         saved = {"options": {key: getattr(args, key) for key in OPTIONS},
-                 "lock": layersync.digest(inputs[apprepo.LOCK])}
+                 "checkout": checkout, "prior": prior, "lock": layersync.digest(inputs[apprepo.LOCK])}
         layersync._replace(pending, pretty_json(saved).encode(), 0o600)
         try:
             layersync._apply(repo, plan, journal, inputs=inputs, backup=backup if args.migrate else None)

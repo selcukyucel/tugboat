@@ -232,9 +232,9 @@ def check_scope(repo: Path, previous: Mapping, platform: str, application: str |
             raise DataError("Missing trusted source pins. Restore tugboat-trust.json before changing shared layers.")
 
 
-def run(repo: Path, action: str, *, platform: str | None = None, application: str | None = None,
-        only: tuple[str, ...] = (), online: bool = False, say: Callable[[str], None] = print) -> Result:
-    """Create or refresh only on request. Frozen and preview never write to the checkout."""
+def read_lock(repo: Path, action: str, platform: str | None = None, application: str | None = None,
+              only: tuple[str, ...] = ()) -> tuple[str | None, dict, str, str | None, dict[str, str]]:
+    """Read scope and pins without requiring local approval or materializing any source."""
     before = _read(repo)
     if action not in {"create", "preview", "update", "frozen", "authority"}:
         raise DataError("Unknown lock action.")
@@ -259,6 +259,13 @@ def run(repo: Path, action: str, *, platform: str | None = None, application: st
         raise DataError("Unexpected source role in the lock.")
     locked = {role: locksource.revision(require_object(source, role).get("commit"))
               for role, source in sources.items()}
+    return before, old, platform, application, locked
+
+
+def run(repo: Path, action: str, *, platform: str | None = None, application: str | None = None,
+        only: tuple[str, ...] = (), online: bool = False, say: Callable[[str], None] = print) -> Result:
+    """Create or refresh only on request. Frozen and preview never write to the checkout."""
+    before, old, platform, application, locked = read_lock(repo, action, platform, application, only)
     check_scope(repo, old, platform, application)
     trusted = locksource.trusted_sources(repo, platform, application, locked)
     revisions = {src.role: src.current for src in trusted.values()}

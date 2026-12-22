@@ -6,6 +6,7 @@ import base64
 import fcntl
 import hashlib
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +16,7 @@ from tugboat import hostfiles, observed, permissions, promptcontracts, reviewpla
 from tugboat.errors import DataError
 from tugboat.layers import Role
 from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
-from tugboat.validate import require_object
+from tugboat.validate import require_object, validate_repo_ref
 
 MANIFEST = f"{apprepo.LOCAL_FOLDER}/{hostfiles.MANIFEST_FILE}"
 SETTINGS = settingsmerge.SETTINGS_FILE
@@ -165,11 +166,51 @@ def _journal(repo: Path) -> Path:
     return apprepo.worktree_git(repo) / "tugboat-rollback.json"
 
 
+def _previous_bytes(record: dict) -> bytes | None:
+    if record["before"] is None:
+        return None
+    try:
+        return base64.b64decode(record["before"], validate=True)
+    except (TypeError, ValueError) as error:
+        raise DataError("Damaged installation journal. Restore the recovery record before resuming.") from error
+
+
+def _read_records(journal: Path) -> dict:
+    try:
+        records = dict(require_object(parse_json(journal.read_text(encoding="utf-8")), "installation journal"))
+    except (DataError, UnicodeError) as error:
+        raise DataError("Damaged installation journal. Restore the recovery record before resuming.") from error
+    if not records or any(not isinstance(entry, dict) or not {"before", "after", "mode"} <= entry.keys()
+                          for entry in records.values()):
+        raise DataError("Incomplete installation journal. Restore the recovery record before resuming.")
+    for entry in records.values():
+        mode, after = entry["mode"], entry["after"]
+        if (type(mode) is not int or not 0 <= mode <= 0o777
+                or (after is not None and (not isinstance(after, str) or not re.fullmatch("[0-9a-f]{64}", after)))):
+            raise DataError("Damaged installation journal. Restore the recovery record before resuming.")
+    return records
+
+
+def migration_records(backup: Path) -> dict:
+    """Validate the migration without requiring the checkout to remain unchanged since migration."""
+    records = _read_records(backup)
+    saved = require_object(records.get(apprepo.LOCK), "migration lock")
+    scope = require_object(saved.get("scope"), "migration scope")
+    platform = scope.get("platform")
+    if (saved["before"] is not None or not saved["after"] or not records.get(MANIFEST, {}).get("after")
+            or not isinstance(platform, str) or platform not in formats.PLATFORMS):
+        raise DataError("Invalid migration lock or scope.")
+    validate_repo_ref(scope.get("repo"), "migration repository")
+    for record in records.values():
+        _previous_bytes(record)
+    return records
+
+
 def _recover(repo: Path, journal: Path, *, preview: bool = False) -> None:
     """Undo only our writes. A second interruption can resume the same rollback."""
     if not journal.exists():
         return
-    records = require_object(parse_json(journal.read_text(encoding="utf-8")), "installation journal")
+    records = _read_records(journal)
     names = [name for name in records if name not in ("@exclude", "@scope") and name not in INPUT_FILES]
     if apprepo.local_folder(repo).is_symlink() or hostfiles._tracked(repo, names):
         raise DataError("Cannot restore the interrupted installation over tracked or linked files.")
@@ -188,7 +229,7 @@ def _recover(repo: Path, journal: Path, *, preview: bool = False) -> None:
             path = repo / name
         if path.is_symlink():
             raise DataError(f"Cannot restore {name} over a symbolic link.")
-        prior = base64.b64decode(record["before"], validate=True) if record["before"] is not None else None
+        prior = _previous_bytes(record)
         current = path.read_bytes() if path.exists() else None
         if current == prior:
             continue

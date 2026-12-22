@@ -211,13 +211,13 @@ def _title(approved: dict[str, Any] | None, proposed: dict[str, Any], lines: lis
     return "Change the project profile"
 
 
-def run(start: str | os.PathLike[str], options: Options) -> int:
+def run(start: str | os.PathLike[str], options: Options, *, installed: bool = False) -> int:
     # Explicit project edits and scripted init keep their existing paths.
     welcome = prompts.interactive() and options == Options(team_repo=options.team_repo)
     if welcome:
         from tugboat import onboarding, onboarding_progress
 
-        result = onboarding.choose(start, options.team_repo)
+        result = onboarding.choose(start, options.team_repo, installed=installed)
         if result is not None:
             return result
     found = detect.detect(start, platform=options.platform)
