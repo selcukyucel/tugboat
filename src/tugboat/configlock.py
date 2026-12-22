@@ -75,12 +75,15 @@ class Result:
     document: dict
     snapshot: resolution.Snapshot
     report: str
+    policies: dict[str, dict[str, bytes]]
+    evidence: dict
 
 
 def _evaluate(repo: Path, platform: str, application: str | None, pins: dict,
-              trusted: dict[str, locksource.Trusted], revisions: dict[str, str], report: str) -> Result:
+              trusted: dict[str, locksource.Trusted], revisions: dict[str, str], report: str, online: bool) -> Result:
     with tempfile.TemporaryDirectory(prefix="tug-lock-") as tmp:
         trees = {}
+        prepared = set()
 
         def load(selected: dict, *, include_project: bool):
             sources = {}
@@ -89,6 +92,9 @@ def _evaluate(repo: Path, platform: str, application: str | None, pins: dict,
                 source = trusted.get(locksource.identity(address))
                 if source is None:
                     raise DataError(f"No trusted cache for {address.url}. Configure tugboat-trust.json.")
+                if source.role not in prepared:
+                    locksource.prepare(source, online=online)
+                    prepared.add(source.role)
                 commit = selected[source.role]
                 key = source.role, commit
                 if key not in trees:
@@ -131,7 +137,21 @@ def _evaluate(repo: Path, platform: str, application: str | None, pins: dict,
         document = {"schema": SCHEMA, "core": str(installed_version()), "resolver": RESOLVER,
                     "platform": platform, "repo": application, "sources": sources,
                     "inputs_sha256": _inputs(repo, inventory), "resolved": records}
-        return Result(document, snapshot, report or "No shared sources. Installed Core enforces local restrictions.")
+        policies = {role: {path: (trees[role, pins[role]] / path).read_bytes()
+                           for path in source["permissions"]} for role, source in sources.items()}
+        from tugboat import knowledge, note_evidence
+
+        evidence = {}
+        for role in sources:
+            root = trees[role, pins[role]]
+            manifest = note_evidence.load(root)
+            if manifest and note_evidence.enabled(manifest, application):
+                for definition in snapshot.effective:
+                    if definition.role == role and definition.item.kind == "knowledge":
+                        note, _ = knowledge._read(root, definition.item.source)
+                        evidence[definition.item.id] = (note, manifest["notes"])
+        return Result(document, snapshot, report or "No shared sources. Installed Core enforces local restrictions.",
+                      policies, evidence)
 
 
 def _enforce(locked: dict, current: dict, effective: dict) -> None:
@@ -189,7 +209,7 @@ def _changes(old: dict, new: dict) -> str:
 
 
 def run(repo: Path, action: str, *, platform: str | None = None, application: str | None = None,
-        only: tuple[str, ...] = (), say: Callable[[str], None] = print) -> Result:
+        only: tuple[str, ...] = (), online: bool = False, say: Callable[[str], None] = print) -> Result:
     """Create or refresh only on request. Frozen and preview never write to the checkout."""
     before = _read(repo)
     if action not in {"create", "preview", "update", "frozen"}:
@@ -226,7 +246,7 @@ def run(repo: Path, action: str, *, platform: str | None = None, application: st
     for role in only:
         pins[role] = revisions[role]
     report = locksource.revision_report(locked, revisions, proposed=None if action == "frozen" else pins)
-    result = _evaluate(repo, platform, application, pins, trusted, revisions, report)
+    result = _evaluate(repo, platform, application, pins, trusted, revisions, report, online)
     content = pretty_json(result.document)
     if only and old.get("inputs_sha256") != result.document["inputs_sha256"]:
         raise DataError("Project inputs changed. Preview a full update.")

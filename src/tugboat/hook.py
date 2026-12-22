@@ -160,7 +160,10 @@ def pre_compact(raw: str) -> str | None:
         return None
     if branch != now.branch:
         return None
-    session, surface = session_identity(payload)
+    identity = session_identity(payload)
+    if identity is None:
+        return None
+    session, surface = identity
     event = {
         **_base_record(records.EVENT, state.task, now.repo, state.platform, now.login or state.claims[0].author, now.machine, datetime.now(timezone.utc), contract=now.contract),
         "branch": branch,
@@ -184,14 +187,14 @@ def pre_compact(raw: str) -> str | None:
     return saved_path
 
 
-def _locked_context(repo: Path) -> str:
-    from tugboat import configlock
+def _locked_context(repo: Path, payload: dict) -> str:
+    from tugboat import layersync, observed
 
     try:
-        result = configlock.run(repo, "frozen", say=lambda _: None)
+        report = layersync.sync(repo, online=False, surface=observed.surface_of(payload))
     except (TugError, OSError) as error:
         return context_output(f"Configuration lock failed. Stop affected actions. {error}")
-    return context_output(f"Validated the lock offline. Host files were unchanged. {result.report}")
+    return context_output(report + "\nRead .claude/rules/tugboat.md before acting. Run tug context PATH for task guidance.")
 
 
 def after_compaction(payload: dict) -> str:
@@ -201,7 +204,7 @@ def after_compaction(payload: dict) -> str:
     try:
         repo: Path = apprepo.find_app_repo(start)
         if apprepo.lock_required(repo):
-            return _locked_context(repo)
+            return _locked_context(repo, payload)
         state = teamcopy.read_state(repo)
         if state is None:
             return ""
@@ -228,7 +231,7 @@ def session_start(raw: str) -> str:
     try:
         repo: Path = apprepo.find_app_repo(start)
         if apprepo.lock_required(repo):
-            return _locked_context(repo)
+            return _locked_context(repo, payload)
         state = teamcopy.read_state(repo)
         if state is None:
             return ""  # not a repo Tugboat was set up in: say nothing
@@ -325,7 +328,7 @@ def _current_branch(folder: str) -> str | None:
     from tugboat.gitrun import GitError, git
 
     try:
-        return git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=folder, timeout=3.0) or None
+        return git("symbolic-ref", "--quiet", "--short", "HEAD", cwd=Path(folder), timeout=3.0) or None
     except (GitError, OSError):
         return None
 
@@ -348,13 +351,21 @@ def pre_tool_use(raw: str) -> str:
         repo: Path = apprepo.find_app_repo(start)
     except TugError:
         return ""  # not in an app repo: nothing of Tugboat's to guard
+    current = None
+    locked = apprepo.lock_required(repo)
     try:
-        apprepo.require_legacy_action(repo)
-    except DataError as error:
+        if locked:
+            from tugboat import layersync, observed
+
+            current = layersync.active(repo, observed.surface_of(payload))
+            compiled = current[1].compiled
+        else:
+            apprepo.require_legacy_action(repo)
+            if teamcopy.read_state(repo) is None:
+                return ""
+            compiled = permissions.read_compiled(repo)
+    except TugError as error:
         return decision_output("deny", str(error))
-    if teamcopy.read_state(repo) is None:
-        return ""
-    compiled = permissions.read_compiled(repo)
     if compiled is None:
         tool_input = payload.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
@@ -374,7 +385,7 @@ def pre_tool_use(raw: str) -> str:
 
         # Counted only once the write is allowed. A denied or asked-about write is not the agent's code.
         agentlines.note(repo, start, observed.surface_of(payload), payload.get("session_id"), payload.get("tool_input"))
-        if hostfiles.on_demand():
+        if locked or hostfiles.on_demand():
             # Advice only. The permission decision above is final, including on Codex.
             from tugboat import guidance
 
@@ -382,7 +393,7 @@ def pre_tool_use(raw: str) -> str:
                 files, _ = pretool.write_parts(payload.get("tool_input"))
                 targets = [os.path.join(start, path) for path in files if pretool.repo_relative(repo, start, path)]
                 if targets:
-                    message = guidance.refresh(repo, files=targets, surface=observed.surface_of(payload))
+                    message = guidance.refresh(repo, files=targets, surface=observed.surface_of(payload), current=current)
                     if len(message) > MAX_CONTEXT:
                         message = "Guidance exceeds the hook limit. Stop and run `tug context PATH...` for all affected paths."
                     return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": message}})

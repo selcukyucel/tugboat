@@ -44,7 +44,7 @@ A layered source has a separate schema. Its manifest takes precedence over legac
 Piper and other readers must reject unsupported layered sources before applying content.
 Do not interpret a layered repository as a legacy Team when both markers exist.
 Legacy installation stops when it finds the application manifest or a layered Team source.
-Use the inspection API for these sources until layered installation is available.
+Use the [application configuration lock](#application-configuration-lock) to install these sources.
 Keep existing `tugboat-checks.json` files in place.
 
 **Application manifest.** Use one top-level field per line with JSON objects for nested fields.
@@ -186,9 +186,8 @@ The manifest still declares the sources. The lock records their identities and e
 Core and Project need no remote. Git stores the lock separately on each branch.
 
 **Opt in.** Existing Team installations continue unchanged until you opt in.
-Use a test checkout first. Locked sync validates guidance without installing it.
-Legacy hooks block guarded actions instead of applying stale Team approvals.
-Layered host installation is separate work in [issue #72](https://github.com/selcukyucel/tugboat/issues/72).
+Use a test checkout first. Layered sync replaces managed files only after it validates the lock.
+A missing source or an invalid lock blocks guarded actions. Tugboat never substitutes a previous Team copy.
 
 1. Declare optional sources in `.tugboat/config.yaml`. Omit this file for Core alone.
 2. For shared sources, configure trusted revisions as described below.
@@ -196,6 +195,8 @@ Layered host installation is separate work in [issue #72](https://github.com/sel
 4. Run `tug lock frozen` to verify the result.
 5. Stage the lock with `git add -f -- .tugboat/tugboat.lock`.
 6. Commit the lock with the manifest and tracked Project inputs.
+7. Run `tug sync` to install the verified configuration.
+8. Check the reported limitations before you enable hooks in your coding tool.
 
 Use `android` for Android. The default platform is `general`.
 Omit `--repo` when no shared source or repository-specific guidance needs it.
@@ -212,7 +213,8 @@ The lock stores the scope for later validation.
 
 Use a full update after a manifest, Project, Core, resolver or scope change.
 An explicit update selects approved commits from the trust file. It never follows a moving branch.
-Normal `tug sync` and session start validate an existing lock without fetching, refreshing pins or generating host files.
+Sync keeps the locked revisions. Session start uses the same installation process offline.
+Run `tug sync --offline` to use only local Git objects. Core and Project alone never contact a service.
 The standalone check runner also validates the lock before running a matching checks profile command.
 The lock grants no permission to run commands or trust hooks.
 
@@ -241,7 +243,12 @@ For example, replace the sample commit, path, scope and expiry with approved val
 ```
 
 Include each configured shared role, including Organisation inherited through Team.
-Use a separate local Git clone for each role. Set its `origin` to the declared identity.
+For a local `cache`, use a separate trusted Git clone for each role. Set its `origin` to the declared identity.
+For managed downloads, replace the entire `cache` entry with `"account": "alice"`. Use your approved GitHub login.
+Online lock creation, preview, update and sync check the active GitHub CLI account and repository access.
+Tugboat fetches the approved commit over HTTPS. It separates cached objects by repository, login and approved commit.
+A failed access check blocks offline reuse until another online check succeeds.
+Offline validation cannot detect new remote access changes. The independent trust expiry still applies.
 The cache must contain the pinned commit, the current approved commit and their connecting history.
 The reader verifies identity and ancestry, reads Git objects directly and checks blob digests.
 It ignores uncommitted cache edits. Shared trees must contain ordinary files and fit within 64 MiB per revision.
@@ -265,6 +272,30 @@ The input digest covers the manifest and recognised Project files.
 It excludes the lock, generated files, cache paths, trust expiry and Git credentials.
 The resolved records include stable IDs, versions, policy fields, tool lists and content digests.
 A mismatch leaves the existing lock untouched.
+
+### Layered host installation
+
+Each worktree has its own generated files and installation record. Git excludes generated files locally.
+Sync stops on tracked collisions or edited host files. It removes obsolete files only when their contents match the previous record.
+Before writing files, sync saves a recovery record in the worktree’s Git directory.
+After an interruption, run `tug sync` again. It restores the previous installation before validation.
+Recovery stops if you changed a file after the interruption. Save your changes separately before restoring the file.
+Sync reports disabled Claude Code hooks without changing `disableAllHooks`.
+Run `tug context PATH` to select task guidance for a file. Use `tug context --changes` for the current changes.
+
+| Host | Instructions, skills and agents | Controls |
+| --- | --- | --- |
+| Claude Code | `.claude/rules/tugboat.md`, `.claude/skills`, `.claude/agents` | Local hooks and Edit confirmation rules |
+| GitHub Copilot CLI | Shared Claude files and session instructions | Trusted hooks check paths. Claude Edit rules do not apply. |
+| GitHub Copilot in VS Code | Shared Claude files and session instructions | Check workspace trust and hook support separately. |
+| Codex CLI | Session instructions reference the shared rules. Skills use `.agents/skills`. Agents use `.codex/agents`. | Run `tug codex install --full` for hooks. Check trust with `/hooks`. |
+
+Tugboat leaves personal instructions and local trust choices intact.
+Shared files cannot enforce a host allowlist. Check tool approval before you open the checkout.
+A shared configuration requires an explicit Codex entry for Codex installation.
+Model approval, MCP server approval and AI use policies require separate checks.
+Codex reviewer agents use a read-only sandbox. Tool lists alone do not enforce access.
+Layered installations do not support signed review runs or task checkpoints.
 
 ### Bootstrap history extension
 
