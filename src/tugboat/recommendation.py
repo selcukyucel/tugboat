@@ -44,17 +44,18 @@ def preview_command(selected: frozenset[Role]) -> str:
     return " ".join([*args, "--preview"])
 
 
-def _describe(selected: frozenset[Role]) -> None:
+def describe(selected: frozenset[Role], *, provisioned: bool = False, custom: bool = False) -> None:
     shared = selected & SHARED
-    print(f"Recommended setup — {name(selected)}.")
+    label = "Selected setup" if custom else "Recommended setup"
+    print(f"{label} — {name(selected)}.")
     # Only the installer reads the approved Team manifest and resolves its parent.
     count = "1 or 2" if shared == {Role.TEAM} else str(len(shared))
     print(f"Extra Git repositories: {count}")
-    print("Review only. Tugboat has not installed files or contacted a remote.")
+    print("Review only. Changing choices does not install files or contact a remote.")
     for role, description in DESCRIPTIONS.items():
-        if role in selected:
+        if role in selected and (not custom or role == Role.CORE):
             print(f"  {role.title()} — {description}")
-    if Role.PROJECT not in selected:
+    if not custom and Role.PROJECT not in selected:
         print("You can add Project for application commands and guidance.")
     if shared == {Role.ORGANISATION}:
         print("Team is optional. Add it for shared product knowledge.")
@@ -71,11 +72,16 @@ def _describe(selected: frozenset[Role]) -> None:
     layerinit.capabilities()
     print(layersync.REVIEW_LIMIT)
     if shared:
-        print("Missing local approval. You can start locally now or obtain approval for the shared sources.")
-        print("Ask your administrator for tugboat-trust.json in the Git common directory.")
+        if provisioned:
+            print("Local approval file found. Preview checks each address, revision and tool policy.")
+        else:
+            print("Missing local approval. You can start locally now or obtain approval for the shared sources.")
+            print("Ask your administrator for tugboat-trust.json in the Git common directory.")
         print("An account-based preview contacts GitHub to check access and can download revisions into a local cache.")
         print("A trusted local cache allows an offline preview.")
         print("A failed account check blocks offline reuse until an online check succeeds.")
+    elif provisioned:
+        print("Local approval file found. Select the approved shared sources before preview.")
     else:
         print("You can preview this setup offline without a Git remote, tracker or signing key.")
 
@@ -90,23 +96,32 @@ def _next_steps(selected: frozenset[Role]) -> None:
     print(f"Preview with `{preview_command(selected)}`.")
 
 
-def review(start: str | os.PathLike[str], environment: str) -> str:
-    selected = INITIAL[environment]
+def review(start: str | os.PathLike[str], environment: str,
+           selected: frozenset[Role] | None = None) -> str | frozenset[Role]:
+    selected = selected or INITIAL[environment]
     while True:
-        initstate.require_fresh(start)
-        _describe(selected)
+        provisioned = initstate.require_fresh(start, allow_approval=True)
+        describe(selected, provisioned=provisioned)
         actions = [("continue", "Continue to preview instructions"), ("change", "Change the recommendation"),
                    ("learn", "Learn about layers"), ("back", "Back"), ("cancel", "Cancel")]
-        if selected & SHARED:
+        if provisioned:
+            actions[0] = ("custom", "Customise sources and preview approved setup")
+            if selected & SHARED:
+                actions.append(("continue", "Show the preview command only"))
+        elif selected & SHARED:
             actions.append(("local", "Start locally without shared sources"))
         else:
             core = ("solo", "Start locally")
             project = ("project", "Keep project guidance in this repository")
             first, other = (project, core) if Role.PROJECT in selected else (core, project)
             actions = [first, *actions[1:], other, ("continue", "Show the preview command only")]
+        if not provisioned:
+            actions.append(("custom", "Customise sources and preview setup"))
         action = prompts.one("What would you like to do?", actions, default=actions[0][0])
+        if action == "custom":
+            return selected
         if action == "continue":
-            initstate.require_fresh(start)
+            initstate.require_fresh(start, allow_approval=bool(selected & SHARED))
             _next_steps(selected)
             return "done"
         if action == "change":

@@ -159,6 +159,8 @@ def _evaluate(repo: Path, platform: str, application: str | None, pins: dict,
                     if definition.role == role and definition.item.kind == "knowledge":
                         note, _ = knowledge._read(root, definition.item.source)
                         evidence[definition.item.id] = (note, manifest["notes"])
+        if any(layer.requires_organisation for layer in inventory):
+            report += f"\nTeam requires its parent Organisation {sources['organisation']['identity']}."
         return Result(document, snapshot, report or "No shared sources. Installed Core enforces local restrictions.",
                       policies, evidence)
 

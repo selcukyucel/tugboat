@@ -72,7 +72,7 @@ class EnvironmentTests(InitCase):
         self.assertIn("Start here", out)
         self.assertIn("Example only", out)
         self.assertNotIn("Which roles", out)
-        out = self.ok(self.ios, answers=["developer", "7"])
+        out = self.ok(self.ios, answers=["developer", "7", "help", "cancel"])
         for command in ("--solo", "--project NAME", "--team-repo URL", "--organisation URL"):
             self.assertIn(command, out)
         self.assertIn("layered-setup.md#choose-a-mode", out)

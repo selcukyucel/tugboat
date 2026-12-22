@@ -20,7 +20,7 @@ The browser guide works without an installation.
 | We manage standards across multiple teams. | Tugboat suggests Core and Organisation. |
 | I am joining a project that already uses Tugboat. | Tugboat checks the checkout again. If it finds no configuration, you can connect a Team repository or leave setup. |
 | I just want to explore. | Tugboat shows an example and explains how to find the browser guide. |
-| I want to choose the setup myself. | Tugboat lists the commands and links to [setup choices](#choose-a-mode). |
+| Advanced setup — choose the sources myself. | Start with Core and [customise the sources](#customise-the-sources). |
 
 ## Review a recommendation
 
@@ -37,6 +37,7 @@ Selecting both sources explicitly also requires two repositories.
 | Keep project guidance in this repository | Add a Project identifier and platform to the Core setup. Preview the changes. |
 | Show the preview command only | See the local command without installing files. |
 | Continue to preview instructions | See the command for shared sources. Run it separately to preview the changes. |
+| Customise sources and preview setup | Start with the recommended sources and review the actual installation before applying it. |
 | Change the recommendation | Add or remove one source. The repository count and preview instructions follow your selection. |
 | Learn about layers | See the four sources in order and how mandatory rules apply. |
 | Back | Return to the previous question. |
@@ -54,6 +55,39 @@ A trusted local clone supports an offline preview.
 You can select a reading activity directly from the first menu, even outside Git.
 Professional roles are optional. They only personalise guidance.
 An existing installation, a supplied `--team-repo` address or a scripted command skips the working environment question.
+
+## Customise the sources
+
+1. Select **Advanced setup** or **Customise sources** from a recommendation.
+2. Type `1` for Project, `2` for Team or `3` for Organisation to add or remove that source.
+3. Review the updated repository count, files, capabilities and approval requirements.
+4. Type `4` to preview the selection.
+5. Enter the requested details for each selected source.
+6. Review the approved revisions, resolved guidance, tool restrictions and file changes.
+7. Select **Install** to apply the preview and run the installation check.
+
+Core stays selected. For organisation standards without a Team, select only Organisation in Advanced setup.
+A Team can require a parent Organisation. Both repositories then need approval, even if you select only Team.
+Shared setup uses the application and platform from the approved scope.
+A local Project lets you choose a platform.
+
+Type `5` in Advanced setup for instructions about connecting or preparing a shared repository.
+Team guidance supplies shared content. An existing Team installation uses a separate connection for Team services.
+Tugboat does not create or push a repository during this process.
+
+An account check can refresh a local cache before installation. Cancellation leaves application files unchanged.
+Type `:back` or `:cancel` at a text prompt. At a menu, select **Back** or **Cancel**.
+Back keeps valid answers for this visit. Press Enter to reuse a displayed answer.
+Each new preview checks the selected sources again. Press Enter at the final question to cancel.
+
+If the Git remote or Project guidance changes during confirmation, run `tug init` again for a new preview.
+After a failed write, run `tug init --resume` in a terminal.
+If the proposed file changes differ, Tugboat displays them again and asks for confirmation.
+Declining keeps the recovery record and leaves the files unchanged.
+
+If a mandatory requirement conflicts, correct the conflicting definition before you retry.
+If a source lacks approval, ask the administrator to verify the address, revision and access.
+A preconfigured approval file permits shared setup only. It does not grant local hook trust.
 
 ## Finish offline setup
 
