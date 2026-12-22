@@ -1,0 +1,145 @@
+# Start locally and add shared sources
+
+Use an application Git checkout with Tugboat installed. Core comes with Tugboat.
+Run `tug init` without the new options to keep the existing Team onboarding flow.
+Reading activities still work in a browser without an installation.
+
+## Choose a mode
+
+| Mode | Minimum setup | Available capabilities |
+| --- | --- | --- |
+| Core | `tug init --solo --yes` | Offline host files, task history and text reports |
+| Core and Project | `tug init --solo --project shop --yes` | Tracked commands, local guidance and specialisations |
+| Organisation | Approved Organisation source and `--organisation URL` | Shared standards, tool policies and reviewers |
+| Team | Approved Team source and `--layered --team-repo URL` | Product knowledge, decisions and workflows |
+| Both shared sources | Approval for both sources | Both sets of restrictions and guidance, with an optional Project |
+| Existing Team installation | Existing Team profile and signing setup | Shared task ownership, signed publishing and cross-machine handover |
+
+Attaching a Team source does not enrol a signer or publish records.
+Shared approvals, publishing and cross-machine handover require the existing Team services and their permissions.
+Layered installations currently lack signed review runs and automatic task checkpoints.
+
+## Work offline
+
+1. Open the application checkout.
+2. Run the following commands.
+
+```sh
+tug init --solo --preview
+tug init --solo --yes
+tug init --check
+tug doctor
+tug task start LOCAL-1
+tug task release LOCAL-1 --reason pause --next review
+tug task resume LOCAL-1
+tug task report LOCAL-1
+tug records history LOCAL-1
+```
+
+No Git remote, Team clone, tracker or signing key is necessary.
+Tugboat stores unsigned events in the worktree's Git directory.
+Each event records the task key, branch, time and configuration digest.
+The local report lists events. It does not generate signed Team evidence.
+Use `tug task report --local` to read local history after migration.
+Use `--local` with task start, release or resume to keep work local on an existing Team installation.
+Local events never enter the Team publication queue. Removing a worktree can remove its local history.
+
+## Add Project guidance
+
+1. Run `tug init --solo --project shop --platform ios --yes` in the same checkout.
+2. Add the following command to the Project section in `.tugboat/config.yaml`.
+
+```json
+{
+  "schema": "tug.config/1",
+  "project": {
+    "id": "shop",
+    "version": "1.0.0",
+    "commands": {"test": ["swift", "test"]}
+  }
+}
+```
+
+3. Run `tug init --layered --preview`.
+4. Run `tug init --layered --yes` after review.
+5. Commit the configuration, lock and any guidance under `.tugboat/project/`.
+
+Keep existing source declarations when editing a shared configuration.
+Use `--platform android` for Android. The default platform is general.
+Omit `--yes` for a confirmation prompt in a terminal.
+
+## Attach or change a shared source
+
+The administrator supplies [independent trust](team-repo-contract.md#application-configuration-lock) in the Git common directory.
+Each entry needs an approved repository, commit and either a GitHub account or a trusted cache.
+An account entry lets Tugboat download the approved revision through GitHub CLI. No manual clone is necessary.
+Use the application's approved platform and repository identity.
+
+1. Obtain approval for the first source only.
+2. Substitute the approved addresses and application name in these examples.
+3. Preview and install the Team source.
+
+```sh
+tug init --layered --repo acme/shop-ios --team-repo https://github.com/acme/product --preview
+tug init --layered --repo acme/shop-ios --team-repo https://github.com/acme/product --yes
+```
+
+4. Obtain an updated trust file that includes both sources.
+5. Add the Organisation without recreating the Project.
+
+```sh
+tug init --organisation https://github.com/acme/standards --preview
+tug init --organisation https://github.com/acme/standards --yes
+```
+
+You can reverse the order. Start with the Organisation command and its approval.
+Then add Team after approval for both. A Team can also declare its parent Organisation.
+Repeat the relevant command with an approved replacement address to change a source.
+The preview can refresh account caches. It does not change the application files.
+A conflict stops installation. Correct the reported definition before repeating the preview.
+
+## Detach a source
+
+1. Obtain an updated trust file that omits the released role and retains all other required roles.
+2. Run `tug init --detach team --preview`.
+3. Run `tug init --detach team --yes` after review.
+
+Use `--detach organisation` for a directly declared Organisation.
+A Team that still requires its parent must change that reference first.
+An empty approved sources object releases the last shared source.
+Tugboat records the enrolled application and platform in the worktree’s Git directory.
+Release approval must match both values. Changing `--repo` or `--platform` cannot authorise detachment.
+Deleting a manifest or trust file does not approve removal.
+
+## Check or resume
+
+Run `tug init --check` for offline readiness. Run `tug init --resume` after an interrupted installation.
+Resume rechecks the saved choices and rejects a changed lock proposal.
+Run `tug doctor` to check installed files and capability gaps.
+Run `tug init --check --activity qa` for the reading activity.
+Use `--tool claude-code`, `--tool copilot-cli`, `--tool copilot-vscode` or `--tool codex` for a developer check.
+Check [host discovery, permissions and hook trust](team-repo-contract.md#layered-host-installation) separately.
+Run `tug codex install --full` for approved Codex hooks. Review them in Codex with `/hooks`.
+
+## Migrate an existing Team installation
+
+1. Sync the existing Team installation before provisioning layered trust.
+2. Obtain approval for the installed Team revision and application scope.
+3. Run `tug init --migrate --preview`.
+4. Resolve competing choices with `--prefer local` or `--prefer team` when prompted.
+5. Run `tug init --migrate --yes` with your selected preference.
+6. Run `tug profile show` to inspect the imported choices.
+
+Provisioning trust and previewing migration leave an existing Team installation active.
+The switch occurs when you apply the migration.
+The Project keeps its identifier and stores the selected profile in `.tugboat/project/profile.json`.
+Team decisions, signer trust, task ownership and historical signatures stay in their original stores.
+The imported profile grants no shared approvals. Repeating migration verifies the installation.
+Each worktree keeps its migration backup in its Git directory.
+
+For rollback, obtain a valid release approval with an empty sources object.
+Run `tug init --rollback --preview`. Run `tug init --rollback --yes` after review.
+Rollback checks for conflicting edits before archiving the release approval.
+It keeps the migration backup until it restores all files.
+If rollback stops, correct the reported problem. Run `tug init --rollback --yes` again.
+Tugboat verifies the archived approval against the migration record before it continues.

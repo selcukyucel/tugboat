@@ -13,7 +13,6 @@ from pathlib import Path
 from tugboat import agentdefs, aitools, apprepo, codexhooks, configlock, formats, frontmatter
 from tugboat import hostfiles, observed, permissions, promptcontracts, reviewplan, settingsmerge, team_repo
 from tugboat.errors import DataError
-from tugboat.gitrun import git
 from tugboat.layers import Role
 from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
 from tugboat.validate import require_object
@@ -21,6 +20,8 @@ from tugboat.validate import require_object
 MANIFEST = f"{apprepo.LOCAL_FOLDER}/{hostfiles.MANIFEST_FILE}"
 SETTINGS = settingsmerge.SETTINGS_FILE
 RULES = settingsmerge.RULES_RECORD
+PROJECT_PROFILE = apprepo.PROJECT + "/profile.json"
+INPUT_FILES = (apprepo.CONFIG, apprepo.LOCK, PROJECT_PROFILE)
 
 
 def digest(data: bytes) -> str:
@@ -34,6 +35,7 @@ class Plan:
     hosts: tuple[str, ...]
     gaps: tuple[str, ...]
     revision: str
+    scope: dict | None
 
     def manifest(self) -> dict:
         return {"schema": hostfiles.MANIFEST_SCHEMA, "lock": self.revision,
@@ -141,7 +143,8 @@ def plan(repo: Path, result: configlock.Result) -> Plan:
         gaps.append("Claude Code cannot represent this checkout path in Edit rules. Check hooks separately.")
     if observed.COPILOT_CLI in hosts or observed.COPILOT_VSCODE in hosts:
         gaps.append("Copilot requires trusted hooks for path checks. Claude Code Edit rules do not apply.")
-    return Plan(files, compiled, hosts, tuple(gaps), digest(canonical_json(result.document).encode()))
+    scope = {k: result.document[k] for k in ("repo", "platform")} if result.document["sources"] else None
+    return Plan(files, compiled, hosts, tuple(gaps), digest(canonical_json(result.document).encode()), scope)
 
 
 def _replace(path: Path, data: bytes, mode: int) -> None:
@@ -159,24 +162,28 @@ def _replace(path: Path, data: bytes, mode: int) -> None:
 
 def _journal(repo: Path) -> Path:
     # The per-worktree Git directory is independent of the branch and its tracked files.
-    return Path(git("rev-parse", "--absolute-git-dir", cwd=repo)) / "tugboat-rollback.json"
+    return apprepo.worktree_git(repo) / "tugboat-rollback.json"
 
 
-def _recover(repo: Path, journal: Path) -> None:
+def _recover(repo: Path, journal: Path, *, preview: bool = False) -> None:
     """Undo only our writes. A second interruption can resume the same rollback."""
     if not journal.exists():
         return
     records = require_object(parse_json(journal.read_text(encoding="utf-8")), "installation journal")
-    names = [name for name in records if name != "@exclude"]
+    names = [name for name in records if name not in ("@exclude", "@scope") and name not in INPUT_FILES]
     if apprepo.local_folder(repo).is_symlink() or hostfiles._tracked(repo, names):
         raise DataError("Cannot restore the interrupted installation over tracked or linked files.")
     exclude = apprepo._exclude_file(repo)
     restore = []
     for name, record in records.items():
-        if name == "@exclude":
+        if name == "@scope":
+            path = apprepo.enrollment(repo)
+        elif name == "@exclude":
             path = exclude
         else:
-            if name not in (MANIFEST, RULES, permissions.COMPILED) and not hostfiles.safe_target(repo, name):
+            if name == PROJECT_PROFILE and (repo / apprepo.PROJECT).is_symlink():
+                raise DataError("Unsafe Project folder during recovery.")
+            if name not in (MANIFEST, RULES, permissions.COMPILED, *INPUT_FILES) and not hostfiles.safe_target(repo, name):
                 raise DataError(f"Unsafe recovery path {name}. Check the interrupted installation.")
             path = repo / name
         if path.is_symlink():
@@ -191,17 +198,20 @@ def _recover(repo: Path, journal: Path) -> None:
                 continue
             raise DataError(f"{name} changed after interrupted sync. Back up your edits before recovery.")
         restore.append((path, prior, record["mode"]))
+    if preview:
+        return
     for path, prior, mode in reversed(restore):
         if prior is None:
             path.unlink()
-            if path != exclude:
+            if path not in (exclude, apprepo.enrollment(repo)):
                 hostfiles._prune_empty(path.parent, repo)
         else:
             _replace(path, prior, mode)
     journal.unlink()
 
 
-def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
+def _apply(repo: Path, wanted: Plan, journal: Path, *, inputs: dict[str, bytes] | None = None,
+           backup: Path | None = None, preview: bool = False) -> int:
     old = hostfiles.read_manifest(repo)
     names = sorted(old.keys() | wanted.files.keys())
     targets = [*names, permissions.COMPILED, SETTINGS, RULES, MANIFEST]
@@ -212,6 +222,10 @@ def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
     tracked = hostfiles._tracked(repo, targets)
     if tracked:
         raise DataError(f"Git tracks {sorted(tracked)[0]}. Leave tracked files intact and resolve the collision.")
+    if inputs:
+        if not inputs.keys() <= set(INPUT_FILES) or any((repo / name).is_symlink() for name in inputs):
+            raise DataError("Unsafe application input.")
+        targets = [*inputs, *targets]
     before = {}
     for name in targets:
         path = repo / name
@@ -224,7 +238,7 @@ def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
             if name in names and old.get(name) != digest(raw):
                 raise DataError(f"{name} is unmanaged or edited. Move it before syncing.")
             before[path] = (raw, path.stat().st_mode & 0o777)
-    desired = dict(wanted.files)
+    desired = {**wanted.files, **(inputs or {})}
     settings = require_object(read_json_file(repo / SETTINGS), SETTINGS) if repo / SETTINGS in before else {}
     specs = hostfiles.HOOKS if any(host != observed.CODEX for host in wanted.hosts) else []
     merged = settingsmerge.merged_settings(dict(settings), specs, hostfiles.resolve_tug_command())
@@ -252,10 +266,18 @@ def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
     desired["@exclude"] = apprepo.render_excludes(repo, original, patterns).encode()
     changes = {}
     records = {}
-    for name in ["@exclude", *targets]:
+    scope = apprepo.enrollment(repo)
+    if scope.is_symlink():
+        raise DataError("Unsafe enrollment record.")
+    if scope.exists():
+        before[scope] = (scope.read_bytes(), 0o600)
+    if wanted.scope:
+        desired["@scope"] = pretty_json(wanted.scope).encode()
+    admin = {"@exclude": exclude, "@scope": scope}
+    for name in [*admin, *targets]:
         if name == SETTINGS and name not in desired:
             continue
-        path = exclude if name == "@exclude" else repo / name
+        path = admin.get(name, repo / name)
         content = desired.get(name)
         previous, mode = before.get(path, (None, 0o600))
         if previous == content:
@@ -263,8 +285,10 @@ def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
         changes[path] = (content, 0o444 if name in wanted.files else mode)
         records[name] = {"before": base64.b64encode(previous).decode() if previous is not None else None,
                          "after": digest(content) if content is not None else None, "mode": mode}
-    if not changes:
-        return 0
+    if backup:
+        records[apprepo.LOCK]["scope"] = wanted.scope
+    if preview or not changes:
+        return len(changes)
     # Publish the recovery record first and the installation manifest last.
     _replace(journal, canonical_json(records).encode(), 0o600)
     try:
@@ -273,7 +297,14 @@ def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
                 path.unlink()
             else:
                 _replace(path, content, mode)
-        journal.unlink()
+        if inputs:
+            # Recheck the real checkout before committing the transaction. Project files or
+            # the independent trust policy may have changed while the preview was open.
+            configlock.run(repo, "frozen", say=lambda _: None)
+        if backup:
+            journal.rename(backup)
+        else:
+            journal.unlink()
     except BaseException:
         _recover(repo, journal)
         raise

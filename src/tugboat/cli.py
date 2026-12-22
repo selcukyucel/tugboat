@@ -57,6 +57,16 @@ def _configure_init(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--yes", action="store_true", help="confirm repository setup without prompts. Supply required choices as options. Skip interactive tool setup.")
     parser.add_argument("--platform", choices=("ios", "android"), help="only for a repo that holds both an iOS and an Android project")
     parser.add_argument("--team-repo", metavar="ADDRESS", help="the team repo, as git@github.com:owner/name.git or https://github.com/owner/name.git. Asked for when not given.")
+    layers = parser.add_argument_group("local and layered setup")
+    layers.add_argument("--solo", action="store_true", help="start offline with Core and optional --project NAME")
+    layers.add_argument("--layered", action="store_true", help="use locked sources with --team-repo or --organisation")
+    layers.add_argument("--repo", metavar="OWNER/NAME", help="application identity for layered setup")
+    layers.add_argument("--organisation", metavar="ADDRESS", help="attach or replace the approved Organisation")
+    layers.add_argument("--detach", choices=("team", "organisation"), action="append", default=[])
+    layers.add_argument("--migrate", action="store_true", help="import the existing Team project choices")
+    layers.add_argument("--prefer", choices=("local", "team"), help="resolve competing migration choices")
+    layers.add_argument("--rollback", action="store_true", help="restore the previous Team installation")
+    layers.add_argument("--preview", action="store_true", help="show the proposed layered changes without installing")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="show local onboarding readiness and the next step without changing anything")
     mode.add_argument("--resume", action="store_true", help="continue onboarding from the first unfinished step")
@@ -88,6 +98,10 @@ def _list_option(text: str | None, table: object, option: str, *, none_allowed: 
 
 def _init(args: argparse.Namespace) -> int:
     from tugboat import initrepo, profile
+
+    from tugboat import layerinit
+    if layerinit.requested(args):
+        return layerinit.run(args)
 
     options = initrepo.Options(
         yes=args.yes,
@@ -788,15 +802,17 @@ def _protected(args: argparse.Namespace) -> int:
 
 def _team_repo_of(option: str | None):  # noqa: ANN202 - the address type is imported late
     """The team repo a command works on: the one given, or the one this app repo is set up for."""
-    from tugboat import apprepo, teamcopy
+    from tugboat import apprepo, layerinit
     from tugboat.address import parse_team_repo_address
 
     if option:
         return parse_team_repo_address(option)
     try:
-        state = teamcopy.read_state(apprepo.find_app_repo("."))
+        repo = apprepo.find_app_repo(".")
     except TugError:
         state = None
+    else:
+        state = layerinit.connected_team(repo)
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Pass --team-repo ADDRESS.")
     return parse_team_repo_address(state["team_repo"])
@@ -828,6 +844,16 @@ def _configure_profile(parser: argparse.ArgumentParser) -> None:
 def _profile(args: argparse.Namespace) -> int:
     from tugboat import paths, profile, sync, teampr
 
+    if args.profile_command == "show" and not args.team_repo:
+        from tugboat import layerinit, layersync
+        from tugboat.strict_json import read_json_file
+
+        repo = layerinit.current()
+        if repo and (repo / layersync.PROJECT_PROFILE).is_file():
+            layersync.active(repo)
+            print("Project choices from the application. Shared approvals remain under Team control.")
+            print("\n".join(profile.describe(formats.validate_profile(read_json_file(repo / layersync.PROJECT_PROFILE)))))
+            return EXIT_OK
     address = _team_repo_of(args.team_repo)
     if args.profile_command == "show":
         if not (paths.team_repo_clone(address) / ".git").exists():
@@ -990,6 +1016,10 @@ def _doctor(args: argparse.Namespace) -> int:
         worked, text = doctor.observe(".", args.surface, args.tracker, args.github)
         print(text)
         return EXIT_OK if worked else EXIT_ERROR
+    from tugboat import layerinit
+    repo = layerinit.current()
+    if repo:
+        return layerinit.check(repo, args.surface)
     report = doctor.run(".")
     print(doctor.render(report))
     return EXIT_ERROR if report.failed else EXIT_OK
@@ -1279,6 +1309,15 @@ def _configure_records(parser: argparse.ArgumentParser) -> None:
 def _records(args: argparse.Namespace) -> int:
     from tugboat import publish, recordcheck, sync
 
+    from tugboat import layerinit, localtasks
+    repo = layerinit.current() if not args.team_repo else None
+    if repo and not layerinit.connected_team(repo):
+        if args.action in ("status", "history"):
+            if args.action == "history" and (args.app_repo or args.before or args.show or args.limit != 30):
+                raise TugError("Published record filters require Team setup.")
+            localtasks.show(repo, getattr(args, "key", None))
+            return EXIT_OK
+        raise TugError("Publishing and shared record changes require Team setup. Local history stays private.")
     address = _team_repo_of(args.team_repo)
     if args.action == "history":
         from tugboat import recordhistory
@@ -1842,6 +1881,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     flow.add_argument("--scope", choices=storyflow.SCOPE, default="")
     report = actions.add_parser("report", help="build offline task pages or list local tasks")
     report.add_argument("key", nargs="?", metavar="KEY")
+    report.add_argument("--local", action="store_true", help="show unsigned worktree history")
     report.add_argument("--repo", metavar="OWNER/REPO")
     report.add_argument("--run", metavar="RECORD_ID")
     usage = actions.add_parser("usage", help="attach local itemized usage to a recorded attempt")
@@ -1861,6 +1901,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     trace.add_argument("--key", metavar="KEY", help="the held task when there is more than one")
     trace.add_argument("--pr-file", metavar="FILE", help="optional JSON with url, head_sha and body, or - for standard input")
     start = actions.add_parser("start", help="start the task of a picked story: a claim and the first event, on this machine", description="Start the task of one story from the list the skill `tug-pick-story` kept. Writes a claim and the task's first event on this machine; in a terminal it offers to publish them. Changes nothing in the tracker. Works in this checkout, or on a new branch, or in a new worktree.")
+    start.add_argument("--local", action="store_true", help="record an unsigned task in this worktree only")
     start.add_argument("key", metavar="KEY", help="SHOP-123 for Jira, owner/name#123 for GitHub")
     start.add_argument("--branch", metavar="NAME", help="make this new branch and work on it. Uncommitted changes come along.")
     start.add_argument("--worktree", metavar="FOLDER", help="make a new worktree in this folder, on the new branch of --branch, and set Tugboat up in it")
@@ -1884,13 +1925,14 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     for sub in (start, resume):
         sub.add_argument("--request", help="advance the matching saved story request")
     for sub in (release, resume):
+        sub.add_argument("--local", action="store_true", help="use unsigned worktree history")
         sub.add_argument("--login", metavar="ACCOUNT", help="your GitHub account, when this machine has no signing key the team repo lists")
         sub.add_argument("--surface", choices=sorted(formats.SURFACES), help="the agent tool that runs it, given together with --session")
         sub.add_argument("--session", metavar="ID", help="the agent session that runs it, given together with --surface")
 
 
 def _task(args: argparse.Namespace) -> int:
-    from tugboat import apprepo, publish, taskstart, teamcopy
+    from tugboat import apprepo, layerinit, localtasks, publish, taskstart
     from tugboat.address import parse_team_repo_address
 
     if args.action == "flow" and not args.request:
@@ -1916,7 +1958,13 @@ def _task(args: argparse.Namespace) -> int:
     if args.action == "remove":
         return _task_remove(args)
     repo = apprepo.find_app_repo(".")
-    state = teamcopy.read_state(repo)
+    if getattr(args, "local", False):
+        if args.action != "report" and not apprepo.has_layered_config(repo):
+            raise TugError("Local tasks require a layered installation.")
+        return localtasks.run(repo, args)
+    state = layerinit.connected_team(repo)
+    if state is None and apprepo.has_layered_config(repo):
+        return localtasks.run(repo, args)
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
     address = parse_team_repo_address(state["team_repo"])
@@ -2769,11 +2817,15 @@ def _pr(args: argparse.Namespace) -> int:
 
 
 def _status(_args: argparse.Namespace) -> int:
-    from tugboat import apprepo, brief, teamcopy
+    from tugboat import apprepo, brief, layerinit, localtasks
     from tugboat.address import parse_team_repo_address
 
     repo = apprepo.find_app_repo(".")
-    state = teamcopy.read_state(repo)
+    state = layerinit.connected_team(repo)
+    if apprepo.has_layered_config(repo):
+        localtasks.show(repo)
+        if not state:
+            return EXIT_OK
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
     # The same text the session-start hook gives the agent. It reads the records on this machine and reaches no network.
