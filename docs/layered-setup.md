@@ -135,6 +135,52 @@ Restore the shared manifest and lock before continuing.
 Linked worktrees share source approvals. Each worktree has its own installation and recovery records.
 A match with the local installation record does not establish tool approval or hook trust.
 
+## Change guidance in an existing checkout
+
+Run `tug setup layers --check` to inspect the current setup offline.
+The check compares local files, source approvals and pinned revisions. It cannot verify live hook execution.
+A pin identifies the exact Git commit that supplies guidance.
+
+1. Run `tug setup layers` or `tug init --layers` in the application checkout.
+2. Select a change from the menu.
+3. For Project guidance, enter the application’s project identifier.
+4. Review the proposed guidance, commits, tool approvals, protected paths and file changes.
+5. Type `y` to install the changes.
+6. Read the result of the automatic `tug init --check`.
+
+Press Enter at the menu to keep your current setup. Press Enter at the confirmation prompt to cancel.
+Use `tug setup` without `layers` to configure a coding tool.
+
+| Goal | Preparation |
+| --- | --- |
+| Add Project guidance | Keep the same identifier when you later add shared sources. |
+| Share product knowledge | Ask the administrator to approve the Team source and any required parent Organisation. |
+| Apply organisation standards | Ask for Organisation approval. You can add Team later. |
+| Change a shared source or refresh its revision | Obtain the new address and commit in the independent approval file. |
+| Detach a source | Ask the administrator to remove that source from the approval file. A required Team parent must remain available. |
+
+The menu reads approved addresses from [tugboat-trust.json](team-repo-contract.md#application-configuration-lock) in the Git common directory.
+An approval change can make the previous lock fail verification until you review the corresponding change.
+If both sources have new approvals, selecting either source previews both additions together.
+The menu omits changes to an Organisation that the pinned Team requires.
+For account-based approvals, preview can contact GitHub to verify access and cache the approved commit.
+
+Resolve missing or changed application inputs before changing sources.
+Restore the reviewed files or use `tug lock preview` to review intentional Project edits separately.
+
+After an interruption, run `tug setup layers` again.
+Select **Resume the previously confirmed change** to continue.
+If the approved revision changed, review the new preview before confirming again.
+Press Enter at the confirmation prompt to leave the proposal pending.
+If the approved repository changed, select **Discard the unfinished proposal and choose sources again**.
+After confirmation, Tugboat restores partial writes and removes the unfinished proposal.
+Run `tug setup layers` to select the new source.
+
+An existing Team installation has a separate [migration and rollback procedure](#migrate-an-existing-team-installation).
+Select **Preview migration to locked guidance sources** to review it. Rollback requires an approved release of all sources.
+Local history stays on this machine. Use `tug task report --local` to read it.
+Changing guidance preserves signed records and personal tool trust. Publishing requires Team services, permission and a trusted signer.
+
 ## Choose a mode
 
 | Mode | Minimum setup | Available capabilities |

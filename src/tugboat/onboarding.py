@@ -167,8 +167,13 @@ def choose(start: str | os.PathLike[str], team: str | None, *, installed: bool =
             default = "resume"
     if installed and default == "developer":
         default = "check"
+    if installed:
+        options.append(("layers", "Review guidance sources and migration (tug setup layers)"))
     question = "What do you want to do?" if installed else "What do you want to do first?"
     activity = prompts.one(question, options, default=default)
+    if activity == "layers":
+        from tugboat import layersetup
+        return layersetup.run(start)
     if activity == "check":
         return readiness.run(start, team, "developer", None, resume=False)
     if activity == "resume":

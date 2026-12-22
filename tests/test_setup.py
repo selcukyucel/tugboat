@@ -268,6 +268,9 @@ class GuidedSetupTests(SetupCase):
         def call(command):
             return hook.pre_tool_use(json.dumps({"cwd": str(self.ios), "tool_name": "Bash", "tool_input": {"command": command}}))
         self.assertEqual(call("tug setup --check"), "")
+        self.assertEqual(call("tug setup layers --check"), "")
+        for command in ("tug setup layers", "tug init --layers"):
+            self.assertEqual(json.loads(call(command))["permissionDecision"], "deny")
         self.assertEqual(call("tug update --auto-status"), "")
         for command in ("tug update --auto", "tug update --no-auto"):
             self.assertEqual(json.loads(call(command))["permissionDecision"], "deny")

@@ -81,6 +81,9 @@ Keep generated files and unsigned [local task records](docs/layered-setup.md#wor
 
 See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
 
+Already using Core? On `main`, run `tug setup layers` to [add guidance to this checkout](docs/layered-setup.md#change-guidance-in-an-existing-checkout).
+Run `tug setup layers --check` for an offline check without changes.
+
 ## Join an existing project
 
 Open the application checkout on the project branch.
