@@ -7,7 +7,7 @@ Start in one Git repository. Add shared product knowledge or organisation standa
 
 ## Choose a starting point
 
-No Team repository? [Compare setups in your browser](src/tugboat/starter/onboarding/README.md#choose-a-setup) or [explore CHECKOUT-42](src/tugboat/starter/onboarding/README.md#explore).
+No Team repository? [Compare setups in your browser](src/tugboat/starter/onboarding/README.md#choose-a-setup) or [explore the fictional CHECKOUT-42 story](src/tugboat/starter/onboarding/README.md#explore).
 
 Core comes with Tugboat. The count excludes your application repository.
 
@@ -18,7 +18,7 @@ Core comes with Tugboat. The count excludes your application repository.
 | Share product knowledge across repositories | 1 Team, or 2 with a required parent Organisation | Source cache, tool files and task history | [Connect an approved Team source](docs/layered-setup.md#attach-or-change-a-shared-source) |
 | Apply organisation standards without Team | 1 Organisation | Source cache, tool files and task history | [Connect Organisation alone](docs/layered-setup.md#use-organisation-without-team) |
 | Join an existing project | 0–2, as configured | Each developer’s tool settings and hook trust | [Check the existing setup](#join-an-existing-project) |
-| Explore without installing anything | 0 | No checkout or local setup required | [Read the example in a browser](src/tugboat/starter/onboarding/README.md#explore) |
+| Explore without installing anything | 0 | No checkout or local setup required | [Try the fictional checkout walkthrough](src/tugboat/starter/onboarding/README.md#explore) |
 
 Project guidance travels with the application code in Git. You can use Organisation without Team.
 Shared sources require [independent approval](docs/team-repo-contract.md#application-configuration-lock).

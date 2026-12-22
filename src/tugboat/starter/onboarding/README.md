@@ -1,6 +1,6 @@
 # Start here
 
-**[Join or resume this project](#join-or-resume-this-project)** · [Choose a setup](#choose-a-setup) · [Explore CHECKOUT-42](#explore)
+**[Join or resume this project](#join-or-resume-this-project)** · [Choose a setup](#choose-a-setup) · [Explore fictional CHECKOUT-42](#explore)
 
 [Project overview](../README.md) · Guide updated 22 December 2026
 
@@ -15,7 +15,7 @@ Bookmark an activity to return later.
 | Find a blocker | [Manager](#manager) |
 | Review a screen | [Designer](#designer) |
 | Change the app | [Developer](#developer) |
-| Understand the project | [Explore](#explore) |
+| Try a fictional checkout | [Explore](#explore) |
 
 ## Join or resume this project
 
@@ -71,7 +71,7 @@ This page cannot grant access, send requests or approve a decision.
 
 ## Product
 
-**Example · CHECKOUT-42** — The customer must see the delivery fee before paying.
+**Fictional example · CHECKOUT-42** — The customer must see the delivery fee before paying.
 The pricing service can return an estimate. The story leaves the wording for estimates open.
 
 For your project, use these steps.
@@ -87,7 +87,7 @@ Use the team's decision process for a formal approval.
 
 ## QA
 
-**Example · Build 184 · CHECKOUT-42** — Check which results belong to this build.
+**Fictional example · Build 184 · CHECKOUT-42** — Check which results belong to this build.
 
 | Check | Result | Next action |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ For your project, use these steps.
 
 ## Manager
 
-**Example · CHECKOUT-42** — The missing estimate label blocks release.
+**Fictional example · CHECKOUT-42** — The missing estimate label blocks release.
 The checkout developer owns the fix. QA can prepare the offline test now.
 Product will review the wording on 15 December 2026.
 
@@ -119,7 +119,7 @@ For your project, use these steps.
 
 ## Designer
 
-**Example · CHECKOUT-42** — An estimate looks identical to a confirmed fee.
+**Fictional example · CHECKOUT-42** — An estimate looks identical to a confirmed fee.
 The open question is whether a visible label also needs a screen reader announcement.
 
 For your project, use these steps.
@@ -132,7 +132,7 @@ For your project, use these steps.
 
 ## Developer
 
-**Example · CHECKOUT-42** — Verify the estimate label on the build that QA tested.
+**Fictional example · CHECKOUT-42** — Verify the estimate label on the build that QA tested.
 Check the agreed wording before changing the interface.
 
 For a new project, [choose a setup](#choose-a-setup).
@@ -160,16 +160,137 @@ Use `tug init --check` to see the next step without changing any files.
 
 ## Explore
 
-Why did build 184 fail? Follow the fictional CHECKOUT-42 story on this page.
+**Fictional walkthrough · CHECKOUT-42 · Build 184**
 
-1. Read the [delivery fee requirement](#product).
-2. Compare the [design question](#designer) with the [build results](#qa).
-3. Find the [owner of the blocked release](#manager).
-4. Check what the [developer](#developer) must verify.
+A customer sees a delivery fee before payment. The amount can still change.
+Can the customer tell an estimate from a confirmed fee?
 
-For real work, return to the [project overview](../README.md) or [team links](#team-links).
+Choose a scenario. Use Tab to move between links and Enter to follow a link.
+All choices and reports are on this page. Only the links marked **Real setup** leave the example.
+You need no installation, checkout, account, model or private data.
+The example runs no commands, collects no events and changes no tasks, settings, approvals or tracker records.
 
-**For maintainers** — Replace the empty entries under [Team links](#team-links) through a reviewed pull request.
+- [Solo app](#fictional-solo-app) — You maintain one checkout app.
+- [Shared payment guidance](#fictional-team) — Two apps use the same payment terms.
+- [Mandatory review](#fictional-organisation) — An organisation requires a security review.
+
+### Fictional solo app
+
+**CHECKOUT-42** · The app shows **Delivery £4.00** for both a confirmed fee and an estimate.
+
+- **Test command** — Project defines `swift test` in `.tugboat/config.yaml`.
+- **Payment terms** — The Project glossary says to mark a provisional fee **Estimated**.
+- **Review** — Core and Project supply no shared review requirement in this example.
+
+[Investigate the solo label](#fictional-solo-label) · [Try skipping review in the solo app](#fictional-solo-review) · [Restart](#explore)
+
+#### Fictional solo label
+
+The app formats the amount correctly but ignores the estimate flag.
+The customer needs to see **Estimated delivery £4.00** until the fee is final.
+The correction belongs in this app and its label test.
+
+[Open the fictional solo report](#fictional-solo-report) · [Restart](#explore)
+
+#### Fictional solo review
+
+There is no shared approval to skip or grant. The failed label check still blocks this release.
+A local test result only describes what the app displayed.
+
+[Open the fictional solo report](#fictional-solo-report) · [Restart](#explore)
+
+#### Fictional solo report
+
+**CHECKOUT-42 · Build 184 · Illustrative local results only**
+
+| Check | Result | Reason | Next action |
+| --- | --- | --- | --- |
+| Confirmed fee | Passed | The screen showed £4.00 before payment. | Keep this case in the local tests. |
+| Estimate label | Failed | The estimate looked final. | Add Estimated to the provisional fee. |
+| Release | Blocked | The app still fails the label check. | Retest the corrected screen before release. |
+| Pricing offline | Untested | No offline result was recorded. | Simulate a missing price response. |
+
+[Real setup for a solo app](https://github.com/selcukyucel/tugboat#start-without-a-team) · [Restart](#explore)
+
+### Fictional Team
+
+**CHECKOUT-42** · The web app says **Estimated delivery £4.00**. The mobile app says **Delivery £4.00**.
+
+- **Test command** — Project defines `swift test` for the mobile app in `.tugboat/config.yaml`.
+- **Payment terms** — The Team glossary supplies **Estimated** to both applications.
+- **Review** — This Team shares terminology. It sets no mandatory review requirement in this example.
+
+[Investigate the Team label](#fictional-team-label) · [Try skipping Team review](#fictional-team-review) · [Restart](#explore)
+
+#### Fictional Team label
+
+The web app follows the shared glossary. The mobile app omits **Estimated**.
+The mobile formatter needs a correction. Changing the glossary would also affect the web app.
+
+[Open the fictional Team report](#fictional-team-report) · [Restart](#explore)
+
+#### Fictional Team review
+
+The glossary defines the wording. It grants no approval.
+Skipping a discussion leaves the two apps inconsistent. The mobile label still needs a fix.
+
+[Open the fictional Team report](#fictional-team-report) · [Restart](#explore)
+
+#### Fictional Team report
+
+**CHECKOUT-42 · Build 184 · Illustrative comparison only**
+
+| Check | Result | Reason | Next action |
+| --- | --- | --- | --- |
+| Confirmed fee | Passed | Both apps showed £4.00 before payment. | Keep both examples for comparison. |
+| Estimate label | Failed | Only the web app used Estimated. | Correct the mobile formatter. |
+| Release | Blocked | The mobile wording conflicts with the Team glossary. | Compare both apps after the fix. |
+| Pricing offline | Untested | Neither app has an offline result. | Check both apps without a price response. |
+
+[Real setup for shared Team guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#attach-or-change-a-shared-source) · [Restart](#explore)
+
+### Fictional Organisation
+
+**CHECKOUT-42** · The checkout app needs a label fix and an independent security review.
+
+- **Test command** — Project defines `swift test` in `.tugboat/config.yaml`.
+- **Payment terms** — The Project glossary calls a provisional fee **Estimated**.
+- **Review** — Organisation makes `security-review` mandatory for this app. No Team repository is involved.
+
+[Investigate the governed label](#fictional-organisation-label) · [Try skipping mandatory review](#fictional-organisation-review) · [Restart](#explore)
+
+#### Fictional Organisation label
+
+The provisional fee lacks **Estimated**. Correcting the label addresses the display failure.
+Even a passing label test cannot supply the missing independent review.
+
+[Open the fictional Organisation report](#fictional-organisation-report) · [Restart](#explore)
+
+#### Fictional Organisation review
+
+Suppose Project sets `security-review` to false. Organisation requires the same check to be true.
+Tugboat rejects the conflicting override before installation because Project cannot weaken a mandatory requirement.
+Choosing Product, QA, Manager, Designer or Developer changes the activity. It cannot remove this requirement.
+The fix is to remove the override and obtain an independent review. This example grants no approval.
+
+[Open the fictional Organisation report](#fictional-organisation-report) · [Restart](#explore)
+
+#### Fictional Organisation report
+
+**CHECKOUT-42 · Build 184 · Illustrative results under the mandatory policy**
+
+| Check | Result | Reason | Next action |
+| --- | --- | --- | --- |
+| Confirmed fee | Passed | The screen showed £4.00 before payment. | Retain the confirmed fee test. |
+| Estimate label | Failed | The screen omitted Estimated. | Correct the label and retest. |
+| Security review | Blocked | No independent review exists. The conflicting override cannot replace it. | Remove the override and obtain the required review. |
+| Pricing offline | Untested | No test covered a missing price response. | Check the unavailable state. |
+
+[Real setup for Organisation standards](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#use-organisation-without-team) · [Restart](#explore)
+
+## For maintainers
+
+Replace the empty entries under [Team links](#team-links) through a reviewed pull request.
 Use dated links that the intended readers can access. Keep private evidence in its original system.
 For readers who only use the tracker, share an approved summary there under the tracker's access controls.
 
