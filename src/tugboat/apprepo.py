@@ -1,7 +1,7 @@
 """An app repo, and the one local folder Tugboat owns inside it.
 
 Everything Tugboat writes for itself in an app repo goes under `.tugboat/`.
-Only config.yaml and project/ are tracked inputs. Keep generated state local.
+The manifest, project inputs and configuration lock can be tracked. Keep generated state local.
 """
 
 from __future__ import annotations
@@ -15,8 +15,9 @@ from tugboat.gitrun import GitError, git
 LOCAL_FOLDER = ".tugboat"
 CONFIG = f"{LOCAL_FOLDER}/config.yaml"
 PROJECT = f"{LOCAL_FOLDER}/project"
-INPUTS = (Path(CONFIG).name, Path(PROJECT).name)
-LOCAL_EXCLUDES = (f"/{LOCAL_FOLDER}/*", f"!/{CONFIG}", f"!/{PROJECT}/")
+LOCK = f"{LOCAL_FOLDER}/tugboat.lock"
+INPUTS = (Path(CONFIG).name, Path(PROJECT).name, Path(LOCK).name)
+LOCAL_EXCLUDES = (f"/{LOCAL_FOLDER}/*", f"!/{CONFIG}", f"!/{PROJECT}/", f"!/{LOCK}")
 _BLOCK_START = "# >>> tugboat: files Tugboat generates. Edit nothing between these lines."
 _BLOCK_END = "# <<< tugboat"
 
@@ -39,10 +40,23 @@ def local_folder(repo: Path) -> Path:
     return repo / LOCAL_FOLDER
 
 
+def trust_file(repo: Path) -> Path:
+    """The Git common directory belongs to the checkout owner, outside branch control."""
+    common = repo / ".git"
+    if common.is_file():
+        common = repo / git("rev-parse", "--git-common-dir", cwd=repo)
+    return common / "tugboat-trust.json"
+
+
+def lock_required(repo: Path) -> bool:
+    lock = repo / LOCK
+    return lock.is_symlink() or lock.exists() or os.path.lexists(trust_file(repo))
+
+
 def has_layered_config(repo: Path) -> bool:
     folder = local_folder(repo)
     manifest = repo / CONFIG
-    return folder.is_symlink() or manifest.is_symlink() or manifest.exists()
+    return folder.is_symlink() or manifest.is_symlink() or manifest.exists() or lock_required(repo)
 
 
 def require_legacy_action(repo: Path) -> None:

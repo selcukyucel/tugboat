@@ -438,8 +438,9 @@ def _shared(root: Path, address: TeamRepoAddress, role: Role) -> tuple[_Source, 
     return _Source(root, role, name, version, data, address), _reference(data, "organisation")
 
 
-def inventory(repo: Path, checkout: Callable[[TeamRepoAddress], Path] | None = None) -> tuple[Layer, ...]:
-    """The caller supplies local trees by Git address. Never infer a source from a cache."""
+def inventory(repo: Path, checkout: Callable[[TeamRepoAddress], Path] | None = None, *,
+              include_project: bool = True) -> tuple[Layer, ...]:
+    """Load supplied trees. Omit Project when checking independent shared restrictions."""
     organisation, team_address, project = _application(repo)
     roots = {repo.resolve()}
 
@@ -465,7 +466,7 @@ def inventory(repo: Path, checkout: Callable[[TeamRepoAddress], Path] | None = N
             raise DataError(f"duplicate or cyclic Git identity: {team_address.url}")
     org = load(organisation, Role.ORGANISATION)[0] if organisation else None
     layers = (core(),)
-    for source in (org, team, project):
+    for source in (org, team, project if include_project else None):
         if source:
             layers += (source.read(layers),)
     if len({layer.id for layer in layers}) != len(layers):
@@ -485,6 +486,6 @@ def inventory(repo: Path, checkout: Callable[[TeamRepoAddress], Path] | None = N
 
 def check_legacy_install(repo: Path) -> None:
     """Never silently apply a single legacy Team to an opted-in application."""
-    if _present(apprepo.local_folder(repo)) and _present(repo / CONFIG):
+    if apprepo.has_layered_config(repo):
         read_application(repo)
         raise DataError(f"{CONFIG}: layered configuration supports inspection only. Legacy installation stopped.")

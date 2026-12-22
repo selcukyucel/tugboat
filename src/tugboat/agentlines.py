@@ -127,7 +127,7 @@ def note(repo: Path, cwd: str, surface: str, session: object, tool_input: object
             path = pretool.repo_relative(repo, cwd, given)
             if path is None:
                 continue
-            if path == apprepo.CONFIG or path.startswith(apprepo.PROJECT + "/") or path.partition("/")[0] != apprepo.LOCAL_FOLDER:
+            if path in (apprepo.CONFIG, apprepo.LOCK) or path.startswith(apprepo.PROJECT + "/") or path.partition("/")[0] != apprepo.LOCAL_FOLDER:
                 found[path] = found.get(path, 0) + number
         if not found:
             return  # nothing of the repo's own code
