@@ -147,10 +147,17 @@ def configure(repo: Path, program: str | None, *, extended: bool = False) -> str
     if program:
         from tugboat.layers import check_legacy_install, check_team_references
 
-        check_legacy_install(repo)
-        check_team_references(teamcopy.copy_path(repo))
-        if not teamcopy.read_state(repo):
-            raise TugError("Run tug init in the app repository first.")
+        if apprepo.lock_required(repo):
+            from tugboat import layersync
+
+            layersync.active(repo, "codex")
+            if not extended:
+                raise TugError("Use tug codex install --full for a locked application.")
+        else:
+            check_legacy_install(repo)
+            check_team_references(teamcopy.copy_path(repo))
+            if not teamcopy.read_state(repo):
+                raise TugError("Run tug init in the app repository first.")
         if not os.path.isabs(program) or not os.path.isfile(program) or not os.access(program, os.X_OK):
             raise TugError("The Codex hook needs the absolute path to an installed tug executable.")
     data = _read(repo)

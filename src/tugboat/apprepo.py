@@ -6,6 +6,7 @@ The manifest, project inputs and configuration lock can be tracked. Keep generat
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -62,7 +63,7 @@ def has_layered_config(repo: Path) -> bool:
 def require_legacy_action(repo: Path) -> None:
     """A layered manifest invalidates legacy approvals even if the last sync failed."""
     if has_layered_config(repo):
-        raise DataError(f"{CONFIG}: layered configuration has no active installation. "
+        raise DataError(f"{CONFIG}: layered configuration has no active installation for this legacy action. "
                         "Stop this action. Do not use the previous Team files.")
 
 
@@ -72,16 +73,25 @@ def _exclude_file(repo: Path) -> Path:
     return path if path.is_absolute() else repo / path
 
 
+def _markers(repo: Path) -> tuple[str, str]:
+    # Linked worktrees share info/exclude. Give each checkout its own block.
+    if (repo / ".git").is_file():
+        suffix = " " + hashlib.sha256(os.fsencode(repo.resolve())).hexdigest()[:20]
+        return _BLOCK_START + suffix, _BLOCK_END + suffix
+    return _BLOCK_START, _BLOCK_END
+
+
 def excluded_patterns(repo: Path) -> list[str]:
     """The patterns in Tugboat's block of the local exclude file."""
+    opening, closing = _markers(repo)
     try:
         lines = _exclude_file(repo).read_text(encoding="utf-8").splitlines()
     except OSError:
         return []
-    if _BLOCK_START not in lines:
+    if opening not in lines:
         return []
-    start = lines.index(_BLOCK_START)
-    end = lines.index(_BLOCK_END, start) if _BLOCK_END in lines[start:] else len(lines)
+    start = lines.index(opening)
+    end = lines.index(closing, start) if closing in lines[start:] else len(lines)
     return [line for line in lines[start + 1 : end] if line.strip()]
 
 
@@ -92,21 +102,29 @@ def set_excluded_patterns(repo: Path, patterns: list[str]) -> bool:
         before = file.read_text(encoding="utf-8")
     except OSError:
         before = ""
-    lines = before.splitlines()
-    if _BLOCK_START in lines:
-        start = lines.index(_BLOCK_START)
-        end = lines.index(_BLOCK_END, start) + 1 if _BLOCK_END in lines[start:] else len(lines)
-        del lines[start:end]
-    while lines and not lines[-1].strip():
-        lines.pop()
-    if patterns:
-        lines.extend(([""] if lines else []) + [_BLOCK_START, *patterns, _BLOCK_END])
-    after = "\n".join(lines) + ("\n" if lines else "")
+    after = render_excludes(repo, before, patterns)
     if after == before:
         return False
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(after, encoding="utf-8")
     return True
+
+
+def render_excludes(repo: Path, before: str, patterns: list[str]) -> str:
+    """Plan the checkout's exclude block without changing the shared file."""
+    opening, closing = _markers(repo)
+    lines = before.splitlines()
+    if opening in lines:
+        start = lines.index(opening)
+        end = lines.index(closing, start) + 1 if closing in lines[start:] else len(lines)
+        if patterns and lines[start:end] == [opening, *patterns, closing]:
+            return before
+        del lines[start:end]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if patterns:
+        lines.extend(([""] if lines else []) + [opening, *patterns, closing])
+    return "\n".join(lines) + ("\n" if lines else "")
 
 
 def ensure_excluded(repo: Path, pattern: str) -> bool:

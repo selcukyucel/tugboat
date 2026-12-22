@@ -115,6 +115,11 @@ def compile_for(repo: Path, platform: str | None, generated: list[str], settings
         team = [entry for entry in before.protected if entry.source == TEAM] if before else []
         kept = f"The {len(team)} protected paths of the last good list stay in force" if team else "No protected path from the team repo is in force"
         problem = f"the protected paths {SOURCE} were not loaded: {str(error).replace(str(file), SOURCE)}. {kept}"
+    return compile_entries(repo, platform, generated, settings_file, team, default_branch, problem)
+
+
+def compile_entries(repo: Path, platform: str | None, generated: list[str], settings_file: str,
+                    team: list[Protected], default_branch: str | None, problem: str | None = None) -> Compiled:
     own = [Protected(pattern, reason, OWN) for pattern, reason in OWN_PATHS]
     own += [Protected(pattern, GENERATED_REASON, OWN) for pattern in generated]
     own.append(Protected(settings_file, SETTINGS_REASON, OWN))
@@ -129,15 +134,19 @@ def compile_for(repo: Path, platform: str | None, generated: list[str], settings
     return Compiled(platform, tuple(protected), problem, (default_branch,) if default_branch else ())
 
 
-def write_compiled(repo: Path, compiled: Compiled) -> bool:
-    """Write the compiled file when its content changed. Returns True when it was written."""
+def compiled_text(compiled: Compiled) -> str:
     document: dict[str, Any] = {
         "schema": COMPILED_SCHEMA,
         "platform": compiled.platform,
         "shared_branches": list(compiled.shared_branches),
         "protected": [{"pattern": entry.pattern, "reason": entry.reason, "source": entry.source} for entry in compiled.protected],
     }
-    text = pretty_json(document)
+    return pretty_json(document)
+
+
+def write_compiled(repo: Path, compiled: Compiled) -> bool:
+    """Write the compiled file when its content changed. Returns True when it was written."""
+    text = compiled_text(compiled)
     folder = apprepo.local_folder(repo)
     file = folder / COMPILED_FILE
     if file.is_file() and not file.is_symlink() and file.read_text(encoding="utf-8") == text:

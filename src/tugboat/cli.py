@@ -233,11 +233,12 @@ def _lock(args: argparse.Namespace) -> int:
     from tugboat import apprepo, configlock
 
     configlock.run(apprepo.find_app_repo("."), args.action, platform=args.platform, application=args.repo,
-                   only=tuple(args.only or ()))
+                   only=tuple(args.only or ()), online=args.action != "frozen")
     return EXIT_OK
 
 
 def _configure_sync(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--offline", action="store_true", help="use only verified cached objects for a locked application")
     parser.add_argument(
         "--team-repo",
         metavar="ADDRESS",
@@ -267,14 +268,17 @@ def _sync(args: argparse.Namespace) -> int:
         # Inside an app repo that already has a copy, no option is needed.
         with contextlib.suppress(TugError):
             found = apprepo.find_app_repo(".")
-            if teamcopy.read_state(found) is not None or apprepo.lock_required(found):
+            if teamcopy.read_state(found) is not None or apprepo.has_layered_config(found):
                 repo = found
-    if repo is not None and apprepo.lock_required(repo):
-        from tugboat import configlock
+    if repo is not None and apprepo.has_layered_config(repo):
+        from tugboat import layersync
 
-        configlock.run(repo, "frozen")
-        print("Validated the lock offline. Host files were unchanged.")
+        if args.team_repo:
+            raise TugError("Declare the Team in .tugboat/config.yaml and update the lock.")
+        print(layersync.sync(repo, online=not args.offline))
         return EXIT_OK
+    if args.offline:
+        raise TugError("Offline sync requires an application lock.")
     if repo is not None:
         state = teamcopy.read_state(repo)
         recorded = state["team_repo"] if state else None
@@ -332,7 +336,7 @@ def _codex(args: argparse.Namespace) -> int:
     else:
         program = hostfiles.resolve_tug_command() if args.action == "install" else None
         print(codexhooks.configure(repo, program, extended=args.full))
-    if args.action != "remove":
+    if args.action != "remove" and not apprepo.lock_required(repo):
         print(aitools.codex_bootstrap(aitools.load(repo)))
     return EXIT_OK
 
@@ -747,9 +751,15 @@ def _protected(args: argparse.Namespace) -> int:
     from tugboat import apprepo, estate, permissions, teamcopy
 
     repo = apprepo.find_app_repo(".")
-    if teamcopy.read_state(repo) is None:
-        raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
-    compiled = permissions.read_compiled(repo)
+    if apprepo.lock_required(repo):
+        from tugboat import layersync
+
+        _, active = layersync.active(repo)
+        compiled = active.compiled
+    else:
+        if teamcopy.read_state(repo) is None:
+            raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
+        compiled = permissions.read_compiled(repo)
     if compiled is None:
         raise TugError(f"no list of protected paths is compiled for this repo yet ({permissions.COMPILED}). Run `tug sync` first.")
     source = {permissions.TEAM: "from the team repo", permissions.OWN: "one of Tugboat's own files"}

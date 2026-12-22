@@ -90,6 +90,11 @@ def evaluate(address, files: tuple[str, ...], *, candidate: tuple[Path, str, str
     except TugError:
         reasons.append(POLICY_GAP)
 
+    return for_scope(revision, files, patterns, reasons, candidate=candidate)
+
+
+def for_scope(revision, files, patterns, reasons, *, candidate=None) -> Plan:
+    """Apply Core checks and validated path extensions to a specific checkout."""
     changes = [""] * len(files)
     if candidate:
         repo, base, commit = candidate

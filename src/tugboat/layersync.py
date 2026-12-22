@@ -1,0 +1,315 @@
+"""Render one frozen configuration into checkout-local host files."""
+
+from __future__ import annotations
+
+import base64
+import fcntl
+import hashlib
+import os
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from tugboat import agentdefs, aitools, apprepo, codexhooks, configlock, formats, frontmatter
+from tugboat import hostfiles, observed, permissions, promptcontracts, reviewplan, settingsmerge, team_repo
+from tugboat.errors import DataError
+from tugboat.gitrun import git
+from tugboat.layers import Role
+from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
+from tugboat.validate import require_object
+
+MANIFEST = f"{apprepo.LOCAL_FOLDER}/{hostfiles.MANIFEST_FILE}"
+SETTINGS = settingsmerge.SETTINGS_FILE
+RULES = settingsmerge.RULES_RECORD
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@dataclass(frozen=True)
+class Plan:
+    files: dict[str, bytes]
+    compiled: permissions.Compiled
+    hosts: tuple[str, ...]
+    gaps: tuple[str, ...]
+    revision: str
+
+    def manifest(self) -> dict:
+        return {"schema": hostfiles.MANIFEST_SCHEMA, "lock": self.revision,
+                "hosts": list(self.hosts),
+                "files": {name: digest(data) for name, data in self.files.items()}}
+
+
+def _controls(result):
+    platform = result.document["platform"]
+    allowed = set(observed.SURFACES)
+    protected = []
+    gaps = []
+    explicit_codex = not result.policies
+    for role, files in result.policies.items():
+        for name, data in files.items():
+            if name == aitools.FILE:
+                register = aitools.Register(formats.validate_ai_tools(parse_json(data.decode())))
+                allowed = {host for host in allowed if not register.excludes(host)}
+                explicit_codex |= register.lists_codex()
+                if register.entries and (register.entries["models"] or register.entries["mcp_servers"]):
+                    gaps.append(f"{role}: host model and MCP approvals require separate checks.")
+            elif name == reviewplan.FILE:
+                reviewplan.validate(parse_json(data.decode()))
+            elif name == permissions.SOURCE:
+                for entry in formats.validate_protected_paths(parse_json(data.decode()))["paths"]:
+                    if entry["platform"] in ("any", platform):
+                        protected.append(permissions.Protected(entry["pattern"], entry["reason"], permissions.TEAM))
+            else:
+                gaps.append(f"{role}/{name}: no native control. Check this policy separately.")
+    if not explicit_codex:
+        allowed.discard(observed.CODEX)
+    for host in observed.SURFACES:
+        if host not in allowed:
+            gaps.append(f"{host}: no tool approval. Do not use this host.")
+    return tuple(host for host in observed.SURFACES if host in allowed), protected, gaps
+
+
+def _render(result):
+    from tugboat.guidance import ROUTE
+
+    lines = ["# Tugboat", "Use the following resolved guidance. It grants no permissions.", ROUTE]
+    agents = []
+    skills = {}
+    adopted = {d.item.id for d in result.snapshot.effective if d.item.kind == "rule" and d.item.status == "adopted"}
+    for definition in result.snapshot.effective:
+        item = definition.item
+        core = definition.role == Role.CORE
+        if item.kind == "requirement":
+            lines.append(f"- {item.id} ({item.category}): {'required' if item.enabled else 'disabled'}")
+        elif item.kind == "command":
+            lines.append(f"- {item.id} command ({item.category}): {canonical_json(item.command)}")
+        elif item.kind == "rule" and item.status == "adopted":
+            body = item.content if core else parse_json(item.content)[1]
+            lines.extend([f"## {item.id} ({item.mode}, {item.category})", body])
+        elif item.kind == "agent":
+            fields, body = (team_repo.read_markdown(promptcontracts.ROOT / item.source) if core
+                            else parse_json(item.content))
+            agent = formats.validate_agent(fields, body)
+            rules = [rule for rule in agent["rules"] if rule in adopted]
+            if rules:
+                body += "\n\nRead the applicable rules in .claude/rules/tugboat.md: " + ", ".join(rules)
+            agents.append(agentdefs.Agent(item.id, agent["description"], tuple(agent["tools"]), (), body))
+        elif item.kind == "skill":
+            assets = {}
+            if core or item.requires_adopted:
+                assets = hostfiles._packaged_files(promptcontracts.ROOT / "skills" / item.id)
+            if not core:
+                fields, body = parse_json(item.content)
+                override = promptcontracts.override(fields, body, adopted=adopted)
+                assets["SKILL.md"] = override or frontmatter.render(formats.validate_skill_header(fields), body).encode()
+            for name, content in assets.items():
+                skills[f"{hostfiles.SKILLS_FOLDER}/{item.id}/{name}"] = content
+    return lines, agents, skills
+
+
+def plan(repo: Path, result: configlock.Result) -> Plan:
+    hosts, protected, gaps = _controls(result)
+    lines, agents, skills = _render(result)
+    if not hosts:
+        raise DataError("No approved host for these layers. Check the shared AI tool registers.")
+    lines.append("Approved host scope: " + ", ".join(hosts))
+    lines.extend(f"- Protected path {p.pattern}: {p.reason}" for p in protected)
+    files = {hostfiles.RULES_FILE: ("\n".join(lines) + "\n").encode()}
+    if any(host != observed.CODEX for host in hosts):
+        files.update(skills)
+        files.update({agent.target: agent.installed_text().encode() for agent in agents})
+        gaps.append("Claude Code and both Copilot hosts share .claude files. Local hook trust is separate.")
+    if observed.CODEX in hosts:
+        files.update({path.replace(hostfiles.SKILLS_FOLDER, hostfiles.CODEX_SKILLS, 1): data
+                      for path, data in skills.items()})
+        files.update({f"{hostfiles.CODEX_AGENTS}/{agent.name}.toml": agent.codex_text().encode() for agent in agents})
+        if not codexhooks.full(repo):
+            gaps.append("Codex needs trusted full hooks for command checks. Run tug codex install --full.")
+        gaps.append("Codex agent tool lists are guidance. Reviewer sandboxes are read-only.")
+    for path in (apprepo.CONFIG, apprepo.LOCK, apprepo.PROJECT + "/**"):
+        protected.append(permissions.Protected(path, "Review configuration changes separately.", permissions.OWN))
+    protected.append(permissions.Protected(codexhooks.FILE, permissions.SETTINGS_REASON, permissions.OWN))
+    gaps.append("Layered installations do not support signed review runs or task checkpoints.")
+    compiled = permissions.compile_entries(repo, result.document["platform"], sorted(files), SETTINGS,
+                                           protected, None)
+    if observed.CLAUDE in hosts and (settingsmerge.read_settings(repo) or {}).get("disableAllHooks") is True:
+        gaps.append(f"Claude Code hooks are disabled by disableAllHooks in {SETTINGS}. "
+                    "Session guidance and tool checks will not run. Review your local settings.")
+    if observed.CLAUDE in hosts and permissions.claude_ask_rules(repo, compiled) is None:
+        gaps.append("Claude Code cannot represent this checkout path in Edit rules. Check hooks separately.")
+    if observed.COPILOT_CLI in hosts or observed.COPILOT_VSCODE in hosts:
+        gaps.append("Copilot requires trusted hooks for path checks. Claude Code Edit rules do not apply.")
+    return Plan(files, compiled, hosts, tuple(gaps), digest(canonical_json(result.document).encode()))
+
+
+def _replace(path: Path, data: bytes, mode: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.flush()
+            os.fchmod(stream.fileno(), mode)
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def _journal(repo: Path) -> Path:
+    # The per-worktree Git directory is independent of the branch and its tracked files.
+    return Path(git("rev-parse", "--absolute-git-dir", cwd=repo)) / "tugboat-rollback.json"
+
+
+def _recover(repo: Path, journal: Path) -> None:
+    """Undo only our writes. A second interruption can resume the same rollback."""
+    if not journal.exists():
+        return
+    records = require_object(parse_json(journal.read_text(encoding="utf-8")), "installation journal")
+    names = [name for name in records if name != "@exclude"]
+    if apprepo.local_folder(repo).is_symlink() or hostfiles._tracked(repo, names):
+        raise DataError("Cannot restore the interrupted installation over tracked or linked files.")
+    exclude = apprepo._exclude_file(repo)
+    restore = []
+    for name, record in records.items():
+        if name == "@exclude":
+            path = exclude
+        else:
+            if name not in (MANIFEST, RULES, permissions.COMPILED) and not hostfiles.safe_target(repo, name):
+                raise DataError(f"Unsafe recovery path {name}. Check the interrupted installation.")
+            path = repo / name
+        if path.is_symlink():
+            raise DataError(f"Cannot restore {name} over a symbolic link.")
+        prior = base64.b64decode(record["before"], validate=True) if record["before"] is not None else None
+        current = path.read_bytes() if path.exists() else None
+        if current == prior:
+            continue
+        if (digest(current) if current is not None else None) != record["after"]:
+            if name == "@exclude":
+                # Another worktree may have updated its block. The next sync merges ours.
+                continue
+            raise DataError(f"{name} changed after interrupted sync. Back up your edits before recovery.")
+        restore.append((path, prior, record["mode"]))
+    for path, prior, mode in reversed(restore):
+        if prior is None:
+            path.unlink()
+            if path != exclude:
+                hostfiles._prune_empty(path.parent, repo)
+        else:
+            _replace(path, prior, mode)
+    journal.unlink()
+
+
+def _apply(repo: Path, wanted: Plan, journal: Path) -> int:
+    old = hostfiles.read_manifest(repo)
+    names = sorted(old.keys() | wanted.files.keys())
+    targets = [*names, permissions.COMPILED, SETTINGS, RULES, MANIFEST]
+    if any(not hostfiles.safe_target(repo, name) or name == SETTINGS for name in names):
+        raise DataError("Unsafe managed host path. No files changed.")
+    if not hostfiles.safe_target(repo, SETTINGS) or any((repo / name).is_symlink() for name in targets):
+        raise DataError("Unsafe settings or state path. No files changed.")
+    tracked = hostfiles._tracked(repo, targets)
+    if tracked:
+        raise DataError(f"Git tracks {sorted(tracked)[0]}. Leave tracked files intact and resolve the collision.")
+    before = {}
+    for name in targets:
+        path = repo / name
+        if path.exists():
+            if name == MANIFEST and not old:
+                raise DataError(f"Cannot verify ownership of {name}. Check the previous installation.")
+            if name == permissions.COMPILED and permissions.read_compiled(repo) is None:
+                raise DataError(f"Cannot verify ownership of {name}. Check the previous installation.")
+            raw = path.read_bytes()
+            if name in names and old.get(name) != digest(raw):
+                raise DataError(f"{name} is unmanaged or edited. Move it before syncing.")
+            before[path] = (raw, path.stat().st_mode & 0o777)
+    desired = dict(wanted.files)
+    settings = require_object(read_json_file(repo / SETTINGS), SETTINGS) if repo / SETTINGS in before else {}
+    specs = hostfiles.HOOKS if any(host != observed.CODEX for host in wanted.hosts) else []
+    merged = settingsmerge.merged_settings(dict(settings), specs, hostfiles.resolve_tug_command())
+    ask = permissions.claude_ask_rules(repo, wanted.compiled) if observed.CLAUDE in wanted.hosts else []
+    previous_rules = settingsmerge.read_owned_rules(repo)
+    if repo / RULES in before and not previous_rules:
+        raise DataError(f"Cannot verify ownership of {RULES}. Check the previous installation.")
+    if ask or previous_rules:
+        merged, owned = settingsmerge.with_ask_rules(merged, ask or [], previous_rules)
+        if owned:
+            desired[RULES] = pretty_json({"schema": settingsmerge.RULES_SCHEMA, "ask": owned}).encode()
+    if merged != settings:
+        desired[SETTINGS] = pretty_json(merged).encode()
+    desired[permissions.COMPILED] = permissions.compiled_text(wanted.compiled).encode()
+    desired[MANIFEST] = pretty_json(wanted.manifest()).encode()
+    exclude = apprepo._exclude_file(repo)
+    if exclude.is_symlink():
+        raise DataError("The local Git exclude file is a symbolic link.")
+    if exclude.exists():
+        before[exclude] = (exclude.read_bytes(), exclude.stat().st_mode & 0o777)
+    patterns = [*apprepo.LOCAL_EXCLUDES, *("/" + name for name in sorted(wanted.files))]
+    if specs:
+        patterns.append("/" + SETTINGS)
+    original = before.get(exclude, (b"", 0))[0].decode()
+    desired["@exclude"] = apprepo.render_excludes(repo, original, patterns).encode()
+    changes = {}
+    records = {}
+    for name in ["@exclude", *targets]:
+        if name == SETTINGS and name not in desired:
+            continue
+        path = exclude if name == "@exclude" else repo / name
+        content = desired.get(name)
+        previous, mode = before.get(path, (None, 0o600))
+        if previous == content:
+            continue
+        changes[path] = (content, 0o444 if name in wanted.files else mode)
+        records[name] = {"before": base64.b64encode(previous).decode() if previous is not None else None,
+                         "after": digest(content) if content is not None else None, "mode": mode}
+    if not changes:
+        return 0
+    # Publish the recovery record first and the installation manifest last.
+    _replace(journal, canonical_json(records).encode(), 0o600)
+    try:
+        for path, (content, mode) in changes.items():
+            if content is None:
+                path.unlink()
+            else:
+                _replace(path, content, mode)
+        journal.unlink()
+    except BaseException:
+        _recover(repo, journal)
+        raise
+    return len(changes)
+
+
+def sync(repo: Path, *, online: bool, surface: str | None = None) -> str:
+    # The Git exclude file is shared by worktrees. Snapshot files belong to one checkout.
+    common = apprepo.trust_file(repo).parent
+    with (common / "tugboat-install.lock").open("a") as mutex:
+        fcntl.flock(mutex, fcntl.LOCK_EX)
+        journal = _journal(repo)
+        _recover(repo, journal)
+        result = configlock.run(repo, "frozen", online=online, say=lambda _: None)
+        wanted = plan(repo, result)
+        if surface and surface not in wanted.hosts:
+            raise DataError(f"{surface} is outside the approved host scope.")
+        changed = _apply(repo, wanted, journal)
+    return "\n".join([result.report, f"Installed {wanted.revision}. Changed {changed} files.", *wanted.gaps])
+
+
+def active(repo: Path, surface: str | None = None):
+    if _journal(repo).exists():
+        raise DataError("Incomplete installation. Run tug sync to recover.")
+    result = configlock.run(repo, "frozen", say=lambda _: None)
+    wanted = plan(repo, result)
+    if surface and surface not in wanted.hosts:
+        raise DataError(f"{surface} is outside the approved host scope.")
+    manifest = repo / MANIFEST
+    expected = wanted.manifest()
+    if not manifest.is_file() or manifest.is_symlink() or read_json_file(manifest) != expected:
+        raise DataError("No matching active installation. Run tug sync.")
+    for name, expected_digest in expected["files"].items():
+        path = repo / name
+        if not hostfiles.safe_target(repo, name) or not path.is_file() or digest(path.read_bytes()) != expected_digest:
+            raise DataError(f"{name} changed. Run tug sync before continuing.")
+    if permissions.read_compiled(repo) != wanted.compiled:
+        raise DataError("Protected paths changed. Run tug sync.")
+    return result, wanted

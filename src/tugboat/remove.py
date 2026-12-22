@@ -33,7 +33,7 @@ from tugboat import apprepo, ciworkflows, codexhooks, detect, hostfiles, initrep
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import EXIT_ERROR, EXIT_OK, DataError, TugError
 from tugboat.gitrun import GitError, git
-from tugboat.strict_json import parse_json
+from tugboat.strict_json import parse_json, read_json_file
 
 KEEP, DELETE, STOP = "keep", "delete", "stop"
 UNPUBLISHED_CHOICES = (KEEP, DELETE)
@@ -71,6 +71,7 @@ class Plan(NamedTuple):
     callers: tuple[tuple[str, str], ...]  # (path, one of the CALLER_ values) for each caller workflow that is there
     drafts: tuple[str, ...]  # drafts nobody proposed yet, from `.tugboat/capture/`
     codex: bool = False
+    layered: bool = False
 
     @property
     def anything(self) -> bool:
@@ -168,23 +169,71 @@ def _local_state(folder: Path) -> bool:
     return not children or any(child.name not in apprepo.INPUTS for child in children)
 
 
+def _layered_state(repo: Path) -> list[Path]:
+    """Only untracked records with a recognised producer belong to this installation."""
+    from tugboat import agentlines, layersync, observed, permissions
+
+    folder = apprepo.local_folder(repo)
+    if folder.is_symlink() or not folder.is_dir():
+        return []
+    schemas = {
+        layersync.MANIFEST: hostfiles.MANIFEST_SCHEMA,
+        permissions.COMPILED: permissions.COMPILED_SCHEMA,
+        settingsmerge.RULES_RECORD: settingsmerge.RULES_SCHEMA,
+        f"{apprepo.LOCAL_FOLDER}/{observed.FILE}": observed.SCHEMA,
+        f"{apprepo.LOCAL_FOLDER}/{agentlines.FILE}": agentlines.SCHEMA,
+    }
+    cache = folder / "cache"
+    cache_name = cache.relative_to(repo).as_posix()
+    tracked = _tracked(repo, [*schemas, cache_name])
+    owned = []
+    if (cache.is_dir() and not cache.is_symlink()
+            and not any(path == cache_name or path.startswith(cache_name + "/") for path in tracked)):
+        owned.append(cache)
+    for name, schema in schemas.items():
+        path = repo / name
+        if name in tracked or path.is_symlink() or not path.is_file():
+            continue
+        with contextlib.suppress(DataError):
+            record = read_json_file(path)
+            if isinstance(record, dict) and record.get("schema") == schema:
+                owned.append(path)
+    return owned
+
+
 def read_plan(repo: Path) -> Plan:
     """Everything of Tugboat's in one app repo. Nothing is changed."""
+    from tugboat import layersync
+
+    layered = apprepo.has_layered_config(repo)
+    # A branch change can remove both tracked inputs while leaving the local installation.
+    if not layered and not (repo / layersync.MANIFEST).is_symlink():
+        with contextlib.suppress(DataError):
+            state = read_json_file(repo / layersync.MANIFEST)
+            layered = isinstance(state, dict) and state.get("schema") == hostfiles.MANIFEST_SCHEMA and "lock" in state
+    if layered and layersync._journal(repo).exists():
+        raise TugError("Interrupted installation. Run tug sync to recover before removal.")
     address = _address(repo)
     remote = detect.remote_address(repo)
     excludes = apprepo.excluded_patterns(repo)
-    manifest = hostfiles.read_manifest(repo)
-    listed: dict[str, str | None] = dict(manifest) if manifest else dict.fromkeys(_from_patterns(repo, excludes))
+    records = _layered_state(repo) if layered else []
+    manifest = hostfiles.read_manifest(repo) if not layered or repo / layersync.MANIFEST in records else {}
+    # Personal files alone are not evidence of a legacy installation.
+    local_state = bool(records) if layered else (
+        bool(manifest or excludes or teamcopy.read_state(repo)) and _local_state(apprepo.local_folder(repo))
+    )
+    listed: dict[str, str | None] = dict(manifest) if manifest or layered else dict.fromkeys(_from_patterns(repo, excludes))
     present = [path for path in listed if _inside(repo, path) and ((repo / path).is_file() or (repo / path).is_symlink())]
     tracked = _tracked(repo, present)
     generated = [path for path in present if path not in tracked
-                 and (path.startswith(GENERATED_ROOT) or _digest(repo / path) == listed[path])]
+                 and ((path.startswith(GENERATED_ROOT) and not layered) or _digest(repo / path) == listed[path])]
     edited = [path for path in generated if listed[path] is not None and _digest(repo / path) != listed[path]]
     codex = False
     with contextlib.suppress(TugError):
         codex = bool(codexhooks.installed(repo))
     return Plan(
         codex=codex,
+        layered=layered,
         repo=repo,
         address=address,
         github=remote.slug if remote else None,
@@ -194,7 +243,7 @@ def read_plan(repo: Path) -> Plan:
         generated=tuple(generated),
         edited=tuple(edited),
         committed=tuple(path for path in present if path in tracked),
-        local_folder=_local_state(apprepo.local_folder(repo)),
+        local_folder=local_state,
         excludes=tuple(excludes),
         callers=_callers(repo, address),
         drafts=_drafts(repo),
@@ -245,7 +294,9 @@ def render_plan(found: Plan) -> str:
         if found.edited:
             were = "was" if len(found.edited) == 1 else "were"
             lines.append(f"  {len(found.edited)} of them {were} changed after Tugboat wrote {'it' if len(found.edited) == 1 else 'them'}, and {'goes' if len(found.edited) == 1 else 'go'} too: {_named(found.edited)}")
-    if found.local_folder:
+    if found.local_folder and found.layered:
+        lines.append("- Verified local Tugboat records. Keep tracked files, project inputs and personal files.")
+    elif found.local_folder:
         lines.append(f"- The folder {apprepo.LOCAL_FOLDER}/, with the read-only copy of the team repo and Tugboat's state for this repo. Keep config.yaml and project/.")
     if found.excludes:
         lines.append(f"- Tugboat's block of {_count(len(found.excludes), 'line')} in this repo's local Git exclude file. Every other line stays.")
@@ -339,6 +390,11 @@ def execute(found: Plan, unpublished: str | None = None) -> Result:
     problems: list[str] = []
     settings = settingsmerge.SETTINGS_FILE
     before = _status(repo)
+    layered = found.layered
+    if layered and read_plan(repo) != found:
+        raise TugError("The installation changed since the removal preview. Run tug remove again.")
+    if layered and _tracked(repo, [settingsmerge.RULES_RECORD]):
+        raise TugError(f"Git tracks {settingsmerge.RULES_RECORD}. Resolve the collision before removal.")
 
     if found.codex:
         try:
@@ -392,7 +448,11 @@ def execute(found: Plan, unpublished: str | None = None) -> Result:
         if found.drafts and unpublished == KEEP:
             kept = _keep_drafts(repo)
             done.append(f"moved {_count(len(found.drafts), 'draft file')} to {kept}")
-        if found.local_folder:
+        if found.local_folder and layered:
+            for record in _layered_state(repo):
+                _delete_tree(record)
+            done.append("deleted verified local state and kept project inputs and personal files")
+        elif found.local_folder:
             if local.is_dir() and not local.is_symlink():
                 for child in local.iterdir():
                     if child.name not in apprepo.INPUTS:

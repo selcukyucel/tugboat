@@ -1,4 +1,4 @@
-"""Read only explicitly trusted revisions from local Git object stores."""
+"""Read explicitly trusted revisions from local or account-scoped Git stores."""
 
 from __future__ import annotations
 
@@ -6,14 +6,15 @@ import hashlib
 import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tugboat import apprepo, formats
+from tugboat import apprepo, formats, paths
 from tugboat.address import TeamRepoAddress, parse_remote_url, parse_team_repo_address
-from tugboat.errors import DataError
-from tugboat.gitrun import git, git_environment
+from tugboat.errors import DataError, TugError
+from tugboat.gitrun import git, git_environment, run_process
 from tugboat.strict_json import read_json_file
 from tugboat.validate import canonical_timestamp, require_exact_fields, require_object, validate_repo_ref
 
@@ -34,6 +35,7 @@ class Trusted:
     identity: str
     cache: Path
     current: str
+    account: str | None = None
 
 
 def revision_report(locked: dict[str, str], current: dict[str, str], *,
@@ -73,18 +75,80 @@ def trusted_sources(repo: Path, platform: str, application: str | None,
     result = {}
     for role, value in sources.items():
         entry = require_object(value, role)
-        require_exact_fields(entry, required=frozenset({"url", "cache", "commit"}), label=role)
+        required = {"url", "commit", "account" if "account" in entry else "cache"}
+        require_exact_fields(entry, required=frozenset(required), label=role)
         address = identity(parse_team_repo_address(entry["url"]))
-        if not isinstance(entry["cache"], str) or not Path(entry["cache"]).is_absolute():
-            raise DataError(f"{role}: expected an absolute trusted cache path")
-        cache = Path(entry["cache"]).resolve()
-        if cache.is_relative_to(repo.resolve()) or not cache.is_dir():
-            raise DataError(f"{role}: supply an independent Git cache outside the application")
-        origin = parse_remote_url(git("config", "--local", "--get", "remote.origin.url", cwd=cache))
-        if not origin or identity(origin) != address or address in result:
-            raise DataError(f"{role}: mismatched or duplicate trusted cache identity")
-        result[address] = Trusted(role, address, cache, revision(entry["commit"]))
+        commit = revision(entry["commit"])
+        account = entry.get("account")
+        if "account" in entry:
+            if not isinstance(account, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}", account):
+                raise DataError(f"{role}: invalid GitHub account")
+            key = hashlib.sha256(f"{address}/{account.lower()}".encode()).hexdigest()
+            cache = (paths.tug_home() / "layers" / key / commit).resolve()
+        else:
+            if not isinstance(entry["cache"], str) or not Path(entry["cache"]).is_absolute():
+                raise DataError(f"{role}: expected an absolute trusted cache path")
+            cache = Path(entry["cache"]).resolve()
+        if cache.is_relative_to(repo.resolve()) or address in result:
+            raise DataError(f"{role}: supply a distinct cache outside the application")
+        result[address] = Trusted(role, address, cache, commit, account)
     return result
+
+
+def _fetch(source: Trusted, target: Path) -> None:
+    url = f"https://{source.identity}.git"
+    git("init", "--bare", "-q", str(target), cwd=target.parent)
+    git("remote", "add", "origin", url, cwd=target)
+    git("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
+        "-c", "fetch.fsckObjects=true", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+        "fetch", "--no-tags", "--no-recurse-submodules", "origin",
+        f"{source.current}:refs/tugboat/approved", cwd=target)
+
+
+def prepare(source: Trusted, *, online: bool) -> None:
+    """Only called for a declared identity, after checking the independent trust file."""
+    denied = source.cache.parent / "access-denied"
+    if source.account and not online and denied.exists():
+        raise DataError(f"{source.role}: access unavailable. Recheck access with tug sync online.")
+    if source.account and online:
+        host, slug = source.identity.split("/", 1)
+        base = source.cache.parent
+        base.mkdir(parents=True, exist_ok=True)
+        try:
+            def api(endpoint: str, field: str) -> str:
+                return run_process(["gh", "api", "--hostname", host, endpoint, "--jq", field],
+                                   action="verify access", cwd=base).strip().lower()
+
+            if api("user", ".login") != source.account.lower() or api(f"repos/{slug}", ".full_name") != slug:
+                raise DataError("account or repository mismatch")
+            # Repository metadata can remain visible after content access is revoked.
+            if api(f"repos/{slug}/git/commits/{source.current}", ".sha") != source.current:
+                raise DataError("approved commit is unavailable")
+            if not source.cache.exists():
+                with tempfile.TemporaryDirectory(dir=base) as tmp:
+                    stage = Path(tmp) / "objects"
+                    _fetch(source, stage)
+                    if git("rev-parse", "refs/tugboat/approved", cwd=stage) != source.current:
+                        raise DataError("unexpected revision")
+                    try:
+                        stage.rename(source.cache)
+                    except OSError:
+                        if not source.cache.is_dir():
+                            raise
+            denied.unlink(missing_ok=True)
+        except (TugError, OSError) as error:
+            denied.touch()
+            raise DataError(f"{source.role}: cannot verify access to {source.identity} at {source.current}. "
+                            f"Check gh auth status for {source.account} and repository access.") from error
+    if not source.cache.is_dir():
+        raise DataError(f"{source.role}: missing verified cache for {source.identity}. "
+                        "Run tug sync online or restore the trusted cache.")
+    try:
+        origin = parse_remote_url(git("config", "--local", "--get", "remote.origin.url", cwd=source.cache))
+    except TugError as error:
+        raise DataError(f"{source.role}: cannot read cache origin. Restore the trusted cache.") from error
+    if not origin or identity(origin) != source.identity:
+        raise DataError(f"{source.role}: mismatched trusted cache identity")
 
 
 def _git(source: Trusted, *args: str, stdin: bytes = b"") -> bytes:

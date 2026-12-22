@@ -511,13 +511,13 @@ def _check_configuration(repo: Path, profile: dict[str, Any], only: tuple[str, .
         return
     from tugboat import detect, resolution, teamcopy
 
-    if teamcopy.read_state(repo) is not None:
-        apprepo.require_legacy_action(repo)
     if apprepo.lock_required(repo):
         from tugboat import configlock
 
         snapshot = configlock.run(repo, "frozen", platform=profile["platform"]).snapshot
     else:
+        if teamcopy.read_state(repo) is not None:
+            apprepo.require_legacy_action(repo)
         remote = detect.remote_address(repo)
         if remote is None:
             raise DataError("Cannot resolve check scope. Configure the application GitHub remote.")
