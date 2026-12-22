@@ -1,7 +1,8 @@
 # Start locally and add shared sources
 
 Use an application Git checkout with Tugboat installed. Core comes with Tugboat.
-Run `tug init` in a terminal to inspect the checkout before setup.
+The guided source menus below are available on `main`. For v0.93.0, use the [explicit commands](#choose-a-mode).
+With the guided menus, run `tug init` in a terminal to inspect the checkout before setup.
 Tugboat checks local files and Git records without fetching sources or installing files.
 Outside an application checkout, you can still choose a reading activity.
 The browser guide works without an installation.
@@ -113,8 +114,11 @@ The check verifies files. Check tool approval and [local hook trust](team-repo-c
 
 ## Open an existing checkout
 
-1. Run `tug init` in the application folder.
-2. Follow the instruction for your checkout.
+For a checkout with `.tugboat/tugboat.lock`, run `tug init --check` in the application folder.
+If the local installation is missing, run `tug init --resume` after you verify the source approvals.
+Run `tug init --check` again to verify the installed files.
+
+On `main`, plain `tug init` also inspects the checkout and suggests the next step.
 
 | Result | Next action |
 | --- | --- |
@@ -174,8 +178,14 @@ Local events never enter the Team publication queue. Removing a worktree can rem
 
 ## Add Project guidance
 
-1. Run `tug init --solo --project shop --platform ios --yes` in the same checkout.
-2. Add the following command to the Project section in `.tugboat/config.yaml`.
+Use a fresh application checkout or a checkout with Core only. Replace `shop` with your project identifier.
+The default platform is general. Add `--platform ios` or `--platform android` for a mobile project.
+
+1. Run `tug init --solo --project shop --yes`.
+2. Run `tug init --check`.
+3. Add your test command to the Project section in `.tugboat/config.yaml`.
+
+This example uses Swift.
 
 ```json
 {
@@ -188,12 +198,11 @@ Local events never enter the Team publication queue. Removing a worktree can rem
 }
 ```
 
-3. Run `tug init --layered --preview`.
-4. Run `tug init --layered --yes` after review.
-5. Commit the configuration, lock and any guidance under `.tugboat/project/`.
+4. Run `tug init --layered --preview`.
+5. Run `tug init --layered --yes` after review.
+6. Commit the configuration, lock and any guidance under `.tugboat/project/`.
 
 Keep existing source declarations when editing a shared configuration.
-Use `--platform android` for Android. The default platform is general.
 Omit `--yes` for a confirmation prompt in a terminal.
 
 ## Attach or change a shared source
@@ -203,7 +212,7 @@ Each entry needs an approved repository, commit and either a GitHub account or a
 An account entry lets Tugboat download the approved revision through GitHub CLI. No manual clone is necessary.
 Use the application's approved platform and repository identity.
 
-1. Obtain approval for the first source only.
+1. Obtain approval for Team and any required parent Organisation.
 2. Substitute the approved addresses and application name in these examples.
 3. Preview and install the Team source.
 
@@ -212,8 +221,10 @@ tug init --layered --repo acme/shop-ios --team-repo https://github.com/acme/prod
 tug init --layered --repo acme/shop-ios --team-repo https://github.com/acme/product --yes
 ```
 
-4. Obtain an updated trust file that includes both sources.
-5. Add the Organisation without recreating the Project.
+4. Run `tug init --check`.
+
+If you also need a separate Organisation source, obtain an updated trust file that includes both sources.
+Preview the change before you install it.
 
 ```sh
 tug init --organisation https://github.com/acme/standards --preview
@@ -225,6 +236,17 @@ Then add Team after approval for both. A Team can also declare its parent Organi
 Repeat the relevant command with an approved replacement address to change a source.
 The preview can refresh account caches. It does not change the application files.
 A conflict stops installation. Correct the reported definition before repeating the preview.
+
+## Use Organisation without Team
+
+1. Obtain [independent approval](team-repo-contract.md#application-configuration-lock) for the Organisation repository.
+2. Replace the example URL with its approved address.
+3. Run `tug init --organisation https://github.com/acme/standards --preview`.
+4. Review the approved revision and proposed changes.
+5. Run `tug init --organisation https://github.com/acme/standards --yes`.
+6. Run `tug init --check`.
+
+This setup uses one additional repository. It does not require a Team repository or tracker.
 
 ## Detach a source
 

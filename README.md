@@ -1,16 +1,52 @@
 # Tugboat
 
-Tugboat is a governance layer for teams that build software with AI coding agents.
-It gives every developer's agent the same rules and team knowledge from one shared team repo, and keeps task history that any machine can resume.
-A tugboat guides a large ship into harbour and does not steer it. Tugboat guides the agent and leaves the decisions to the developer.
+Tugboat helps developers guide AI coding tools with engineering rules, reusable skills and a record of what was checked.
+Start in one Git repository. Add shared product knowledge or organisation standards when you need them.
 
-Tugboat supports Claude Code, GitHub Copilot CLI and GitHub Copilot in VS Code.
-[Codex hooks](#codex-hooks) are optional from version 0.71.0. Tugboat adds no hosted service.
+**Early release. Nothing here is ready for daily use.** Tugboat adds no hosted service.
+
+## Choose a starting point
+
+Core comes with Tugboat. The count excludes your application repository.
+
+| Your work | Extra repositories | What stays local | Next step |
+| --- | --- | --- | --- |
+| Work independently | 0 | Tool files, task history and reports | [Start with Core](#start-without-a-team) |
+| Share one application | 0 | Tool files and task history | [Add Project guidance](docs/layered-setup.md#add-project-guidance) |
+| Share product knowledge across repositories | 1 Team, or 2 with a required parent Organisation | Source cache, tool files and task history | [Connect an approved Team source](docs/layered-setup.md#attach-or-change-a-shared-source) |
+| Apply organisation standards without Team | 1 Organisation | Source cache, tool files and task history | [Connect Organisation alone](docs/layered-setup.md#use-organisation-without-team) |
+| Join an existing project | 0–2, as configured | Each developer’s tool settings and hook trust | [Check the existing setup](#join-an-existing-project) |
+| Explore without installing anything | 0 | No checkout or local setup required | [Read the example in a browser](src/tugboat/starter/onboarding/README.md#explore) |
+
+Project guidance travels with the application code in Git. You can use Organisation without Team.
+Shared sources require [independent approval](docs/team-repo-contract.md#application-configuration-lock).
+Publishing signed records, shared approvals and handover between machines require [Team services](#team-installation), permissions and a trusted signer.
+
+**First offline check.** [Install Tugboat](#set-up) on macOS with Git before going offline.
+In a fresh application Git checkout, run these commands.
+
+```sh
+tug init --solo --yes
+tug init --check
+```
+
+Look for `Ready. Configuration` and `Host files verified`. This check cannot confirm that a coding tool runs hooks.
+No Git remote, tracker, signing key or coding tool login is required.
+
+**Interactive setup.** In a fresh checkout, run `tug init` in a terminal to see **What do you want to do first?**
+In v0.93.0, **Develop a change** starts Team setup. **Explore the project** opens the reading path.
+The [guided source choices on main](docs/layered-setup.md#start-in-a-fresh-checkout) require a newer build.
+
+After the offline quick start, `tug init` still opens the activity menu in v0.93.0.
+On `main`, it reports the existing configuration and suggests the next step.
+Use `tug init --check` to verify the installation on either version.
 
 ## Status
 
-Early. This version can start and check a team repo, set up an app repo with `tug init`, save the project's choices in the team repo, keep a read-only copy of the team content inside the app repo, and generate the files the agent tools load. The Claude Code and Copilot integrations sync at session start. They check writes and shell commands before execution. It works out where the work on a task stopped from the task records on the machine, and shows that at the start of a session and with `tug status`.
-A command that is not written yet is listed and answers "not built yet". Nothing here is ready for daily use.
+Tugboat supports Claude Code, GitHub Copilot CLI, GitHub Copilot in VS Code and optional [Codex CLI hooks](#codex-hooks).
+Check [tool approval and local hook trust](docs/team-repo-contract.md#layered-host-installation) separately.
+Layered setups do not support signed review runs or automatic task checkpoints.
+Commands under development can report "not built yet".
 
 [Prompt contracts](docs/prompt-contracts.md) cover all bundled skills and starter agents.
 Run `tug task report KEY --run RECORD_ID` to inspect the installed prompt versions recorded for one attempt.
@@ -29,9 +65,28 @@ Automated verification stays blocked until the host supplies valid evidence.
 
 ## Start without a Team
 
-Run `tug init --solo --yes` in an application Git checkout to work offline.
-Run `tug init --solo --project shop --yes` to add tracked Project guidance.
+For automation, choose the command for your checkout. Replace `shop` with your project identifier.
+To preview either setup first, replace `--yes` with `--preview`.
+
+| Setup | Command |
+| --- | --- |
+| Core only | `tug init --solo --yes` |
+| Core with Project guidance | `tug init --solo --project shop --yes` |
+
+Run `tug init --check` after either command. Review `.tugboat/tugboat.lock` for Git.
+For Project, also review `.tugboat/config.yaml` and any files under `.tugboat/project/`.
+Keep generated files and unsigned [local task records](docs/layered-setup.md#work-offline) on this machine.
+
 See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
+
+## Join an existing project
+
+Open the application checkout on the project branch.
+
+- If it contains `.tugboat/tugboat.lock`, run `tug init --check`. Follow [existing checkout setup](docs/layered-setup.md#open-an-existing-checkout) for missing files or approvals.
+- For an existing Team profile, follow [Team installation](#team-installation).
+
+Keep the project’s selected sources. Review [migration and rollback](docs/layered-setup.md#migrate-an-existing-team-installation) before changing an existing Team installation.
 
 ## Join a team
 
@@ -52,7 +107,9 @@ Each service controls access. Reading the guide grants no approval rights.
 
 ### Choose an activity in Terminal
 
-Run `tug init` to choose your first activity. Only **Develop a change** continues into app setup.
+In a fresh checkout, run `tug init` for the activity menu.
+Select **Develop a change** for Team installation or **Explore the project** to read.
+If Tugboat reports an existing configuration, follow the [existing checkout instructions](docs/layered-setup.md#open-an-existing-checkout).
 For a reading activity, you can run the command outside a Git checkout.
 Supply the team address with `tug init --team-repo git@github.com:owner/team.git` if needed.
 The reading path checks local information only. It does not sync, configure tools or create tasks.
@@ -65,6 +122,8 @@ It shows the last activity and relevant choices first on your next visit.
 Without an account match, your roles last for this visit. Selecting a role never changes [decision authority](docs/team-repo-contract.md#permissionsdecision-authorityjson).
 
 ### Resume onboarding
+
+These steps apply to Team onboarding. For Core, Project or shared guidance sources, see [check or resume](docs/layered-setup.md#check-or-resume).
 
 Run `tug init --resume` in the same app folder. You can also select **Resume** from the `tug init` menu.
 Tugboat checks the saved step against the current checkout, team and registered account.
@@ -108,22 +167,20 @@ It refuses to replace an existing guide. It never imports private stories, evide
 
 ## Requirements
 
-- macOS
-- Git, and access to GitHub that needs no typing. Tugboat never lets Git wait for a password, because it also runs where nobody can answer. So an SSH key, or an HTTPS sign-in that Git has saved, must already work for the app repo and for the team repo.
-- [uv](https://docs.astral.sh/uv/). uv fetches a suitable Python when the machine has none. Tugboat needs Python 3.11 or newer.
-- Use Claude Code 2.1.295 or newer, GitHub Copilot CLI, or GitHub Copilot in VS Code.
-- For local Codex sessions, follow [Codex hooks](#codex-hooks).
-- Optional: the GitHub command `gh`, signed in. Tugboat uses it to open pull requests in the team repo. Without it Tugboat pushes the branch and prints the link that opens the pull request.
+- **Browser guide** — Use a browser. You need access to the guide you want to read.
+- **Local setup** — Use macOS, Git and Tugboat in an application checkout. The installation below uses [uv](https://docs.astral.sh/uv/) and Python 3.11 or newer.
+- **Shared sources** — Obtain independent approval for each source. Use a trusted local cache or an approved GitHub account with the `gh` CLI.
+- **Team installation** — Configure Git access to the application and Team repositories with SSH or saved HTTPS credentials. Git must work without a password prompt.
+- **Team pull requests** — Sign in to `gh` for automatic creation. Otherwise, Tugboat pushes the branch and prints a link.
+- **Coding sessions** — Use an approved tool. Options include Claude Code 2.1.295 or newer, GitHub Copilot CLI, GitHub Copilot in VS Code and [Codex CLI](#codex-hooks).
 
-Tugboat uses only the Python standard library. It has no third-party package at run time.
+Tugboat uses only the Python standard library. Installation can download Tugboat and Python. Local setup works offline after installation.
 
 ## Set up
 
-These steps are for a developer who joins a project that already uses Tugboat. Nothing here needs another person's machine.
+Install Tugboat once on your machine. Skip installation if you only want to [read the guide](#read-in-your-browser).
 
-To start a new project, first make its team repo: see "The team repo" below. Then follow the same steps. The first `tug init` of a project asks a few more questions: see "Init".
-
-**1. Install uv**, if `uv --version` prints nothing.
+**1. Install uv** if `uv --version` reports that the command is missing.
 
 ```sh
 brew install uv
@@ -141,13 +198,22 @@ tug version
 - Always install from this full address. Tugboat is not published to the Python package index. A package there with the same name is not this tool.
 - When the shell answers that `tug` is not found, run `uv tool update-shell` and open a new terminal. uv installs commands into a folder that a new machine may not have on its `PATH`.
 
-**3. Check that Git reaches the team repo without asking for anything.** Ask a teammate for the team repo's address. It is the address GitHub shows under "Code".
+For local work, continue with [Core or Project](#start-without-a-team).
+For shared guidance, follow [source setup](docs/layered-setup.md#attach-or-change-a-shared-source).
+If you are joining a project, [check its existing configuration](#join-an-existing-project).
+
+### Team installation
+
+Continue here only for an installation that uses a Team profile and tracker.
+For a new Team installation, first [prepare the Team repository](#the-team-repo).
+
+**3. Check Git access to the Team repository.** Ask a teammate for its address.
 
 ```sh
 git ls-remote git@github.com:owner/name.git HEAD
 ```
 
-One line with a revision means it works. A question, or an error, has to be solved first: it is about your GitHub access, not about Tugboat.
+One line with a revision confirms access. If Git prompts for credentials or reports an error, check your GitHub access first.
 
 **4. Run init in the app repo.**
 
@@ -156,11 +222,13 @@ cd path/to/the/app/repo
 tug init
 ```
 
-Choose **Develop a change** if the activity menu appears. Confirm the repository details. Enter the team repository address.
+Choose **Develop a change** if the activity menu appears.
+If your build offers source choices, follow the [existing project route](docs/layered-setup.md#start-in-a-fresh-checkout).
+Confirm the repository details. Enter the Team repository address when prompted.
 Tugboat loads the approved project choices when they exist.
 Repository setup refreshes the local Claude Code and Copilot hook files. Codex setup is optional.
 
-- `git status` shows nothing new. Everything Tugboat wrote is ignored by Git, through the repo's local exclude file.
+- Git excludes the generated Team copy and tool files locally. Review any new CI workflows for Git.
 - When this app repo is not in the project profile yet, init offers a pull request in the team repo that adds it. A person merges it.
 - When the project uses a CI check (the secret scan, the dependency verification) and the repo does not have its workflow file yet, init writes it and says so. That file is meant to be committed: see "CI secret scan".
 - Do this once in each app repo you work in. From the second repo on, the team repo's address is offered and Enter accepts it.
@@ -210,7 +278,7 @@ To have it checked and recorded, ask the agent to run the skill `tug-setup-check
 
 **8. When the report says `Setup is not finished`**, it names the step. For a project that is already running there is normally none. See "The first agent session".
 
-After setup, each supported session starts with a sync. The report indicates when a newer Tugboat release is available.
+After Team setup, a trusted startup hook runs a sync. The report indicates when a newer Tugboat release is available.
 
 During developer onboarding, Tugboat offers automatic updates before you choose whether to connect a coding tool.
 Type `y` to enable them. Press Enter to keep manual updates.
@@ -237,7 +305,7 @@ If the startup hook did not run, use `tug setup --check` to inspect the last syn
 
 ### Guided hook setup
 
-Run `tug setup` in any app folder where you have already run `tug init`.
+Run `tug setup` in an application folder with a Team installation.
 Each developer decides which commands or folders to trust in their own tool.
 This choice gives no team role or task approval. Folder trust can also enable other project commands.
 
@@ -333,7 +401,7 @@ The same choice appears when you select Codex during `tug init`. See [Enable boo
 
 A hook runs a command at a specific point in a Codex session. Tugboat installs hooks for one app checkout.
 Version 0.71.0 adds native Codex hooks. An existing sync-only hook continues to work after an update.
-Use the full installation below to add command checks and checkpoints.
+Full hooks enable command checks. Automatic task checkpoints require a Team installation.
 
 | Hook | What Tugboat does |
 |---|---|
@@ -343,8 +411,8 @@ Use the full installation below to add command checks and checkpoints.
 
 #### Install and trust the hooks
 
-Use an app checkout that already has Tugboat. For a new checkout, run `tug init` first.
-The team repository must use [contract 2](docs/team-repo-contract-v2-draft.md) for Codex task records.
+Use an application checkout with Tugboat installed. For a new checkout, [choose a starting point](#choose-a-starting-point) first.
+For Team installations, the team repository must use [contract 2](docs/team-repo-contract-v2-draft.md) for Codex task records.
 Contract 1 supports sync and protection. Omit `--session` and `--surface` on contract 1.
 
 1. Open Terminal in your app repository.
@@ -652,7 +720,7 @@ See [Phase 7](docs/bootstrap.md#phase-7-shared-history) for privacy, concurrent 
 
 ## The team repo
 
-Each project keeps its rules, permissions, knowledge, and decisions in one team repo of its own. Tugboat ships with none.
+A Team installation keeps shared rules, permissions, knowledge and decisions in a Team repository. Core and Project need no Team repository.
 
 To start one:
 
@@ -2763,7 +2831,12 @@ It pushes a branch named `tug/...` with the files, and opens the pull request wi
 
 ## Init
 
-Interactive `tug init` starts with [a choice of activities](#join-a-team).
+For Core and Project, use the [offline commands](#start-without-a-team).
+For layered setup, see [source selection and approval](docs/layered-setup.md#choose-a-mode).
+
+### Team profile setup
+
+Interactive Team setup starts with [a choice of activities](#choose-an-activity-in-terminal).
 Explicit project options such as `--change` and scripted `--yes` runs skip the activity and role questions.
 For development, open an existing app repository. Repository setup has five steps.
 
@@ -2833,7 +2906,11 @@ The secret scan, dependency verification, and guardrail pack each have a caller 
 
 ## The first agent session: where acceptance criteria are kept
 
-One setup step cannot run in a terminal. Tugboat needs to know where the project's stories keep their acceptance criteria, and only the agent tool is signed in to the tracker. `tug` has no tracker sign-in.
+Core and Project need no tracker. For layered setup, run `tug init --check` and review [host requirements](docs/team-repo-contract.md#layered-host-installation).
+Check local hook trust in each tool before relying on command checks.
+
+The remaining steps apply to a Team profile with a tracker.
+The coding tool uses its tracker connection to find the acceptance criteria for a story.
 
 The sync report shows unfinished setup until the team configures a source.
 Ask the agent to run `tug-criteria-source` with a sample story.
@@ -3199,6 +3276,8 @@ What it checks:
 Not checked: the Android variant, because only Gradle knows the variants. The check runner finds out when it runs. A device as an iOS destination is untested, because a device is not seen from disk.
 
 ### Inside a session
+
+For layered setup, first review [host support and trust](docs/team-repo-contract.md#layered-host-installation). The following tracker checks apply to Team installations.
 
 An agent tool can skip Tugboat's hooks and show no error. Copilot CLI does in a folder it does not trust. VS Code does in a workspace it does not trust. The files on disk look the same either way. So this part is run by the agent, inside a session of each agent tool:
 
