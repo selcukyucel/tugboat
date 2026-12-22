@@ -218,6 +218,10 @@ def session_start(raw: str) -> str:
             return ""  # not a repo Tugboat was set up in: say nothing
     except TugError:
         return ""
+    try:
+        apprepo.require_legacy_action(repo)
+    except DataError as error:
+        return context_output(str(error))
     from datetime import datetime, timezone
 
     from tugboat import observed
@@ -328,6 +332,10 @@ def pre_tool_use(raw: str) -> str:
         repo: Path = apprepo.find_app_repo(start)
     except TugError:
         return ""  # not in an app repo: nothing of Tugboat's to guard
+    try:
+        apprepo.require_legacy_action(repo)
+    except DataError as error:
+        return decision_output("deny", str(error))
     if teamcopy.read_state(repo) is None:
         return ""
     compiled = permissions.read_compiled(repo)

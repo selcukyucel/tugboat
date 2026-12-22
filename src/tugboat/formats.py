@@ -385,6 +385,11 @@ _FORBIDDEN_PATHS_SECTION = re.compile(r"^## Forbidden added paths[ \t]*(?:\r?\n|
 _FEATURE_FLAG_PATHS_SECTION = re.compile(r"^## Feature flag paths[ \t]*(?:\r?\n|\Z)(.*?)(?=^#{1,2}[ \t]|\Z)", re.M | re.S)
 
 
+def outside_code_fences(body: str) -> str:
+    """Ignore examples inside Markdown code fences when reading directives."""
+    return _FENCED_CODE.sub("\n", body)
+
+
 def _change_size_limit(body: str, mode: str) -> int | None:
     sections = _CHANGE_SIZE_SECTION.findall(body)
     if not sections:
@@ -421,7 +426,7 @@ def validate_rule(fields: Mapping[str, Any], body: str, *, contract: int = 2) ->
         raise DataError(f"rule id {rule_id} does not match scope '{scope}', whose IDs start with {RULE_SCOPES[scope]}-")
     mode = require_choice(fields["mode"], "rule mode", RULE_MODES)
     text = _body(body, label)
-    sections = _FENCED_CODE.sub("\n", text)
+    sections = outside_code_fences(text)
     return {
         "id": rule_id,
         "title": require_text(fields["title"], "rule title", 150),

@@ -117,6 +117,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
     """Set the analysis up for the task's current candidate. Raises TugError when it cannot be."""
     from tugboat import (
         acceptance,
+        apprepo,
         brief,
         decisions,
         estate,
@@ -129,6 +130,7 @@ def prepare(repo: Path, address, state, now, *, default_branch: str | None, surf
         taskstate,
     )
 
+    apprepo.require_legacy_action(repo)
     commit = git("rev-parse", "HEAD", cwd=repo)
     dependencies = reviewcontract.dependency_paths(list(dependencies))
     if gap := dependency_gap(repo, commit, dependencies):

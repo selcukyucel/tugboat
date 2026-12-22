@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import acceptanceverify, agentdefs, aitools, analysis, formats, frontmatter, observed, paths, securityreview, signing, sync, taskreport, teamcopy
+from tugboat import acceptanceverify, agentdefs, aitools, analysis, apprepo, formats, frontmatter, observed, paths, securityreview, signing, sync, taskreport, teamcopy
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import git
 from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
@@ -154,6 +154,7 @@ def _host_key(address, revision, surface):
 
 
 def _approved(repo, address, snapshot, surface):
+    apprepo.require_legacy_action(repo)
     clone = paths.team_repo_clone(address)
     revision = teamcopy.approved_revision(clone)
     if revision != snapshot["revision"]:
