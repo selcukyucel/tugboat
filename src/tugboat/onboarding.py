@@ -11,7 +11,7 @@ from typing import NamedTuple
 from tugboat import apprepo, paths, prompts, team_repo, teamcopy
 from tugboat.address import TeamRepoAddress, parse_team_repo_address
 from tugboat.errors import DataError, TugError
-from tugboat.gitrun import git
+from tugboat.gitrun import git, local_only
 from tugboat.strict_json import pretty_json, read_json_file
 
 ACTIVITIES = {
@@ -113,24 +113,32 @@ def has_guide(address: TeamRepoAddress) -> bool | None:
     return None
 
 
-def choose(start: str | os.PathLike[str], team: str | None) -> int | None:
+def choose(start: str | os.PathLike[str], team: str | None, *, installed: bool = False) -> int | None:
     """Return an exit code for readers and returning users. None starts app setup."""
     from tugboat import onboarding_progress, readiness
 
-    address, in_app = _context(start, team)
-    account = _account(address)
-    prefs = _load(_file(address, account)) if address and account else None
+    with local_only():
+        address, in_app = _context(start, team)
+        account = _account(address)
+        prefs = _load(_file(address, account)) if address and account else None
+        progress = onboarding_progress.load(apprepo.find_app_repo(start), address) if address and in_app else None
     suggested = [prefs.activity, *prefs.roles] if prefs else []
     order = dict.fromkeys([*suggested, *ACTIVITIES])
     print(f"Welcome to {address.slug}." if address else "Welcome to Tugboat.")
     options = [(key, ACTIVITIES[key]) for key in order]
     default = prefs.activity if prefs else ("developer" if in_app else "explore")
-    progress = onboarding_progress.load(apprepo.find_app_repo(start), address) if address and in_app else None
+    if installed:
+        options.append(("check", "Check this Team installation (tug init --check)"))
     if prefs or progress:
         options.append(("resume", f"Resume — {ACTIVITIES[default]}"))
         if progress and default == "developer":
             default = "resume"
-    activity = prompts.one("What do you want to do first?", options, default=default)
+    if installed and default == "developer":
+        default = "check"
+    question = "What do you want to do?" if installed else "What do you want to do first?"
+    activity = prompts.one(question, options, default=default)
+    if activity == "check":
+        return readiness.run(start, team, "developer", None, resume=False)
     if activity == "resume":
         return readiness.run(start, team, None, None, resume=True)
     if activity == "developer":

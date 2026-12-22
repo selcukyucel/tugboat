@@ -126,6 +126,12 @@ def _init(args: argparse.Namespace) -> int:
         return readiness.run(".", args.team_repo, args.activity, args.tool, resume=args.resume)
     if args.activity or args.tool:
         raise TugError("Use --activity and --tool with tug init --check or tug init --resume.")
+    from tugboat import prompts
+    if options == initrepo.Options() and prompts.interactive():
+        from tugboat import initstate
+        result = initstate.route()
+        if result is not None:
+            return result
     return initrepo.run(".", options)
 
 

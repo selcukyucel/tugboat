@@ -160,12 +160,16 @@ def _git(source: Trusted, *args: str, stdin: bytes = b"") -> bytes:
         raise DataError(f"{source.role}: missing or unverifiable Git objects. Restore the trusted cache.") from error
 
 
-def materialize(source: Trusted, commit: str, root: Path) -> None:
-    """Read immutable blobs without checkout filters, working-tree files, hooks or network."""
+def verify_commit(source: Trusted, commit: str) -> None:
     revision(commit)
     if _git(source, "cat-file", "-t", commit).strip() != b"commit":
         raise DataError(f"{source.role}: expected a commit at {commit}")
     _git(source, "merge-base", "--is-ancestor", commit, source.current)
+
+
+def materialize(source: Trusted, commit: str, root: Path) -> None:
+    """Read immutable blobs without checkout filters, working-tree files, hooks or network."""
+    verify_commit(source, commit)
     entries = []
     size = 0
     for line in _git(source, "ls-tree", "-rlz", commit).split(b"\0"):

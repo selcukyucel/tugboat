@@ -1,8 +1,27 @@
 # Start locally and add shared sources
 
 Use an application Git checkout with Tugboat installed. Core comes with Tugboat.
-Run `tug init` without the new options to keep the existing Team onboarding flow.
-Reading activities still work in a browser without an installation.
+Run `tug init` in a terminal to inspect the checkout before setup.
+Tugboat checks local files and Git records without fetching sources or installing files.
+Outside an application checkout, you can still choose a reading activity.
+The browser guide works without an installation.
+
+## Open an existing checkout
+
+1. Run `tug init` in the application folder.
+2. Follow the instruction for your checkout.
+
+| Result | Next action |
+| --- | --- |
+| Missing local approval | Ask the administrator for [independent trust](team-repo-contract.md#application-configuration-lock) in the Git common directory. |
+| Missing approved cache for a GitHub account | Run `tug sync` with network access. |
+| Local files missing or setup interrupted | Run `tug init --resume`. |
+| Local files match the installation record | Run `tug init --check` to verify the configuration and current policy. |
+| Existing Team installation | Select **Check this Team installation** or **Resume** if available. |
+| Missing tracked files or conflicting records | Restore the reviewed configuration before setup. |
+
+Linked worktrees share source approvals. Each worktree has its own installation and recovery records.
+A match with the local installation record does not establish tool approval or hook trust.
 
 ## Choose a mode
 
@@ -116,6 +135,10 @@ Deleting a manifest or trust file does not approve removal.
 
 Run `tug init --check` for offline readiness. Run `tug init --resume` after an interrupted installation.
 Resume rechecks the saved choices and rejects a changed lock proposal.
+New proposals also record the worktree, Git revision and previous lock.
+If these change, review the original setup command again.
+Older proposals can lack checkout details. Repeat the original setup command to review those proposals before installation.
+If a source was already detached, resume verifies the result before clearing the saved proposal.
 Run `tug doctor` to check installed files and capability gaps.
 Run `tug init --check --activity qa` for the reading activity.
 Use `--tool claude-code`, `--tool copilot-cli`, `--tool copilot-vscode` or `--tool codex` for a developer check.
