@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import checksprofile, paths, records
+from tugboat import apprepo, checksprofile, paths, records
 from tugboat.errors import DataError
 from tugboat.strict_json import parse_json
 
@@ -505,8 +505,30 @@ def preflight(profile: dict[str, Any]) -> str | None:
     return None
 
 
+def _check_configuration(repo: Path, profile: dict[str, Any], only: tuple[str, ...]) -> None:
+    """Never substitute a layered command for an approved checks profile."""
+    if not apprepo.has_layered_config(repo):
+        return
+    from tugboat import detect, resolution, teamcopy
+
+    if teamcopy.read_state(repo) is not None:
+        apprepo.require_legacy_action(repo)
+    remote = detect.remote_address(repo)
+    if remote is None:
+        raise DataError("Cannot resolve check scope. Configure the application GitHub remote.")
+    config = resolution.Configuration()
+    config.refresh(repo, repo=remote.slug, platform=profile["platform"])
+    commands = {step.name: step.argv for step in checksprofile.steps(profile)}
+    for definition in config.for_action().effective:
+        item = definition.item
+        if item.kind == "command" and (not only or item.id in only) and commands[item.id] != item.command:
+            raise DataError(f"command:{item.id} ({item.category}) {definition.path} and {checksprofile.FILE}: "
+                            "commands differ. Reconcile the checks profile before running this step.")
+
+
 def run(repo: Path, profile: dict[str, Any], repo_slug: str, *, only: tuple[str, ...] = (), minutes: float | None = None, say=print) -> list[Outcome]:  # noqa: ANN001
     """Run the profile's steps. A step that is not set up for this platform is left out."""
+    _check_configuration(repo, profile, only)
     folder = _log_folder(repo_slug)
     folder.mkdir(parents=True, exist_ok=True)
     _prune_logs(folder)

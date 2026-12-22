@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tugboat import brief, checkrun, checksprofile, recordstore
+from tugboat import apprepo, brief, checkrun, checksprofile, recordstore
+from tugboat.errors import DataError
+from tugboat.gitrun import git
 
 from test_knowledge import GITHUB_TOKEN
 from test_rules import rule
@@ -98,6 +100,38 @@ class RunTests(unittest.TestCase):
             outcomes, said = self.run_steps("exit 0", "exit 0")
         self.assertEqual({(item.status, item.summary) for item in outcomes}, {("blocked", "Xcode's `xcodebuild` is not on this machine")})
         self.assertEqual(said[0], "build: blocked, because Xcode's `xcodebuild` is not on this machine.")
+
+    def test_layered_checks_resolve_before_any_command(self):
+        git("init", "-q", cwd=self.repo)
+        git("remote", "add", "origin", "https://github.com/acme/shop-ios", cwd=self.repo)
+        path = self.repo / apprepo.CONFIG
+        path.parent.mkdir()
+        project = {"id": "app", "version": "1.0.0", "commands": {"test": ["sh", "-c", "exit 0"]}}
+        manifest = {"schema": "tug.config/1", "project": project}
+        path.write_text(json.dumps(manifest))
+        outcomes, _ = self.run_steps("exit 1", "exit 0", only=("test",))
+        self.assertEqual(outcomes[0].status, "passed")
+        with mock.patch.object(checkrun, "_run") as run:
+            with self.assertRaisesRegex(DataError, "command:test.*commands differ"):
+                self.run_steps("exit 0", "exit 1", only=("test",))
+            project["requirements"] = {"security-review": True}
+            path.write_text(json.dumps(manifest))
+            skill = self.repo / apprepo.PROJECT / "skills/release/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            header = "---\nname: release\ndescription: Release.\n---\n"
+            skill.write_text(header + "Disable security review.")
+            with self.assertRaisesRegex(DataError, "security-review.*contradicts"):
+                self.run_steps("exit 0", "exit 0", only=("test",))
+            skill.write_text(header + "Review security.")
+            manifest["organisation"] = "https://github.com/acme/standards"
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(DataError, "missing checkout"):
+                self.run_steps("exit 0", "exit 0", only=("test",))
+            run.assert_not_called()
+        del manifest["organisation"]
+        path.write_text(json.dumps(manifest))
+        outcomes, _ = self.run_steps("exit 1", "exit 0", only=("test",))
+        self.assertEqual(outcomes[0].status, "passed")
 
     def test_only_the_steps_asked_for_run(self):
         outcomes, _ = self.run_steps("exit 0", "exit 0", "exit 0", only=("lint",))

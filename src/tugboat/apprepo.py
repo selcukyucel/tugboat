@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from tugboat.errors import TugError
+from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
 
 LOCAL_FOLDER = ".tugboat"
@@ -37,6 +37,19 @@ def find_app_repo(start: str | os.PathLike[str]) -> Path:
 
 def local_folder(repo: Path) -> Path:
     return repo / LOCAL_FOLDER
+
+
+def has_layered_config(repo: Path) -> bool:
+    folder = local_folder(repo)
+    manifest = repo / CONFIG
+    return folder.is_symlink() or manifest.is_symlink() or manifest.exists()
+
+
+def require_legacy_action(repo: Path) -> None:
+    """A layered manifest invalidates legacy approvals even if the last sync failed."""
+    if has_layered_config(repo):
+        raise DataError(f"{CONFIG}: layered configuration has no active installation. "
+                        "Stop this action. Do not use the previous Team files.")
 
 
 def _exclude_file(repo: Path) -> Path:

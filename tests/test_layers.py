@@ -2,20 +2,25 @@ import itertools
 import json
 import tempfile
 import unittest
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 from unittest.mock import patch
 
 from test_formats import AGENT, DECISION, DECISION_BODY, NOTE, RULE
 
 from tugboat import (
+    analysis,
     apprepo,
+    checkrun,
+    delegation,
     doctor,
     frontmatter,
+    hook,
     hostfiles,
     layers,
     promptcontracts,
     remove,
+    resolution,
     team_repo,
     teamcopy,
 )
@@ -60,6 +65,8 @@ class Sources(unittest.TestCase):
             with self.subTest(flags=flags):
                 result = self.read(**selected)
                 self.assertEqual([layer.role for layer in result], ["core", *selected])
+                snapshot = resolution.resolve(result, platform="ios", repo="acme/app")
+                self.assertEqual(any(d.item.kind == "command" for d in snapshot.effective), "project" in selected)
                 if "project" in selected:
                     self.assertEqual(result[-1].items[0].command, ("swift", "test"))
 
@@ -102,7 +109,12 @@ class Sources(unittest.TestCase):
         with self.assertRaisesRegex(DataError, "unresolved rules"):
             layers.inventory(self.app, lambda _: self.org)
         self.write(self.org / "rules/ios.md", frontmatter.render(dict(RULE, status="adopted"), "Test."))
-        project = layers.inventory(self.app, lambda _: self.org)[-1]
+        inventory = layers.inventory(self.app, lambda _: self.org)
+        project = inventory[-1]
+        snapshot = resolution.resolve(inventory, platform="ios", repo="acme/app")
+        extension = next(d.item for d in snapshot.effective if d.item.id == name)
+        self.assertEqual(extension.handoffs, tuple(promptcontracts.REQUIRED_HANDOFFS[name]))
+        self.assertEqual(extension.rules, ("IOS-001",))
         self.assertEqual([(i.scope, i.version) for i in project.items if i.kind == "skill"], [("ios", version)])
         self.write(path, frontmatter.render(dict(fields, tools=["Write"]), ""))
         with self.assertRaisesRegex(DataError, "permission"):
@@ -173,6 +185,8 @@ class Sources(unittest.TestCase):
         self.assertEqual(team_repo.check_team_repo(self.team).errors, [])
         before = {p: p.read_bytes() for p in self.team.rglob("*") if p.is_file()}
         legacy = self.read(team=TEAM)[-1]
+        snapshot = resolution.resolve(self.read(team=TEAM), platform="ios", repo="acme/app")
+        self.assertTrue(any(d.role == "team" and d.item.id == "IOS-001" for d in snapshot.effective))
         self.assertEqual(legacy.version, "tug.team-repo/1")
         self.assertNotIn("policies/overview.md", {item.source for item in legacy.items})
         self.assertEqual(next(i.status for i in legacy.items if i.source == "policies/ios/IOS-001.md"), "example")
@@ -180,6 +194,189 @@ class Sources(unittest.TestCase):
         self.write(self.team / layers.MANIFEST, {"schema": "tug.layer/99"})
         with self.assertRaisesRegex(DataError, "unsupported schema"):
             self.read(team=TEAM)
+
+    def test_resolution_and_failed_refresh(self):
+        self.shared(self.org, "organisation", requirements={"security-review": True},
+                    categories={"requirement:security-review": "mandatory"}, commands={"test": ["make", "test"]})
+        self.shared(self.team, "team", requirements={"domain-review": True})
+        project = dict(PROJECT, requirements={"platform-tests": True})
+        config = resolution.Configuration()
+
+        def refresh():
+            self.write(self.config, {"schema": "tug.config/1", "organisation": ORG, "team": TEAM, "project": project})
+            return config.refresh(self.app, repo="acme/app", platform="ios",
+                                  checkout=lambda address: self.app.parent / address.name)
+
+        good = refresh()
+        self.assertEqual([d.item.id for d in good.effective if d.item.kind == "requirement"],
+                         ["security-review", "domain-review", "platform-tests"])
+        (old, new), = good.replacements
+        self.assertEqual((old.path, old.item.command), ("standards/tugboat-layer.json", ("make", "test")))
+        self.assertEqual(new.item.command, ("swift", "test"))
+        inventory = layers.inventory(self.app, lambda address: self.app.parent / address.name)
+        for order in itertools.permutations(inventory):
+            shuffled = [replace(layer, items=layer.items[::-1]) for layer in order]
+            self.assertEqual(resolution.resolve(shuffled, platform="ios", repo="acme/app"), good)
+        project["requirements"]["security-review"] = False
+        project["categories"] = {"requirement:security-review": "mandatory"}
+        with self.assertRaisesRegex(DataError, r"requirement:security-review.*mandatory.*standards/tugboat-layer.json.*ios/.tugboat/config.yaml.*contradictory.*Remove"):
+            refresh()
+        self.assertIs(config.previous, good)
+        with self.assertRaisesRegex(DataError, "unavailable"):
+            config.for_action()
+        project["categories"] = {}
+        with self.assertRaisesRegex(DataError, "cannot change category"):
+            refresh()
+        del project["requirements"]["security-review"]
+        self.assertEqual(refresh(), good)
+        self.assertEqual(config.for_action(), good)
+
+    def test_project_instructions_cannot_disable_inherited_review(self):
+        self.shared(self.org, "organisation", requirements={"security-review": True},
+                    categories={"requirement:security-review": "mandatory"})
+        self.read(organisation=ORG, project=PROJECT)
+        config = resolution.Configuration()
+
+        def refresh():
+            return config.refresh(self.app, platform="ios", repo="acme/app", checkout=lambda _: self.org)
+
+        good = refresh()
+        for name, extra, body in [
+            ("security-review", {}, "Disable security review."),
+            ("release", {}, "- Skip the `security-review`!"),
+            ("release", {"requirements": {"security-review": False}}, "Release."),
+        ]:
+            path = self.project / "skills" / name / "SKILL.md"
+            self.write(path, frontmatter.render({"name": name, "description": "Review.", **extra}, body))
+            with self.subTest(name=name, body=body):
+                with self.assertRaisesRegex(DataError, rf"requirement:security-review.*mandatory.*standards/tugboat-layer.json.*ios/.tugboat/project/skills/{name}/SKILL.md.*contradicts.*Remove"):
+                    refresh()
+                self.assertIs(config.previous, good)
+                with self.assertRaisesRegex(DataError, "unavailable"):
+                    config.for_action()
+            path.unlink()
+            path.parent.rmdir()
+        fields = {"name": "release", "description": "Review."}
+        self.write(path, frontmatter.render(dict(fields, requirements={"missing": True}), "Review."))
+        with self.assertRaisesRegex(DataError, "unresolved requirement:missing"):
+            refresh()
+        self.write(path, frontmatter.render(dict(fields, requirements={"security-review": True}),
+                                            "Do not skip security review.\n```\nDisable security review.\n```"))
+        self.assertEqual(refresh(), config.for_action())
+
+    def test_invalid_overrides_report_both_sources(self):
+        self.shared(self.org, "organisation", requirements={"security-review": True},
+                    categories={"requirement:security-review": "mandatory"}, commands={"test": ["make", "test"]})
+        for key, category, value, reason in [
+            ("requirement:security-review", "mandatory", {"requirements": {"security-review": None}}, "boolean"),
+            ("command:test", "default", {"commands": {"test": None}}, "omit an unused command"),
+        ]:
+            with self.assertRaisesRegex(DataError, rf"{key}.*{category}.*standards/tugboat-layer.json.*ios/.tugboat/config.yaml.*{reason}.*Remove"):
+                self.read(organisation=ORG, project={**PROJECT, **value})
+        self.shared(self.team, "team")
+        for root, tools in [(self.team, ["Read"]), (self.project, ["Read", "Write"])]:
+            self.write(root / "agents/reviewer.md", frontmatter.render(dict(AGENT, rules=[], tools=tools), "Review."))
+        with self.assertRaisesRegex(DataError, r"agent:reviewer.*default.*shop/agents/reviewer.md.*ios/.tugboat/project/agents/reviewer.md.*only use.*Remove"):
+            self.read(team=TEAM, project=PROJECT)
+
+    def test_layered_manifest_cannot_reuse_legacy_actions(self):
+        git("init", "-q", cwd=self.app)
+        self.write(self.config, {"schema": "tug.config/1", "project": dict(PROJECT, requirements={"review": None})})
+        self.write(self.config.parent / teamcopy.STATE_FILE, {
+            "schema": teamcopy.STATE_SCHEMA, "team_repo": TEAM, "revision": "abc",
+            "tool_version": "1.0.0", "refreshed_at": "now", "files": [],
+        })
+        payload = {"cwd": str(self.app), "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                   "tool_input": {"command": "make test"}}
+        for extra in [{"transcript_path": "claude"}, {}, {"_tug_codex": True}]:
+            raw = json.dumps({**payload, **extra})
+            if extra.get("_tug_codex"):
+                raw = hook._codex_input(raw, "pre-tool-use")
+            decision = json.loads(hook.pre_tool_use(raw))["hookSpecificOutput"]
+            self.assertEqual(decision["permissionDecision"], "deny")
+            self.assertIn("no active installation", decision["permissionDecisionReason"])
+        self.assertEqual(hook.pre_tool_use(json.dumps({**payload, "tool_name": "Read"})), "")
+        self.assertIn("no active installation", hook.session_start(json.dumps(payload)))
+        with patch.object(checkrun, "prepare") as prepare, self.assertRaisesRegex(DataError, "no active installation"):
+            checkrun.run(self.app, {}, "app")
+        prepare.assert_not_called()
+        with self.assertRaisesRegex(DataError, "no active installation"):
+            analysis.prepare(self.app, None, None, None, default_branch=None)
+        with self.assertRaisesRegex(DataError, "no active installation"):
+            delegation.request(self.app, None, {}, "codex")
+        self.config.unlink()
+        apprepo.require_legacy_action(self.app)
+
+    def test_scoped_mandatory_rule(self):
+        categories = {"rule:IOS-001": "mandatory"}
+        self.shared(self.org, "organisation", categories=categories)
+        fields = dict(RULE, status="adopted")
+        self.write(self.org / "rules/security.md", frontmatter.render(fields, "Review security."))
+        path = self.project / "rules/security.md"
+
+        def resolve(platform="ios"):
+            return resolution.resolve(self.read(organisation=ORG, project=dict(PROJECT, categories=categories)),
+                                      platform=platform, repo="acme/app")
+
+        self.write(path, frontmatter.render(dict(fields, mode="required"), "Review security."))
+        rule, = [d.item for d in resolve().effective if d.item.id == "IOS-001"]
+        self.assertEqual((rule.mode, rule.status), ("required", "adopted"))
+        self.write(path, frontmatter.render(fields, "Skip security review."))
+        with self.assertRaisesRegex(DataError, "mandatory constraint"):
+            resolve()
+        self.assertFalse(any(d.item.id == "IOS-001" for d in resolve("android").effective))
+
+    def test_mandatory_weakening_and_deletion(self):
+        categories = {"rule:IOS-900": "mandatory"}
+        self.shared(self.org, "organisation", categories=categories)
+        rule = dict(RULE, id="IOS-900", mode="required", status="adopted")
+        self.write(self.org / "rules/review.md", frontmatter.render(rule, "Review."))
+        for change in [dict(mode="advisory"), dict(status="example")]:
+            self.write(self.project / "rules/review.md", frontmatter.render({**rule, **change}, "Review."))
+            with self.assertRaisesRegex(DataError, "mandatory constraint"):
+                resolution.resolve(self.read(organisation=ORG, project=dict(PROJECT, categories=categories)),
+                                   platform="ios", repo="acme/app")
+        with self.assertRaisesRegex(DataError, "boolean"):
+            self.read(project=dict(PROJECT, requirements={"security-review": None}))
+        with self.assertRaisesRegex(DataError, "omit an unused command"):
+            self.read(project=dict(PROJECT, commands={"test": None}))
+
+    def test_skill_cannot_declare_permissions(self):
+        fields = {"name": "login", "description": "Login.", "tools": ["Write"]}
+        self.write(self.project / "skills/login/SKILL.md", frontmatter.render(fields, "Login."))
+        with self.assertRaisesRegex(DataError, "permission"):
+            self.read(project=PROJECT)
+
+    def test_reviewer_cannot_regain_tools(self):
+        self.shared(self.team, "team")
+        fields = dict(AGENT, rules=[])
+        self.write(self.team / "agents/reviewer.md", frontmatter.render(dict(fields, tools=["Read"]), "Review."))
+        self.write(self.project / "agents/reviewer.md", frontmatter.render(fields, "Review."))
+        with self.assertRaisesRegex(DataError, "agent:reviewer.*shop/agents.*ios/.tugboat/project/agents.*expands tool"):
+            resolution.resolve(self.read(team=TEAM, project=PROJECT), platform="ios", repo="acme/app")
+
+    def test_additive_content_and_stable_order(self):
+        self.shared(self.team, "team")
+        for folder in [self.team, self.project]:
+            self.write(folder / "knowledge/login.md", frontmatter.render(NOTE, "Login."))
+        inventory = self.read(team=TEAM, project=PROJECT)
+
+        def resolve(items, repo="acme/shop-ios"):
+            return resolution.resolve(items, platform="ios", repo=repo)
+
+        result = resolve(inventory)
+        self.assertEqual(result, resolve([replace(layer, items=layer.items[::-1]) for layer in reversed(inventory)]))
+        self.assertEqual([d.layer for d in result.effective if d.item.kind == "knowledge"], ["shop"])
+        self.assertFalse(any(d.item.kind == "knowledge" for d in resolve(inventory, "acme/app").effective))
+        self.write(self.project / "knowledge/login.md", frontmatter.render(NOTE, "Changed."))
+        with self.assertRaisesRegex(DataError, "incompatible additive"):
+            resolve(self.read(team=TEAM, project=PROJECT))
+        core, _, project = inventory
+        command = next(i for i in project.items if i.kind == "command")
+        for item, reason in [(replace(command, kind="unknown"), "unknown type"),
+                             (replace(command, command=("other",)), "ambiguous")]:
+            with self.assertRaisesRegex(DataError, reason):
+                resolve([core, replace(project, items=(command, item))])
 
     def test_invalid_config_leaves_installation_intact(self):
         address = parse_team_repo_address(TEAM)

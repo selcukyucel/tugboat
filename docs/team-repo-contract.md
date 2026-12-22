@@ -22,7 +22,7 @@ Where this document and the code differ, the code is what Tugboat does, and this
 ### Configuration sources and Piper compatibility
 
 The optional inventory in [layers.py](../src/tugboat/layers.py) reads four sources in this order.
-It returns immutable metadata and command arguments.
+It returns immutable metadata, content and command arguments.
 It does not merge content, fetch repositories, run commands or change an installation.
 
 | Source | Owner | Location | Version |
@@ -93,7 +93,8 @@ Markdown follows the existing content validators.
 | `decisions/**/*.md` | Decision ID | Repository or all | additive |
 | `agents/<name>.md` | Agent name | Platform from rules or all | default |
 | `skills/<name>/SKILL.md` | Skill name | Platform from rules or all | default |
-| Project commands | Step name | Project | default |
+| Shared or Project `commands` | Step name | Project | default |
+| Shared or Project `requirements` | Lowercase slug | All | additive |
 
 Each item includes its kind, relative source path and version.
 Content inherits the source version. A versioned skill extension uses the referenced prompt version.
@@ -117,6 +118,61 @@ Runtime enforcement, schema validation, permissions, signer identities and task 
 Team tool approval and each host's local hook trust remain separate decisions.
 Generated host files, local caches, draft files and personal preferences stay outside tracked inputs.
 Removal preserves both application inputs.
+
+**Offline resolution.** Call `tugboat.resolution.resolve(inventory, platform="ios", repo="acme/shop-ios")`.
+The resolver selects company rules and the specified platform and repository.
+It processes Core, Organisation, Team and Project in order.
+It sorts each layer by kind, ID and path. Missing layers and omitted entries leave inherited values intact.
+The first external definition of a Core starter rule sets its category.
+Later definitions must keep the category.
+
+| Category | Accepted operation |
+| --- | --- |
+| Mandatory | Repeat the same value. A rule can also change from advisory to required if all other fields and prose stay identical. |
+| Default | Replace the complete value with a validated value of the same kind. An agent can retain or reduce its tool list. |
+| Additive | Add distinct IDs. Repeat an ID only with identical content. The first source retains its position. |
+
+The resolver rejects ambiguous definitions in one layer. It accepts identical additive duplicates.
+It compares parsed Markdown fields and body independently of the source path and layer version.
+Text cannot grant permissions. The resolver checks explicit requirement IDs and a limited set of instructions.
+It cannot detect all contradictions in natural language.
+Use the same requirement ID for declarations about the same obligation.
+For example, an Organisation manifest can include these fields.
+
+```json
+{
+  "requirements": {"security-review": true},
+  "categories": {"requirement:security-review": "mandatory"},
+  "commands": {"test": ["make", "test"]}
+}
+```
+
+A Team can add `"requirements": {"domain-review": true}`.
+A Project can add `"requirements": {"platform-tests": true}` and replace the test command.
+Setting `security-review` to false or changing its category stops resolution.
+An ordinary layered skill can declare `requirements: {"security-review": true}` in its header.
+Each assertion must match a requirement in the effective configuration. A skill cannot create a requirement.
+Versioned skill extensions still accept only approved rule references.
+
+The resolver also checks standalone instructions in skill, agent and rule bodies outside fenced code.
+It recognises `disable`, `skip`, `bypass` and `omit` followed by a requirement ID or its words.
+For example, `Disable security review.` conflicts with an enabled `security-review` requirement.
+Changing the skill name does not hide this conflict. Use structured assertions for other wording.
+
+Commands use the same argument validation in all layers. Resolution never executes commands.
+
+The snapshot contains `effective` definitions and `replacements` pairs with both values and source paths.
+Use one `Configuration` instance per application and scope.
+Call `refresh(app_path, checkout=checkout, platform="ios", repo="acme/shop-ios")` before use.
+A failed refresh retains the last successful snapshot in `previous` for inspection.
+The `for_action()` method raises `DataError` until a refresh succeeds.
+An application manifest prevents legacy hooks, reviews and check runs from using stale Team files.
+A failed refresh leaves the previous files intact. Read-only tool calls remain available.
+The check runner can validate standalone projects without a legacy Team installation.
+It resolves the GitHub repository and platform before running any step.
+Each selected layered command must match the existing checks profile.
+A missing shared checkout stops the run. The runner never fetches sources or grants tool approval.
+Layered host installation remains disabled. Local hook trust stays under the developer’s control.
 
 **Offline inspection.** Call `tugboat.layers.core()` without a repository.
 Call `tugboat.layers.inventory(app_path, checkout)` for the ordered sources.
