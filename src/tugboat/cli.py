@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from tugboat import formats
+from tugboat import configexplain, formats
 from tugboat.errors import EXIT_ERROR, EXIT_NOT_BUILT, EXIT_OK, TugError
 from tugboat.version import installed_version
 
@@ -1923,6 +1923,7 @@ def _configure_task(parser: argparse.ArgumentParser) -> None:
     remove.add_argument("--check", action="store_true", help="show what would be removed, and change nothing. An agent may run this.")
     remove.add_argument("--team-repo", metavar="ADDRESS", help="the team repo's address. Not needed inside an app repo that is set up.")
     for sub in (start, resume):
+        sub.add_argument("--path", action="append", default=[], help="planned repository-relative change path")
         sub.add_argument("--request", help="advance the matching saved story request")
     for sub in (release, resume):
         sub.add_argument("--local", action="store_true", help="use unsigned worktree history")
@@ -1962,9 +1963,12 @@ def _task(args: argparse.Namespace) -> int:
         if args.action != "report" and not apprepo.has_layered_config(repo):
             raise TugError("Local tasks require a layered installation.")
         return localtasks.run(repo, args)
-    state = layerinit.connected_team(repo)
+    state = layerinit.connected_team(repo, history=args.action == "report")
     if state is None and apprepo.has_layered_config(repo):
         return localtasks.run(repo, args)
+    if args.action in ("start", "resume"):
+        from tugboat.validate import validate_relative_path
+        args.path = [validate_relative_path(p, "path") for p in args.path]
     if state is None:
         raise TugError("this folder is not set up with Tugboat. Run `tug init` inside the app repo first.")
     address = parse_team_repo_address(state["team_repo"])
@@ -1988,7 +1992,7 @@ def _task(args: argparse.Namespace) -> int:
         usage = read_json_file(args.file) if args.action == "usage" else None
         if args.action == "usage" and usage is None:
             raise TugError("Expected a usage document.")
-        print(taskreport.generate(address, task, args.repo, args.run, usage))
+        print(taskreport.generate(address, task, args.repo, args.run, usage, repo=repo))
         return EXIT_OK
     if args.action == "recover":
         from tugboat import recovery
@@ -2038,7 +2042,7 @@ def _activate_task(args, repo, address):
         if done.workspace != repo:
             print(taskstart.set_up_worktree(done.workspace, address))
             print(f"Open the new worktree in your agent tool to work there: {done.workspace}")
-        _capture_task_prompts(done, address)
+        _capture_task_prompts(done, address, args.path)
         _refresh_guidance(done.workspace, args)
         _print_reassessment(done.workspace, address, args.key)
         return _offer_publish(address, "the claim" if len(done.written) == 2 else "the resume event") if done.written else EXIT_OK
@@ -2050,7 +2054,7 @@ def _activate_task(args, repo, address):
         print(f"Open the new worktree in your agent tool to work there: {started.workspace}")
     if not started.written:
         return EXIT_OK
-    _capture_task_prompts(started, address)
+    _capture_task_prompts(started, address, args.path)
     _refresh_guidance(started.workspace, args)
     label = "the claim" if len(started.written) == 2 else "the resume event" if started.earlier else "the start event"
     return _offer_publish(address, label)
@@ -2063,11 +2067,12 @@ def _refresh_guidance(repo, args):
         print(guidance.refresh(repo, surface=args.surface, key=args.key))
 
 
-def _capture_task_prompts(result, address):
-    from tugboat import prompthistory, records
+def _capture_task_prompts(result, address, files=()):
+    from tugboat import configevidence, prompthistory, records
 
     for saved in result.written:
         if saved.record.get("step") in (records.STARTED, records.RESUMED):
+            configevidence.capture(result.workspace, address, saved.record, files)
             prompthistory.capture(result.workspace, address, saved.record)
 
 
@@ -2952,6 +2957,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("feedback", "Open the Tugboat feedback forms", _feedback, _configure_feedback),
     Command("setup", "Guide a developer through hook setup and trust in their coding tool", _setup, _configure_setup),
     Command("init", "Choose a team activity or set up the app repository", _init, _configure_init),
+    Command("explain", "Explain locked or recorded configuration and current restrictions", configexplain.run, configexplain.configure),
     Command("lock", "Create, preview, update or validate the application configuration lock", _lock, _configure_lock),
     Command("sync", "Bring the team repo clone, this repo's copy, and the agent tool files up to date", _sync, _configure_sync),
     Command("profile", "Show the project profile, or save where acceptance criteria are kept: `tug profile show`, `set-criteria`", _profile, _configure_profile),

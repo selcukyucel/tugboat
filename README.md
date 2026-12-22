@@ -510,6 +510,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Available since 0.73.0. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Requires separate approval for a team proposal. | Works. Not yet tried with a real tracker. |
+| `tug explain` | [Explain a configuration item or a recorded task decision](docs/configuration-evidence.md) | Offline text and JSON |
 | `tug lock` | [Create, preview, update or validate the application configuration lock](docs/team-repo-contract.md#application-configuration-lock) | Frozen validation works offline |
 | `tug sync` | Update a Team installation or install the [locked configuration](docs/team-repo-contract.md#layered-host-installation) for this worktree | Works |
 | `tug sync --offline` | Install a locked configuration from local sources and verified caches | Works offline |

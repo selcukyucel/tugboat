@@ -88,7 +88,8 @@ class Result:
 
 
 def _evaluate(repo: Path, platform: str, application: str | None, pins: dict,
-              trusted: dict[str, locksource.Trusted], revisions: dict[str, str], report: str, online: bool) -> Result:
+              trusted: dict[str, locksource.Trusted], revisions: dict[str, str], report: str, online: bool,
+              *, shared_only: bool = False) -> Result:
     with tempfile.TemporaryDirectory(prefix="tug-lock-") as tmp:
         trees = {}
         prepared = set()
@@ -128,7 +129,7 @@ def _evaluate(repo: Path, platform: str, application: str | None, pins: dict,
 
         prompts = promptcontracts.manifest()["prompts"]
         try:
-            inventory, sources, snapshot = load(pins, include_project=True)
+            inventory, sources, snapshot = load(pins, include_project=not shared_only)
             records = _records(snapshot, prompts)
             if pins != revisions:
                 # Project references belong to their pinned guidance, even if a newer
@@ -235,7 +236,7 @@ def run(repo: Path, action: str, *, platform: str | None = None, application: st
         only: tuple[str, ...] = (), online: bool = False, say: Callable[[str], None] = print) -> Result:
     """Create or refresh only on request. Frozen and preview never write to the checkout."""
     before = _read(repo)
-    if action not in {"create", "preview", "update", "frozen"}:
+    if action not in {"create", "preview", "update", "frozen", "authority"}:
         raise DataError("Unknown lock action.")
     if action == "create" and before is not None:
         raise DataError("Lock already exists. Preview an update instead.")
@@ -270,6 +271,9 @@ def run(repo: Path, action: str, *, platform: str | None = None, application: st
     for role in only:
         pins[role] = revisions[role]
     report = locksource.revision_report(locked, revisions, proposed=None if action == "frozen" else pins)
+    if action == "authority":
+        # An invalid Project override must not hide the current shared restrictions.
+        return _evaluate(repo, platform, application, pins, trusted, revisions, report, False, shared_only=True)
     result = _evaluate(repo, platform, application, pins, trusted, revisions, report, online)
     content = pretty_json(result.document)
     if only and old.get("inputs_sha256") != result.document["inputs_sha256"]:

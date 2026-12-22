@@ -8,7 +8,7 @@ Reading activities still work in a browser without an installation.
 
 | Mode | Minimum setup | Available capabilities |
 | --- | --- | --- |
-| Core | `tug init --solo --yes` | Offline host files, task history and text reports |
+| Core | `tug init --solo --yes` | Offline host files, task history and HTML reports |
 | Core and Project | `tug init --solo --project shop --yes` | Tracked commands, local guidance and specialisations |
 | Organisation | Approved Organisation source and `--organisation URL` | Shared standards, tool policies and reviewers |
 | Team | Approved Team source and `--layered --team-repo URL` | Product knowledge, decisions and workflows |
@@ -39,7 +39,8 @@ tug records history LOCAL-1
 No Git remote, Team clone, tracker or signing key is necessary.
 Tugboat stores unsigned events in the worktree's Git directory.
 Each event records the task key, branch, time and configuration digest.
-The local report lists events. It does not generate signed Team evidence.
+The local report lists unsigned events and prints the HTML path for a selected task.
+See [configuration evidence and troubleshooting](configuration-evidence.md) to reopen a run.
 Use `tug task report --local` to read local history after migration.
 Use `--local` with task start, release or resume to keep work local on an existing Team installation.
 Local events never enter the Team publication queue. Removing a worktree can remove its local history.

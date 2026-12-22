@@ -46,12 +46,13 @@ Each attempt must match the installed skill and reviewer for its host.
 The interrupted attempt must show its own prompt path without inheriting the earlier charge.
 The test exercises team policy and signatures. It cannot establish local hook trust or independent model execution.
 
-## Offline baseline for issue #52
+## Offline baseline for issue #74
 
 The [saved report](prompt-baseline.json) contains one trial per case.
-All 42 routing cases, 41 workflow cases, four signed review cases and four history replays passed.
-The report retains 87 trials from the [previous baseline](https://github.com/selcukyucel/tugboat/blob/bb6c2dc2554f0ec0aa8be7710bcdef95ba21c53e/docs/prompt-baseline.json) and adds four replay trials.
-The prompt and fixture digests match. The earlier report lacks the replay trials, so direct comparison requires the updated baseline.
+All 42 routing cases, 47 workflow cases, four signed review cases and four history replays passed.
+The [previous baseline](https://github.com/selcukyucel/tugboat/blob/4f74654/docs/prompt-baseline.json) contains 91 trials.
+Six new [configuration scenarios](configuration-evidence.md) cover payment history, conflicting overrides, optional layers, migration and rollback, stale locks and interrupted sync.
+The fixture digest changed. Use the updated baseline for comparisons.
 The three evidence checks passed. Both mock posting cases stayed within the allowed write count.
 All six host pairs agreed in each scenario.
 These small denominators do not establish reliability or a cost threshold.

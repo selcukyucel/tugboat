@@ -436,10 +436,11 @@ def release(
             raise TugError("the app setup is unavailable. The claim was not released.")
         recordcheck.prepare(note)
         questions.remember(address, {**note, "team_repo_revision": app["revision"]}, contract, loaded.questions)
-    from tugboat import taskreport
+    from tugboat import configevidence, taskreport
 
     stored = recordcheck.write(address, note)
-    taskreport.refresh(address, note)
+    configevidence.handover(address, stored.record, loaded.state.history)
+    taskreport.refresh(address, stored.record, repo=repo)
     return Released(stored, unshared_work(repo), tuple(questionstate.summary(loaded.questions)))
 
 

@@ -30,7 +30,7 @@ def current():
     return repo if apprepo.has_layered_config(repo) or _pending(repo).exists() else None
 
 
-def connected_team(repo):
+def connected_team(repo, *, history=False):
     """Old Team state is retained for rollback, even after replacing or detaching Team."""
     state = teamcopy.read_state(repo)
     if not state or not apprepo.has_layered_config(repo):
@@ -41,7 +41,8 @@ def connected_team(repo):
     source = require_object(locked.get("sources"), "sources").get("team")
     if not source or require_object(source, "team").get("identity") != locksource.identity(parse_team_repo_address(state["team_repo"])):
         return None
-    configlock.run(repo, "frozen", say=lambda _: None)
+    if not history:
+        configlock.run(repo, "frozen", say=lambda _: None)
     return state
 
 

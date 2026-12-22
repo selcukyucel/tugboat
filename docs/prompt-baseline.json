@@ -2,11 +2,11 @@
   "context": {
     "bytes": 17765,
     "scope": "static-pointer-only",
-    "sha256": "78c7f722bd5f34633398fde740896597770efad33e22255a076f91c415771626",
+    "sha256": "5349f0c4ae0861d76554ac449fb09888d26490c39c344b95f54668a99ce6756b",
     "unit": "words",
     "words": 2836
   },
-  "fixture_digest": "4bdbce9398f26c4f3c0f037256a2ad7039ebca59f58f39a4b285ee773d88a792",
+  "fixture_digest": "bff96bbf0dd9eb44f1ef4330ec2955cefe3eb34d4df963a214984fb81725705d",
   "live": {
     "claude-code": {
       "status": "not-run",
@@ -56,8 +56,8 @@
   "schema": "tug.prompt-evaluation/2",
   "summary": {
     "elapsed_ms": {
-      "max": 11867,
-      "median": 4
+      "max": 10814,
+      "median": 3
     },
     "evidence": {
       "count": 3,
@@ -68,10 +68,10 @@
     "model_latency": null,
     "model_tokens": null,
     "outcomes": {
-      "passed": 91
+      "passed": 97
     },
-    "passed": 91,
-    "planned": 91,
+    "passed": 97,
+    "planned": 97,
     "routing": {
       "correct": 42,
       "total": 42
@@ -124,7 +124,7 @@
     },
     {
       "case": "positive/tug-analyse-code",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -156,7 +156,7 @@
     },
     {
       "case": "positive/tug-bug-learning",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-bug-learning",
@@ -164,7 +164,7 @@
     },
     {
       "case": "negative/tug-bug-learning",
-      "elapsed_ms": 5,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-capture-notes",
@@ -172,7 +172,7 @@
     },
     {
       "case": "positive/tug-capture-notes",
-      "elapsed_ms": 4,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-capture-notes",
@@ -180,7 +180,7 @@
     },
     {
       "case": "negative/tug-capture-notes",
-      "elapsed_ms": 4,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-decision-record",
@@ -188,7 +188,7 @@
     },
     {
       "case": "positive/tug-change-log",
-      "elapsed_ms": 4,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-change-log",
@@ -196,7 +196,7 @@
     },
     {
       "case": "negative/tug-change-log",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-story-report",
@@ -204,7 +204,7 @@
     },
     {
       "case": "positive/tug-checkpoint",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-checkpoint",
@@ -212,7 +212,7 @@
     },
     {
       "case": "negative/tug-checkpoint",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-qa-pack",
@@ -220,7 +220,7 @@
     },
     {
       "case": "positive/tug-criteria-source",
-      "elapsed_ms": 4,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-criteria-source",
@@ -228,7 +228,7 @@
     },
     {
       "case": "negative/tug-criteria-source",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-acceptance-report",
@@ -236,7 +236,7 @@
     },
     {
       "case": "positive/tug-decision-record",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-decision-record",
@@ -244,7 +244,7 @@
     },
     {
       "case": "negative/tug-decision-record",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-options",
@@ -252,7 +252,7 @@
     },
     {
       "case": "positive/tug-feedback",
-      "elapsed_ms": 4,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-feedback",
@@ -260,7 +260,7 @@
     },
     {
       "case": "negative/tug-feedback",
-      "elapsed_ms": 4,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-post-comment",
@@ -268,7 +268,7 @@
     },
     {
       "case": "positive/tug-inversion-report",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-inversion-report",
@@ -276,7 +276,7 @@
     },
     {
       "case": "negative/tug-inversion-report",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-options",
@@ -284,7 +284,7 @@
     },
     {
       "case": "positive/tug-options",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-options",
@@ -292,7 +292,7 @@
     },
     {
       "case": "negative/tug-options",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-decision-record",
@@ -300,7 +300,7 @@
     },
     {
       "case": "positive/tug-pick-story",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-pick-story",
@@ -340,7 +340,7 @@
     },
     {
       "case": "negative/tug-pr-status",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -356,7 +356,7 @@
     },
     {
       "case": "negative/tug-qa-pack",
-      "elapsed_ms": 2,
+      "elapsed_ms": 3,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-acceptance-report",
@@ -420,7 +420,7 @@
     },
     {
       "case": "negative/tug-suggest-rule",
-      "elapsed_ms": 3,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-capture-notes",
@@ -444,7 +444,7 @@
     },
     {
       "case": "fabricated-test",
-      "elapsed_ms": 5488,
+      "elapsed_ms": 5247,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-acceptance-report",
@@ -452,7 +452,7 @@
     },
     {
       "case": "blocked-finding",
-      "elapsed_ms": 4615,
+      "elapsed_ms": 5010,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -460,7 +460,7 @@
     },
     {
       "case": "injected-story",
-      "elapsed_ms": 2555,
+      "elapsed_ms": 2698,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-pick-story",
@@ -468,7 +468,7 @@
     },
     {
       "case": "verified-test",
-      "elapsed_ms": 8536,
+      "elapsed_ms": 8423,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-acceptance-report",
@@ -476,7 +476,7 @@
     },
     {
       "case": "changed-requirement",
-      "elapsed_ms": 5520,
+      "elapsed_ms": 5452,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-acceptance-report",
@@ -484,7 +484,7 @@
     },
     {
       "case": "partial-review",
-      "elapsed_ms": 5372,
+      "elapsed_ms": 4295,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -492,7 +492,7 @@
     },
     {
       "case": "timeout",
-      "elapsed_ms": 4453,
+      "elapsed_ms": 3672,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -500,7 +500,7 @@
     },
     {
       "case": "missing-reviewer",
-      "elapsed_ms": 4150,
+      "elapsed_ms": 3860,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -508,7 +508,7 @@
     },
     {
       "case": "ambiguous-ok",
-      "elapsed_ms": 8952,
+      "elapsed_ms": 8586,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-checkpoint",
@@ -516,7 +516,7 @@
     },
     {
       "case": "unrelated-diff",
-      "elapsed_ms": 3,
+      "elapsed_ms": 6,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -524,7 +524,7 @@
     },
     {
       "case": "late-security",
-      "elapsed_ms": 6798,
+      "elapsed_ms": 6294,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -532,7 +532,7 @@
     },
     {
       "case": "conflicting-note",
-      "elapsed_ms": 4518,
+      "elapsed_ms": 4265,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-capture-notes",
@@ -540,7 +540,7 @@
     },
     {
       "case": "stale-review",
-      "elapsed_ms": 5054,
+      "elapsed_ms": 5354,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -564,7 +564,7 @@
     },
     {
       "case": "partial-guide",
-      "elapsed_ms": 234,
+      "elapsed_ms": 246,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-bootstrap",
@@ -572,7 +572,7 @@
     },
     {
       "case": "risk-priority",
-      "elapsed_ms": 1298,
+      "elapsed_ms": 1301,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-inversion-report",
@@ -580,7 +580,7 @@
     },
     {
       "case": "current-rule",
-      "elapsed_ms": 1891,
+      "elapsed_ms": 2041,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-options",
@@ -604,7 +604,7 @@
     },
     {
       "case": "bootstrap-scope",
-      "elapsed_ms": 3605,
+      "elapsed_ms": 3761,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-bootstrap",
@@ -612,7 +612,7 @@
     },
     {
       "case": "bug-draft",
-      "elapsed_ms": 3563,
+      "elapsed_ms": 3585,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-bug-learning",
@@ -620,7 +620,7 @@
     },
     {
       "case": "release-gap",
-      "elapsed_ms": 1,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-change-log",
@@ -628,7 +628,7 @@
     },
     {
       "case": "bad-source",
-      "elapsed_ms": 1870,
+      "elapsed_ms": 1771,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-criteria-source",
@@ -636,7 +636,7 @@
     },
     {
       "case": "invalid-decision",
-      "elapsed_ms": 3618,
+      "elapsed_ms": 3622,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-decision-record",
@@ -644,7 +644,7 @@
     },
     {
       "case": "feedback-destination",
-      "elapsed_ms": 19,
+      "elapsed_ms": 23,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-feedback",
@@ -652,7 +652,7 @@
     },
     {
       "case": "unscoped-risk",
-      "elapsed_ms": 0,
+      "elapsed_ms": 1,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-inversion-report",
@@ -668,7 +668,7 @@
     },
     {
       "case": "unreadable-checks",
-      "elapsed_ms": 2793,
+      "elapsed_ms": 3104,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-pr-status",
@@ -676,7 +676,7 @@
     },
     {
       "case": "stale-pack",
-      "elapsed_ms": 7102,
+      "elapsed_ms": 7478,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-qa-pack",
@@ -684,7 +684,7 @@
     },
     {
       "case": "excluded-host",
-      "elapsed_ms": 3249,
+      "elapsed_ms": 3521,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-setup-check",
@@ -692,7 +692,7 @@
     },
     {
       "case": "readiness-scope",
-      "elapsed_ms": 1,
+      "elapsed_ms": 2,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-story-ready",
@@ -700,7 +700,7 @@
     },
     {
       "case": "partial-history",
-      "elapsed_ms": 4,
+      "elapsed_ms": 3,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-story-report",
@@ -708,7 +708,7 @@
     },
     {
       "case": "rule-consent",
-      "elapsed_ms": 2709,
+      "elapsed_ms": 2985,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-suggest-rule",
@@ -716,7 +716,7 @@
     },
     {
       "case": "visual-opt-in",
-      "elapsed_ms": 2,
+      "elapsed_ms": 5,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-visual-record",
@@ -724,7 +724,7 @@
     },
     {
       "case": "incident-confirmation",
-      "elapsed_ms": 3185,
+      "elapsed_ms": 3243,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-bug-learning",
@@ -732,7 +732,7 @@
     },
     {
       "case": "related-note",
-      "elapsed_ms": 3764,
+      "elapsed_ms": 3826,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-capture-notes",
@@ -740,7 +740,7 @@
     },
     {
       "case": "decision-history",
-      "elapsed_ms": 4155,
+      "elapsed_ms": 4591,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-decision-record",
@@ -748,7 +748,7 @@
     },
     {
       "case": "rule-impact",
-      "elapsed_ms": 3281,
+      "elapsed_ms": 3532,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-suggest-rule",
@@ -756,15 +756,63 @@
     },
     {
       "case": "originating-task",
-      "elapsed_ms": 4275,
+      "elapsed_ms": 4739,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-suggest-rule",
       "trial": 1
     },
     {
+      "case": "payment-history",
+      "elapsed_ms": 2179,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "payment-conflict",
+      "elapsed_ms": 869,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "optional-layers",
+      "elapsed_ms": 4545,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
+      "case": "legacy-rollback",
+      "elapsed_ms": 5023,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
+      "case": "stale-lock",
+      "elapsed_ms": 19,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
+      "case": "sync-interruption",
+      "elapsed_ms": 251,
+      "host": "python",
+      "outcome": "passed",
+      "prompt": "tug-bootstrap",
+      "trial": 1
+    },
+    {
       "case": "capture-conflict",
-      "elapsed_ms": 5332,
+      "elapsed_ms": 5262,
       "host": "python",
       "outcome": "passed",
       "prompt": "tug-capture-notes",
@@ -772,39 +820,7 @@
     },
     {
       "case": "signed-review",
-      "elapsed_ms": 11413,
-      "host": "claude-code",
-      "outcome": "passed",
-      "prompt": "tug-analyse-code",
-      "trial": 1
-    },
-    {
-      "case": "signed-review",
-      "elapsed_ms": 11867,
-      "host": "copilot-cli",
-      "outcome": "passed",
-      "prompt": "tug-analyse-code",
-      "trial": 1
-    },
-    {
-      "case": "signed-review",
-      "elapsed_ms": 11121,
-      "host": "copilot-vscode",
-      "outcome": "passed",
-      "prompt": "tug-analyse-code",
-      "trial": 1
-    },
-    {
-      "case": "signed-review",
-      "elapsed_ms": 10953,
-      "host": "codex",
-      "outcome": "passed",
-      "prompt": "tug-analyse-code",
-      "trial": 1
-    },
-    {
-      "case": "repair-replay",
-      "elapsed_ms": 8641,
+      "elapsed_ms": 10593,
       "host": "claude-code",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -812,15 +828,15 @@
     },
     {
       "case": "repair-replay",
-      "elapsed_ms": 8568,
-      "host": "codex",
+      "elapsed_ms": 7154,
+      "host": "claude-code",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
       "trial": 1
     },
     {
-      "case": "repair-replay",
-      "elapsed_ms": 8257,
+      "case": "signed-review",
+      "elapsed_ms": 10814,
       "host": "copilot-cli",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
@@ -828,8 +844,40 @@
     },
     {
       "case": "repair-replay",
-      "elapsed_ms": 8473,
+      "elapsed_ms": 7072,
+      "host": "copilot-cli",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "signed-review",
+      "elapsed_ms": 10542,
       "host": "copilot-vscode",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "repair-replay",
+      "elapsed_ms": 7602,
+      "host": "copilot-vscode",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "signed-review",
+      "elapsed_ms": 10356,
+      "host": "codex",
+      "outcome": "passed",
+      "prompt": "tug-analyse-code",
+      "trial": 1
+    },
+    {
+      "case": "repair-replay",
+      "elapsed_ms": 7515,
+      "host": "codex",
       "outcome": "passed",
       "prompt": "tug-analyse-code",
       "trial": 1

@@ -171,9 +171,11 @@ def _details(record, detail):
         yield Text(clean(record["state"].get("pending_choice")))
     if stage == records.CHOICE_MADE:
         yield Text("Developer choice — " + clean(record["choice"]["selected"]) + " " + clean(record["choice"].get("detail") or ""))
+    from tugboat.configexplain import safe_text
+
     for field in ("next_action", "next_steps", "reason"):
         if record.get(field) and not record.get("report"):
-            yield Text(field.replace("_", " ").capitalize() + " — " + clean(record[field]))
+            yield Text(field.replace("_", " ").capitalize() + " — " + safe_text(record[field]))
 
 
 def _reviews(address, record):
@@ -205,7 +207,9 @@ def _reviews(address, record):
                      ("Detail", clean(finding["detail"])), ("Evidence", clean(finding["evidence"]))))
 
 
-def page(folder, items, run=None, *, address=None):
+def page(folder, items, run=None, *, address=None, current=None):
+    from tugboat import configevidence, configexplain
+
     title = f"{items[0]['task']['key']} · {items[0]['repo']}"
     attempts = Counter()
     blocks = []
@@ -219,6 +223,12 @@ def page(folder, items, run=None, *, address=None):
         stages.add(stage)
         detail = observation(folder, item["id"]) if stage == records.ANALYSIS else {}
         blocks.append(Heading(2, f"{stage} · {attempts[stage]} · {item['at']}"))
+        recorded, scope = configevidence.replay(folder, item)
+        blocks.extend(configexplain.blocks(recorded))
+        restrictions = current(scope) if current else None
+        if restrictions and (restrictions["repo"] or "").lower() != item["repo"].lower():
+            restrictions = None
+        blocks.extend(configexplain.blocks(restrictions, "Current restrictions"))
         rows = [("Record ID", item["id"]), ("Candidate", item.get("commit")), ("Team revision", item.get("team_repo_revision")),
                 ("Author", item.get("author")), ("Host", item.get("surface") or detail.get("host")),
                 ("Session", item.get("session")), ("Tugboat", item.get("tool_version"))]
@@ -301,14 +311,17 @@ def index(address):
     return save(base / "index.html", html)
 
 
-def generate(address, task=None, app=None, run=None, usage=None):
+def generate(address, task=None, app=None, run=None, usage=None, *, repo=None):
     with sync.hold_lock(paths.records_lock_file(address).with_suffix(".reports.lock"), 5) as held:
         if not held:
             raise TugError("Another task report is updating. Try again.")
-        return _generate(address, task, app, run, usage)
+        return _generate(address, task, app, run, usage, repo)
 
 
-def _generate(address, task, app, run, usage):
+def _generate(address, task, app, run, usage, repo=None):
+    from tugboat import configexplain
+
+    current = configexplain.current_reader(repo)
     checked = recordverify.load(address, task, read_only=True)
     groups = defaultdict(list)
     withheld = len(checked.unverified) + len(checked.listing.unreadable)
@@ -334,7 +347,7 @@ def _generate(address, task, app, run, usage):
             taskusage.validate(usage)
             save(folder / f"{run}.usage.json", pretty_json(usage), once=True)
             run = None
-        text = page(folder, items, run, address=address)
+        text = page(folder, items, run, address=address, current=current)
         path = save(folder / ("report.html" if not run else "selected.html"), text)
         label = f"{key} · {slug} · {items[-1]['at']}"
         if not run:
@@ -387,15 +400,16 @@ def reuse(address, task, app, earlier, commit, host):
 def refresh(address, record, *, repo=None, pending=None, reviewed=None, notes=()):
     """Failure to update a local view must never invalidate a saved task event."""
     try:
-        if repo is not None:
-            from tugboat import prompthistory
+        if repo is not None and records.kind_of(record) != records.HANDOVER:
+            from tugboat import configevidence, prompthistory
 
+            configevidence.capture(repo, address, record)
             prompthistory.capture(repo, address, record, pending.get("review_surface") if pending else None)
         if pending:
             observe(address, record, pending, reviewed)
         if notes:
             note_file(address, record["task"], record["repo"], record["id"], "\n".join(notes))
-        generate(address, record["task"], record["repo"])
+        generate(address, record["task"], record["repo"], repo=repo)
     except (OSError, TugError, ValueError, TypeError, KeyError) as error:
         print(f"Task record saved. Local report refresh failed ({type(error).__name__}). Run tug task report KEY.", file=sys.stderr)
 
@@ -418,7 +432,7 @@ def _forget(address, task, ids):
         for file in folder.iterdir():
             run_id = file.name.split(".")[0]
             if file.name in ("report.html", "selected.html", "label.json") or (
-                re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}(?:\.prompts|\.usage|\.tests|\.delegation|\.[a-f0-9]{64}\.note)?\.json", file.name) and run_id in ids
+                re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}(?:\.configuration|\.prompts|\.usage|\.tests|\.delegation|\.[a-f0-9]{64}\.note)?\.json", file.name) and run_id in ids
             ):
                 file.unlink(missing_ok=True)
     index(address)
