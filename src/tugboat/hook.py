@@ -129,6 +129,8 @@ def pre_compact(raw: str) -> str | None:
     start = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else os.getcwd()
     try:
         repo: Path = apprepo.find_app_repo(start)
+        if apprepo.lock_required(repo):
+            return None
         app_state = teamcopy.read_state(repo)
     except TugError:
         return None
@@ -182,12 +184,24 @@ def pre_compact(raw: str) -> str | None:
     return saved_path
 
 
+def _locked_context(repo: Path) -> str:
+    from tugboat import configlock
+
+    try:
+        result = configlock.run(repo, "frozen", say=lambda _: None)
+    except (TugError, OSError) as error:
+        return context_output(f"Configuration lock failed. Stop affected actions. {error}")
+    return context_output(f"Validated the lock offline. Host files were unchanged. {result.report}")
+
+
 def after_compaction(payload: dict) -> str:
     """The task brief again, right after the agent tool compacted the conversation. No sync: the session synced at its start."""
     cwd = payload.get("cwd")
     start = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else os.getcwd()
     try:
         repo: Path = apprepo.find_app_repo(start)
+        if apprepo.lock_required(repo):
+            return _locked_context(repo)
         state = teamcopy.read_state(repo)
         if state is None:
             return ""
@@ -213,6 +227,8 @@ def session_start(raw: str) -> str:
     start = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and os.path.isdir(cwd) else os.getcwd()
     try:
         repo: Path = apprepo.find_app_repo(start)
+        if apprepo.lock_required(repo):
+            return _locked_context(repo)
         state = teamcopy.read_state(repo)
         if state is None:
             return ""  # not a repo Tugboat was set up in: say nothing

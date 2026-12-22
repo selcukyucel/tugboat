@@ -513,13 +513,19 @@ def _check_configuration(repo: Path, profile: dict[str, Any], only: tuple[str, .
 
     if teamcopy.read_state(repo) is not None:
         apprepo.require_legacy_action(repo)
-    remote = detect.remote_address(repo)
-    if remote is None:
-        raise DataError("Cannot resolve check scope. Configure the application GitHub remote.")
-    config = resolution.Configuration()
-    config.refresh(repo, repo=remote.slug, platform=profile["platform"])
+    if apprepo.lock_required(repo):
+        from tugboat import configlock
+
+        snapshot = configlock.run(repo, "frozen", platform=profile["platform"]).snapshot
+    else:
+        remote = detect.remote_address(repo)
+        if remote is None:
+            raise DataError("Cannot resolve check scope. Configure the application GitHub remote.")
+        config = resolution.Configuration()
+        config.refresh(repo, repo=remote.slug, platform=profile["platform"])
+        snapshot = config.for_action()
     commands = {step.name: step.argv for step in checksprofile.steps(profile)}
-    for definition in config.for_action().effective:
+    for definition in snapshot.effective:
         item = definition.item
         if item.kind == "command" and (not only or item.id in only) and commands[item.id] != item.command:
             raise DataError(f"command:{item.id} ({item.category}) {definition.path} and {checksprofile.FILE}: "

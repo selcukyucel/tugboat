@@ -222,6 +222,21 @@ def _team(args: argparse.Namespace) -> int:
     return EXIT_ERROR if errors else EXIT_OK
 
 
+def _configure_lock(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("action", choices=("create", "preview", "update", "frozen"))
+    parser.add_argument("--platform", choices=sorted(formats.PLATFORMS), help="target platform, initially general")
+    parser.add_argument("--repo", metavar="OWNER/NAME", help="application scope for repository-specific guidance")
+    parser.add_argument("--only", action="append", choices=("organisation", "team"), help="refresh only this source")
+
+
+def _lock(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, configlock
+
+    configlock.run(apprepo.find_app_repo("."), args.action, platform=args.platform, application=args.repo,
+                   only=tuple(args.only or ()))
+    return EXIT_OK
+
+
 def _configure_sync(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--team-repo",
@@ -252,8 +267,14 @@ def _sync(args: argparse.Namespace) -> int:
         # Inside an app repo that already has a copy, no option is needed.
         with contextlib.suppress(TugError):
             found = apprepo.find_app_repo(".")
-            if teamcopy.read_state(found) is not None:
+            if teamcopy.read_state(found) is not None or apprepo.lock_required(found):
                 repo = found
+    if repo is not None and apprepo.lock_required(repo):
+        from tugboat import configlock
+
+        configlock.run(repo, "frozen")
+        print("Validated the lock offline. Host files were unchanged.")
+        return EXIT_OK
     if repo is not None:
         state = teamcopy.read_state(repo)
         recorded = state["team_repo"] if state else None
@@ -2869,6 +2890,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("feedback", "Open the Tugboat feedback forms", _feedback, _configure_feedback),
     Command("setup", "Guide a developer through hook setup and trust in their coding tool", _setup, _configure_setup),
     Command("init", "Choose a team activity or set up the app repository", _init, _configure_init),
+    Command("lock", "Create, preview, update or validate the application configuration lock", _lock, _configure_lock),
     Command("sync", "Bring the team repo clone, this repo's copy, and the agent tool files up to date", _sync, _configure_sync),
     Command("profile", "Show the project profile, or save where acceptance criteria are kept: `tug profile show`, `set-criteria`", _profile, _configure_profile),
     Command("owner", "Name the owner of a file or folder in this app repo, from the estate map", _owner, _configure_owner),

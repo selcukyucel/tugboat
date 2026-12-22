@@ -6,7 +6,7 @@ import contextlib
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import aitools, aiuse, ciworkflows, codexhooks, hostfiles, observed, paths, profile, releases, repolist, stories, sync, teamcopy
+from tugboat import aitools, aiuse, apprepo, ciworkflows, codexhooks, hostfiles, observed, paths, profile, releases, repolist, stories, sync, teamcopy
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import TugError
 from tugboat.version import Version, installed_version, parse_version
@@ -66,6 +66,8 @@ def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tupl
 
 def run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: bool = False) -> AppSync:
     """Sync everything for one app repo. `quick` is for a session start, where the agent tool is waiting."""
+    if apprepo.lock_required(repo):
+        raise TugError("Use tug lock frozen. Legacy sync cannot replace a locked configuration.")
     if quick:
         report = sync.sync_team_repo(address, lock_wait=QUICK_LOCK_WAIT, fetch_timeout=QUICK_FETCH_TIMEOUT)
     else:

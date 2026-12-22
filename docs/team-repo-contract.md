@@ -117,7 +117,7 @@ Correct the reference or contract version in the source before retrying sync.
 Runtime enforcement, schema validation, permissions, signer identities and task records remain outside content merging.
 Team tool approval and each host's local hook trust remain separate decisions.
 Generated host files, local caches, draft files and personal preferences stay outside tracked inputs.
-Removal preserves both application inputs.
+Removal preserves application inputs and the tracked lock.
 
 **Offline resolution.** Call `tugboat.resolution.resolve(inventory, platform="ios", repo="acme/shop-ios")`.
 The resolver selects company rules and the specified platform and repository.
@@ -178,6 +178,93 @@ Layered host installation remains disabled. Local hook trust stays under the dev
 Call `tugboat.layers.inventory(app_path, checkout)` for the ordered sources.
 The caller supplies a function that maps each checked Git address to a local checkout path.
 The caller owns revision verification. Omit the function when the application has no Git sources.
+
+### Application configuration lock
+
+A lock pins guidance to particular commits. Commit `.tugboat/tugboat.lock` with the application.
+The manifest still declares the sources. The lock records their identities and exact revisions.
+Core and Project need no remote. Git stores the lock separately on each branch.
+
+**Opt in.** Existing Team installations continue unchanged until you opt in.
+Use a test checkout first. Locked sync validates guidance without installing it.
+Legacy hooks block guarded actions instead of applying stale Team approvals.
+Layered host installation is separate work in [issue #72](https://github.com/selcukyucel/tugboat/issues/72).
+
+1. Declare optional sources in `.tugboat/config.yaml`. Omit this file for Core alone.
+2. For shared sources, configure trusted revisions as described below.
+3. Run `tug lock create --platform ios --repo acme/shop-ios` with your application scope.
+4. Run `tug lock frozen` to verify the result.
+5. Stage the lock with `git add -f -- .tugboat/tugboat.lock`.
+6. Commit the lock with the manifest and tracked Project inputs.
+
+Use `android` for Android. The default platform is `general`.
+Omit `--repo` when no shared source or repository-specific guidance needs it.
+The lock stores the scope for later validation.
+
+| Command | Effect |
+| --- | --- |
+| `tug lock create` | Create a missing lock. Refuse to overwrite an existing lock. |
+| `tug lock preview` | Show proposed revisions, policy changes, agent tool lists and prompt digests without writing. |
+| `tug lock update` | Report the changes and atomically replace the lock after validation. |
+| `tug lock preview --only team` | Preview a Team refresh while retaining the Organisation commit. |
+| `tug lock update --only organisation` | Refresh only Organisation. Keep the Team commit. |
+| `tug lock frozen` | Rebuild the pinned result offline. Return a nonzero exit code on drift or unavailable enforcement. |
+
+Use a full update after a manifest, Project, Core, resolver or scope change.
+An explicit update selects approved commits from the trust file. It never follows a moving branch.
+Normal `tug sync` and session start validate an existing lock without fetching, refreshing pins or generating host files.
+The standalone check runner also validates the lock before running a matching checks profile command.
+The lock grants no permission to run commands or trust hooks.
+
+**Current restrictions.** A developer or trusted CI job supplies `tugboat-trust.json` under the Git common directory.
+Run `git rev-parse --git-common-dir` from the repository root to locate it.
+Worktrees share this trust file. A branch cannot change it through tracked application files.
+Keep the trust file and cache under trusted administration. Never populate them from an untrusted branch or its lock.
+The producer must verify each current commit and set an expiry according to its freshness policy.
+
+For example, replace the sample commit, path, scope and expiry with approved values.
+
+```json
+{
+  "schema": "tug.trust/1",
+  "platform": "ios",
+  "repo": "acme/shop-ios",
+  "expires": "2027-01-01T00:00:00Z",
+  "sources": {
+    "organisation": {
+      "url": "https://github.com/acme/standards",
+      "cache": "/trusted/standards",
+      "commit": "0123456789abcdef0123456789abcdef01234567"
+    }
+  }
+}
+```
+
+Include each configured shared role, including Organisation inherited through Team.
+Use a separate local Git clone for each role. Set its `origin` to the declared identity.
+The cache must contain the pinned commit, the current approved commit and their connecting history.
+The reader verifies identity and ancestry, reads Git objects directly and checks blob digests.
+It ignores uncommitted cache edits. Shared trees must contain ordinary files and fit within 64 MiB per revision.
+Missing commits, expired trust or changed identities stop validation.
+
+Frozen validation checks Project references against the locked guidance.
+Removing an advisory rule upstream leaves historical references valid.
+An update to a revision without that rule requires you to correct those references.
+Tugboat checks current shared restrictions separately, including tool limits for Project agents.
+
+Frozen reports identify the locked and current enforcement commits.
+Previews also show the proposed commit for each source, including unchanged pins.
+If trust expires, Tugboat reports the locked and last known enforcement commits and stops before reading the cache.
+Changed mandatory constraints, revoked reviewer access or different permission files block historical use.
+Review the changes before updating. Updating trust does not update the tracked lock.
+Branch edits cannot remove a source required by the trust file.
+
+**Frozen CI.** Provision the approved trust file and caches independently before running `tug lock frozen`.
+The `tug.lock/1` format requires matching Core and resolver versions.
+The input digest covers the manifest and recognised Project files.
+It excludes the lock, generated files, cache paths, trust expiry and Git credentials.
+The resolved records include stable IDs, versions, policy fields, tool lists and content digests.
+A mismatch leaves the existing lock untouched.
 
 ### Bootstrap history extension
 

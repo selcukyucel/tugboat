@@ -504,6 +504,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Available since 0.73.0. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Requires separate approval for a team proposal. | Works. Not yet tried with a real tracker. |
+| `tug lock` | [Create, preview, update or validate the application configuration lock](docs/team-repo-contract.md#application-configuration-lock) | Works offline |
 | `tug sync` | Brings the team repo clone, an app repo's copy of it, and the agent tool files up to date | Works |
 | `tug owner <path>` | Names the owner of a file or folder in an app repo, from the estate map | Works |
 | `tug radar show`, `check` | Lists the team's tech radar for this repo's platform, and the dependencies a branch adds with their ring | Works |
@@ -3241,7 +3242,7 @@ It works in this order:
 | Optional hooks in `.codex/hooks.json` | Removes Tugboat's entries and keeps other hooks. |
 | Tugboat's hooks and permission rules in `.claude/settings.local.json` | Takes them out. Settings of your own stay. The file is deleted when it holds nothing else. |
 | The generated files under `.claude/` | Deletes them, also one that was edited after Tugboat wrote it. A file that Git tracks now is left. |
-| Local state under `.tugboat/` | Deletes local state after the question about drafts. Keeps `config.yaml` and `project/`. |
+| Local state under `.tugboat/` | Deletes local state after the question about drafts. Keeps `config.yaml`, `project/` and `tugboat.lock`. |
 | Task records | Not in the app repo, so removing Tugboat from a repo does not touch them. They are asked about when the clone of the team repo is deleted. |
 | Tugboat's block in the repo's local Git exclude file | Takes it out. Every other line stays. |
 | `.github/workflows/tugboat-secret-scan.yml` | Deletes it only while it is exactly what Tugboat wrote and nobody committed it. A committed one belongs to the repo: a pull request there removes it. |
@@ -3285,7 +3286,7 @@ Do the steps in this order. The hooks come first, because a hook that calls a `t
 sed -n '/^# >>> tugboat/,/^# <<< tugboat/p' "$(git rev-parse --git-path info/exclude)"
 ```
 
-- Keep `.tugboat/config.yaml` and `.tugboat/project/`.
+- Keep `.tugboat/config.yaml`, `.tugboat/project/` and `.tugboat/tugboat.lock`.
 - Keep `.claude/settings.local.json` if you kept it in step 1.
 - Delete only generated files. Lines that start with `!` identify exceptions.
 - `.tugboat/capture/` holds notes and decision records an agent drafted and nobody proposed yet. Look there first.

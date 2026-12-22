@@ -29,9 +29,13 @@ class Snapshot:
     replacements: tuple[tuple[Definition, Definition], ...]
 
 
-def _applies(item: Item, platform: str, repo: str) -> bool:
+def _applies(item: Item, platform: str, repo: str | None) -> bool:
     if item.kind in {"knowledge", "decision"}:
-        return item.scope == "all" or validate_repo_ref(item.scope, item.source).lower() == repo.lower()
+        if item.scope == "all":
+            return True
+        if repo is None:
+            raise DataError("Repository-specific content requires --repo OWNER/NAME.")
+        return validate_repo_ref(item.scope, item.source).lower() == repo.lower()
     if item.kind == "command":
         if item.scope != "project" or item.id not in checksprofile.STEPS or not item.command:
             raise DataError(f"{item.source}: invalid command:{item.id}")
@@ -83,11 +87,12 @@ def _replace(old: Definition, new: Definition) -> bool:
     _conflict(old, new, "cannot prove mandatory constraint is preserved")
 
 
-def resolve(inventory: Iterable[Layer], *, platform: str, repo: str) -> Snapshot:
+def resolve(inventory: Iterable[Layer], *, platform: str, repo: str | None) -> Snapshot:
     """Select one platform and GitHub repository before comparing stable IDs."""
     if platform not in formats.PLATFORMS:
         raise DataError(f"unknown platform: {platform}")
-    validate_repo_ref(repo, "repository")
+    if repo is not None:
+        validate_repo_ref(repo, "repository")
     ranks = {role: index for index, role in enumerate(Role)}
     ordered = sorted(inventory, key=lambda layer: ranks[layer.role])
     if not ordered or ordered[0].role != Role.CORE:
