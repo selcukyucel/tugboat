@@ -115,7 +115,10 @@ class EvaluationTests(unittest.TestCase):
         self.assertIn("Do not look for a way around it", actual)
 
     def test_worker_timeout_is_unavailable(self):
-        suite = unittest.TestSuite([unittest.FunctionTestCase(Mock(side_effect=TimeoutError))])
+        def timed_out():
+            raise TimeoutError
+
+        suite = unittest.TestSuite([unittest.FunctionTestCase(timed_out)])
         with patch.object(unittest.defaultTestLoader, "loadTestsFromName", return_value=suite):
             self.assertEqual(evaluation.check("synthetic"), "unavailable")
 
