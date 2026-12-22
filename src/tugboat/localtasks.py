@@ -28,6 +28,14 @@ def _events(repo):
     return events
 
 
+def example_key(repo) -> str:
+    used = {event["key"] for event in _events(repo)}
+    number = 1
+    while f"LOCAL-{number}" in used:
+        number += 1
+    return f"LOCAL-{number}"
+
+
 def show(repo, key=None, run=None):
     print("Local task history. Unsigned. Never published.")
     rows = [e for e in _events(repo) if (not key or e["key"] == key) and (not run or e.get("id") == run)]

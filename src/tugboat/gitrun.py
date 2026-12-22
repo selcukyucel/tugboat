@@ -25,10 +25,11 @@ _INHERITED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTOR
 class GitError(TugError):
     """A Git command failed. `reason` is one short line for the developer."""
 
-    def __init__(self, action: str, reason: str) -> None:
+    def __init__(self, action: str, reason: str, *, returncode: int | None = None) -> None:
         super().__init__(f"git {action}: {reason}")
         self.action = action
         self.reason = reason
+        self.returncode = returncode
 
 
 _local_only = ContextVar("local_git_only", default=False)
@@ -83,7 +84,7 @@ def run_process(argv: Sequence[str], *, action: str, cwd: Path | None = None, ti
     except OSError as error:
         raise GitError(action, f"could not start: {error.strerror or error}") from error
     if done.returncode != 0:
-        raise GitError(action, _short(done.stderr or done.stdout))
+        raise GitError(action, _short(done.stderr or done.stdout), returncode=done.returncode)
     return done.stdout
 
 

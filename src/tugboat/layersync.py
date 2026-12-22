@@ -8,6 +8,7 @@ import hashlib
 import os
 import re
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -253,7 +254,8 @@ def _recover(repo: Path, journal: Path, *, preview: bool = False) -> None:
 
 
 def _apply(repo: Path, wanted: Plan, journal: Path, *, inputs: dict[str, bytes] | None = None,
-           backup: Path | None = None, preview: bool = False) -> int:
+           backup: Path | None = None, preview: bool = False,
+           inspect_changes: Callable[[dict, dict[str, Path]], None] | None = None) -> int:
     old = hostfiles.read_manifest(repo)
     names = sorted(old.keys() | wanted.files.keys())
     targets = [*names, permissions.COMPILED, SETTINGS, RULES, MANIFEST]
@@ -329,6 +331,8 @@ def _apply(repo: Path, wanted: Plan, journal: Path, *, inputs: dict[str, bytes] 
                          "after": digest(content) if content is not None else None, "mode": mode}
     if backup:
         records[apprepo.LOCK]["scope"] = wanted.scope
+    if inspect_changes:
+        inspect_changes(records, admin)
     if preview or not changes:
         return len(changes)
     # Publish the recovery record first and the installation manifest last.

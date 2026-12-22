@@ -233,6 +233,9 @@ def _welcome(start: str | os.PathLike[str], options: Options, installed: bool) -
                 break
             if choice != "back":
                 break
+        if choice in ("solo", "project"):
+            from tugboat import guided
+            return guided.install(start, project=choice == "project")
         if choice == "connect":
             return None
         if choice == "back":
