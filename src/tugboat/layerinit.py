@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 from tugboat import apprepo, configlock, detect, formats, layers, layersync, locksource
@@ -198,7 +199,8 @@ def _rollback(repo, args, backup):
     return 0
 
 
-def _preview(repo, inputs, old, platform, application, online):
+@contextmanager
+def _stage(repo, inputs, old=None):
     with tempfile.TemporaryDirectory(prefix="tug-init-") as folder:
         stage = Path(folder)
         (stage / ".git").mkdir()
@@ -216,6 +218,11 @@ def _preview(repo, inputs, old, platform, application, online):
         trust = apprepo.trust_file(repo)
         if trust.exists():
             shutil.copyfile(trust, apprepo.trust_file(stage))
+        yield stage
+
+
+def _preview(repo, inputs, old, platform, application, online):
+    with _stage(repo, inputs, old) as stage:
         result = configlock.run(stage, "preview" if old else "create", platform=platform,
                                 application=application, online=online, say=lambda _: None)
         plan = layersync.plan(repo, result)
@@ -233,14 +240,14 @@ def _preview(repo, inputs, old, platform, application, online):
         return result, plan
 
 
-def run(args, *, guided_repo: Path | None = None):
+def run(args, *, guided_repo: Path | None = None, confirm=None):
     try:
-        return _run(args, guided_repo=guided_repo)
+        return _run(args, guided_repo=guided_repo, confirm=confirm)
     except (OSError, UnicodeError) as error:
         raise TugError(f"Cannot read or update layered setup. Check the application files. {error}") from error
 
 
-def _run(args, *, guided_repo=None):
+def _run(args, *, guided_repo=None, confirm=None):
     if args.resume and args.preview:
         raise TugError("Use --preview separately from --resume.")
     repo = guided_repo or apprepo.find_app_repo(".")
@@ -369,18 +376,26 @@ def _run(args, *, guided_repo=None):
     if len(inputs[apprepo.LOCK]) > MAX_BYTES:
         raise DataError("Configuration exceeds the lock size limit.")
     mutex_path = trust.parent / "tugboat-install.lock"
-    reviewed = {}
+    reviewed = None
+
+    def proposal(records):
+        # Keep only a digest. Local settings may contain private values.
+        return configlock._digest({"files": records, "approval": layersync.digest(approval) if approval else None})
 
     def show_changes(records, admin):
-        reviewed.update(records)
+        nonlocal reviewed
+        reviewed = proposal(records)
+        if not guided_repo and not resumed:
+            return
         for name, record in records.items():
             action = "Remove" if record["after"] is None else "Create" if record["before"] is None else "Update"
             location = "Git" if name in layersync.INPUT_FILES else "Local"
             display = os.path.relpath(admin[name], repo) if name in admin else name
             print(f"{location} — {action} {display}")
 
+    migration_backup = backup if args.migrate else None
     changes = layersync._apply(repo, plan, journal, inputs=inputs, preview=True,
-                               inspect_changes=show_changes if guided_repo else None)
+                               backup=migration_backup, inspect_changes=show_changes)
     if guided_repo and not mutex_path.exists():
         print(f"Local — Create {os.path.relpath(mutex_path, repo)}")
         changes += 1
@@ -388,6 +403,16 @@ def _run(args, *, guided_repo=None):
     if resumed:
         if resumed["lock"] != layersync.digest(inputs[apprepo.LOCK]):
             raise TugError("The approved configuration changed. Preview setup again with the original options.")
+        if changes and resumed.get("proposal") != reviewed:
+            print("The file changes or approvals differ from the saved preview. Review the new proposal above.")
+            if not prompts.interactive():
+                raise TugError("Run tug init --resume in a terminal to confirm the new preview.")
+            if not prompts.confirm("Install the revised changes in this checkout?"):
+                print("Setup paused. Run tug init --resume to review the changes again.")
+                return 0
+    elif confirm is not None:
+        if not confirm(result):
+            return 0
     elif not _confirm(args):
         if guided_repo:
             print("Setup cancelled. Nothing was installed.")
@@ -396,7 +421,9 @@ def _run(args, *, guided_repo=None):
         fcntl.flock(mutex, fcntl.LOCK_EX)
         if guided_repo:
             from tugboat import initstate
-            initstate.require_fresh(repo)
+            initstate.require_fresh(repo, allow_approval=bool(args.team_repo or args.organisation))
+        if detect.remote_address(repo) != remote:
+            raise DataError("The Git remote changed during preview. Run tug init again to review the application.")
         if (_checkout(repo) != checkout or journal.exists() or _read(repo, apprepo.CONFIG) != original
                 or _read(repo, apprepo.LOCK) != old or (trust.read_bytes() if trust.exists() else None) != approval):
             raise DataError("Configuration changed during preview. Repeat setup.")
@@ -408,23 +435,45 @@ def _run(args, *, guided_repo=None):
             pending.unlink(missing_ok=True)
             print("The installation is current.")
             return 0
-        saved = {"options": {key: getattr(args, key) for key in OPTIONS},
+        if guided_repo and args.project:
+            # Validate the proposed lock against the current Project before saving
+            # a recovery record. A rejected preview must leave setup available.
+            try:
+                with _stage(repo, inputs) as stage:
+                    configlock.run(stage, "frozen", online=False, say=lambda _: None)
+            except TugError as error:
+                raise DataError(f"{error} Run tug init again to review the current Project.") from error
+        saved = {"options": {key: getattr(args, key) for key in OPTIONS}, "proposal": reviewed,
                  "checkout": checkout, "prior": prior, "lock": layersync.digest(inputs[apprepo.LOCK])}
 
+        recorded = False
+
         def save_proposal(records, admin):
+            nonlocal recorded
             if args.solo and "@scope" in records:
                 raise DataError("The enrolled application scope changed. Stop solo setup and review the shared sources.")
-            if guided_repo and records != reviewed:
+            if proposal(records) != reviewed:
                 raise DataError("Files changed during preview. Run tug init again.")
             layersync._replace(pending, pretty_json(saved).encode(), 0o600)
+            recorded = True
 
         try:
-            layersync._apply(repo, plan, journal, inputs=inputs, backup=backup if args.migrate else None,
+            layersync._apply(repo, plan, journal, inputs=inputs, backup=migration_backup,
                              inspect_changes=save_proposal)
             pending.unlink()
+        except TugError as error:
+            # Sync removed its journal only after a successful rollback. Discard
+            # this rejected guided proposal, never an interrupted transaction.
+            if guided_repo and recorded and not journal.exists() and read_json_file(pending) == saved:
+                pending.unlink()
+                raise TugError(f"{error} Run tug init again to review the changes.") from error
+            raise
         except OSError as error:
             retry = "tug init --resume" if pending.exists() else "tug init"
             raise TugError(f"Installation failed. Check file access and run {retry}. {error}") from error
+    if confirm is not None:
+        print("Installed. Running tug init --check.")
+        return check(repo)
     if guided_repo:
         from tugboat import guided
         return guided.finish(repo)

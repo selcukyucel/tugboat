@@ -132,6 +132,12 @@ def _inspect(repo: Path) -> str:
     state = teamcopy.read_state(repo)
     if (repo / STATE).exists() and not state:
         raise DataError(f"Cannot read {STATE}. Repair the Team installation.")
+    # A pre-provisioned approval permits shared setup only. Never treat a
+    # missing tracked input, installation receipt or enrollment as a new app.
+    if apprepo.trust_file(repo).exists() and not state and not any(path.exists() for path in (
+            repo / apprepo.CONFIG, repo / apprepo.LOCK, repo / layersync.MANIFEST, teamcopy.copy_path(repo),
+            apprepo.enrollment(repo), journal.with_name("tugboat-migration.json"))):
+        return "provisioned"
     if apprepo.has_layered_config(repo):
         if state:
             try:
@@ -150,12 +156,18 @@ def _inspect(repo: Path) -> str:
     return "new"
 
 
-def require_fresh(start: str | os.PathLike[str]) -> None:
+def require_fresh(start: str | os.PathLike[str], *, allow_approval: bool = False) -> bool:
     # Recheck after interactive choices. A new lock or approval can invalidate local setup.
     with local_only():
         repo = apprepo.find_app_repo(start)
-        if _inspect(repo) != "new":
+        mode = _inspect(repo)
+        if mode == "provisioned":
+            if allow_approval:
+                return True
+            raise TugError("Local approval found. Use Advanced setup to select approved shared sources.")
+        if mode != "new":
             raise TugError("The checkout changed. Run tug init again to inspect the existing setup.")
+        return False
 
 
 def route(start: str | os.PathLike[str] = ".") -> int | None:

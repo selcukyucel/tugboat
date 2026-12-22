@@ -120,7 +120,7 @@ ENVIRONMENTS = (
     ("standards", "We manage standards across multiple teams."),
     ("join", "I am joining a project that already uses Tugboat."),
     ("explore", "I just want to explore."),
-    ("custom", "I want to choose the setup myself."),
+    ("custom", "Advanced setup — choose the sources myself."),
 )
 NAVIGATION = (("back", "Back"), ("cancel", "Cancel"))
 
@@ -132,15 +132,6 @@ def environment() -> str:
     choice = prompts.one("How will you use Tugboat?", [*ENVIRONMENTS, *NAVIGATION])
     if choice == "explore":
         readiness.reader(None, "explore")
-    elif choice == "custom":
-        from tugboat import recommendation
-
-        print("Choose a setup. Replace NAME with a project identifier and URL with an approved repository address.")
-        print("Shared source previews can contact GitHub.")
-        for selected in recommendation.INITIAL.values():
-            print(f"  {recommendation.name(selected)} — {recommendation.preview_command(selected)}")
-        print("Existing Team installation — tug init --team-repo URL")
-        print(f"All setup choices — {recommendation.GUIDE}#choose-a-mode")
     return choice
 
 

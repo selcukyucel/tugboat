@@ -213,24 +213,32 @@ def _title(approved: dict[str, Any] | None, proposed: dict[str, Any], lines: lis
 
 def _welcome(start: str | os.PathLike[str], options: Options, installed: bool) -> int | None:
     """Only an explicit Team route continues into repository detection."""
-    from tugboat import initstate, onboarding, recommendation
+    from tugboat import customise, initstate, onboarding, recommendation
 
+    visit = customise.Visit()
     while True:
         result = onboarding.choose(start, options.team_repo, installed=installed)
         if result is not None or installed or options.team_repo:
             return result
         while True:
-            choice = onboarding.environment()
-            if choice in recommendation.INITIAL:
-                choice = recommendation.review(start, choice)
+            environment = choice = onboarding.environment()
+            if environment in recommendation.INITIAL:
+                choice = recommendation.review(start, environment, visit.selections.get(environment))
+            elif environment == "custom":
+                choice = visit.selections.get(environment, recommendation.INITIAL["independent"])
             elif choice == "join":
                 # The user may have switched branches while the menu was open.
                 result = initstate.route(start)
                 if result is not None:
                     return result
+                initstate.require_fresh(start)
                 choice = onboarding.join()
             else:
                 break
+            if isinstance(choice, frozenset):
+                choice = customise.run(start, environment, choice, visit)
+                if isinstance(choice, int):
+                    return choice
             if choice != "back":
                 break
         if choice in ("solo", "project"):

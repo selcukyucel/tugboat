@@ -8,15 +8,17 @@ from tugboat.gitrun import GitError, git, local_only
 from tugboat.validate import validate_slug
 
 
-def _identifier(value: str) -> None:
+def project_identifier(value: str) -> None:
     if validate_slug(value, "project id") == "core":
         raise DataError("Core already uses this identifier")
 
 
-def _warn_ignored(repo: Path, project: bool) -> None:
+def warn_ignored(repo: Path, project: bool, *, manifest: bool = False) -> None:
     paths = [apprepo.LOCK]
     if project:
-        paths.extend([apprepo.CONFIG, apprepo.PROJECT + "/"])
+        paths.append(apprepo.PROJECT + "/")
+    if manifest or project:
+        paths.append(apprepo.CONFIG)
     try:
         ignored = set(git("check-ignore", "--", *paths, cwd=repo).splitlines())
     except GitError as error:
@@ -39,7 +41,7 @@ def install(start, *, project: bool) -> int:
         command = ["init", "--solo"]
         if project:
             print(f"Keep the manifest {apprepo.CONFIG} and any guidance under {apprepo.PROJECT}/ in Git.")
-            name = prompts.text("Project identifier, for example shop", check=_identifier)
+            name = prompts.text("Project identifier, for example shop", check=project_identifier)
             platform = prompts.one("Which platform does this project use?", [
                 ("general", "General"), ("ios", "iOS"), ("android", "Android"), ("cancel", "Cancel")
             ], default="general")
@@ -53,7 +55,7 @@ def install(start, *, project: bool) -> int:
             print("Core needs no project manifest or project guidance.")
         print(f"Review the lock {apprepo.LOCK} for Git. Keep all files marked Local on this machine.")
         initstate.require_fresh(repo)
-        _warn_ignored(repo, project)
+        warn_ignored(repo, project)
         return layerinit.run(cli.build_parser().parse_args(command), guided_repo=repo)
 
 

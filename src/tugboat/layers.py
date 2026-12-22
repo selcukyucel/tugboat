@@ -75,6 +75,7 @@ class Layer:
     version: str
     items: tuple[Item, ...]
     address: TeamRepoAddress | None = None
+    requires_organisation: bool = False
 
 
 @dataclass(frozen=True)
@@ -253,7 +254,8 @@ class _Source:
 
     def read(self, parents: tuple[Layer, ...]) -> Layer:
         items = _content(self, parents)
-        return Layer(self.role, self.id, self.version, items, self.address)
+        return Layer(self.role, self.id, self.version, items, self.address,
+                     requires_organisation=self.role == Role.TEAM and "organisation" in self.data)
 
 
 # Only explicit directives are machine-readable. Never derive a grant from prose.
@@ -466,15 +468,20 @@ def inventory(repo: Path, checkout: Callable[[TeamRepoAddress], Path] | None = N
         roots.add(root.resolve())
         return _shared(root, address, role)
 
-    team = None
+    team = parent = None
     if team_address:
         team, parent = load(team_address, Role.TEAM)
         if parent and organisation and _identity(parent) != _identity(organisation):
-            raise DataError(f"{team_address.url}: inconsistent organisation references")
+            raise DataError(f"{team_address.url}: inconsistent organisation references. Use the Team parent {parent.url}.")
         organisation = organisation or parent
         if organisation and _identity(organisation) == _identity(team_address):
             raise DataError(f"duplicate or cyclic Git identity: {team_address.url}")
-    org = load(organisation, Role.ORGANISATION)[0] if organisation else None
+    try:
+        org = load(organisation, Role.ORGANISATION)[0] if organisation else None
+    except DataError as error:
+        if parent:
+            raise DataError(f"Team requires its parent Organisation {parent.url}. {error}") from error
+        raise
     layers = (core(),)
     for source in (org, team, project if include_project else None):
         if source:
