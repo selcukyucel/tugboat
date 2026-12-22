@@ -14,7 +14,7 @@ The browser guide works without an installation.
 
 | Your answer | What happens next |
 | --- | --- |
-| I work independently. | Tugboat suggests Core and shows an offline preview command. |
+| I work independently. | Tugboat suggests Core. You can add Project guidance. |
 | We share one application repository. | Tugboat suggests Core and Project for guidance in Git. |
 | We share guidance across several repositories. | Tugboat suggests Core and Team. |
 | We manage standards across multiple teams. | Tugboat suggests Core and Organisation. |
@@ -22,9 +22,31 @@ The browser guide works without an installation.
 | I just want to explore. | Tugboat shows an example and explains how to find the browser guide. |
 | I want to choose the setup myself. | Tugboat lists the commands and links to [setup choices](#choose-a-mode). |
 
-Select **Back** to change your answer. Select **Cancel** to leave setup.
-A recommendation does not install files, contact GitHub or grant permissions.
-Shared source previews can contact GitHub when you run them.
+## Review a recommendation
+
+Tugboat shows who maintains each source and which files belong in Git.
+Core and Project need no additional repository. Organisation alone needs one.
+If you select Team without Organisation, the recommendation shows **1 or 2** extra repositories.
+Tugboat reads the Team manifest during the preview to check for a parent Organisation.
+A parent Organisation requires separate approval. The preview counts both repositories, even when Team declares its parent.
+Selecting both sources explicitly also requires two repositories.
+
+| Menu choice | Result |
+| --- | --- |
+| Continue to preview instructions | See the command for your selection. Run it separately to preview the changes. |
+| Change the recommendation | Add or remove one source. The repository count and preview instructions follow your selection. |
+| Learn about layers | See the four sources in order and how mandatory rules apply. |
+| Back | Return to the previous question. |
+| Cancel | Leave setup without installing anything. |
+| Start locally without shared sources | Review Core and any selected Project guidance in a fresh checkout. |
+
+Reviewing a recommendation never writes files, contacts GitHub or grants permissions.
+Existing configuration, approval or enrollment records block the fresh local route.
+Ask your administrator for [independent approval](team-repo-contract.md#application-configuration-lock) before connecting shared sources.
+See [shared source manifests](team-repo-contract.md#configuration-sources-and-piper-compatibility) to prepare a new repository.
+A preview with an approved account checks GitHub access and can download approved revisions into a local cache.
+A failed check blocks offline cache reuse until an online check succeeds.
+A trusted local clone supports an offline preview.
 
 You can select a reading activity directly from the first menu, even outside Git.
 Professional roles are optional. They only personalise guidance.

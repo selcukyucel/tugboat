@@ -150,6 +150,14 @@ def _inspect(repo: Path) -> str:
     return "new"
 
 
+def require_fresh(start: str | os.PathLike[str]) -> None:
+    # Recheck after interactive choices. A new lock or approval can invalidate local setup.
+    with local_only():
+        repo = apprepo.find_app_repo(start)
+        if _inspect(repo) != "new":
+            raise TugError("The checkout changed. Run tug init again to inspect the existing setup.")
+
+
 def route(start: str | os.PathLike[str] = ".") -> int | None:
     with local_only():
         try:

@@ -1,0 +1,125 @@
+"""Read-only setup choices for a fresh application checkout."""
+
+from __future__ import annotations
+
+import os
+
+from tugboat import apprepo, initstate, layerinit, layersync, prompts
+from tugboat.layers import Role
+
+GUIDE = "https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md"
+SOURCE_GUIDE = "https://github.com/selcukyucel/tugboat/blob/main/docs/team-repo-contract.md#configuration-sources-and-piper-compatibility"
+INITIAL = {
+    "independent": frozenset({Role.CORE}),
+    "application": frozenset({Role.CORE, Role.PROJECT}),
+    "repositories": frozenset({Role.CORE, Role.TEAM}),
+    "standards": frozenset({Role.CORE, Role.ORGANISATION}),
+}
+SHARED = frozenset({Role.TEAM, Role.ORGANISATION})
+DESCRIPTIONS = {
+    Role.CORE: "Tugboat maintainers ship Core with the CLI so you can work offline.",
+    Role.ORGANISATION: "Your engineering organisation maintains common standards and tool policies across teams.",
+    Role.TEAM: "Your product team maintains shared knowledge and workflows for several applications.",
+    Role.PROJECT: "Application maintainers keep commands and guidance with the code so everyone uses the same project settings.",
+}
+
+
+def name(selected: frozenset[Role]) -> str:
+    names = [role.title() for role in DESCRIPTIONS if role in selected]
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def preview_command(selected: frozenset[Role]) -> str:
+    args = ["tug", "init"]
+    if not selected & SHARED:
+        args.append("--solo")
+    if Role.TEAM in selected:
+        args.extend(["--layered", "--team-repo", "TEAM_URL" if SHARED <= selected else "URL"])
+    if Role.ORGANISATION in selected:
+        args.extend(["--organisation", "ORG_URL" if SHARED <= selected else "URL"])
+    if Role.PROJECT in selected:
+        args.extend(["--project", "NAME"])
+    return " ".join([*args, "--preview"])
+
+
+def _describe(selected: frozenset[Role]) -> None:
+    shared = selected & SHARED
+    print(f"Recommended setup — {name(selected)}.")
+    # Only the installer reads the approved Team manifest and resolves its parent.
+    count = "1 or 2" if shared == {Role.TEAM} else str(len(shared))
+    print(f"Extra Git repositories: {count}")
+    print("Review only. Tugboat has not installed files or contacted a remote.")
+    for role, description in DESCRIPTIONS.items():
+        if role in selected:
+            print(f"  {role.title()} — {description}")
+    if Role.PROJECT not in selected:
+        print("You can add Project for application commands and guidance.")
+    if shared == {Role.ORGANISATION}:
+        print("Team is optional. Add it for shared product knowledge.")
+    if shared == {Role.TEAM}:
+        print("Team uses one repository. A parent Organisation requires a second approved repository.")
+        print("The preview confirms the count after checking the approved sources.")
+    tracked = [apprepo.LOCK]
+    if len(selected) > 1:
+        tracked.append(apprepo.CONFIG)
+    if Role.PROJECT in selected:
+        tracked.append(apprepo.PROJECT + "/ (if present)")
+    print("Track in Git after review — " + ", ".join(tracked))
+    print("Generated host files, caches, settings and task records stay on this machine.")
+    layerinit.capabilities()
+    print(layersync.REVIEW_LIMIT)
+    if shared:
+        print("Missing local approval. You can start locally now or obtain approval for the shared sources.")
+        print("Ask your administrator for tugboat-trust.json in the Git common directory.")
+        print("An account-based preview contacts GitHub to check access and can download revisions into a local cache.")
+        print("A trusted local cache allows an offline preview.")
+        print("A failed account check blocks offline reuse until an online check succeeds.")
+    else:
+        print("You can preview this setup offline without a Git remote, tracker or signing key.")
+
+
+def _next_steps(selected: frozenset[Role]) -> None:
+    if selected & SHARED:
+        print("Connect approved sources — " + GUIDE + "#attach-or-change-a-shared-source")
+        print("Prepare a new shared repository with tugboat-layer.json — " + SOURCE_GUIDE)
+        print("Replace each URL placeholder with the approved repository address before running the preview.")
+    if Role.PROJECT in selected:
+        print("Replace NAME with your project identifier, for example shop.")
+    print(f"Preview with `{preview_command(selected)}`.")
+
+
+def review(start: str | os.PathLike[str], environment: str) -> str:
+    selected = INITIAL[environment]
+    while True:
+        initstate.require_fresh(start)
+        _describe(selected)
+        actions = [("continue", "Continue to preview instructions"), ("change", "Change the recommendation"),
+                   ("learn", "Learn about layers"), ("back", "Back"), ("cancel", "Cancel")]
+        if selected & SHARED:
+            actions.append(("local", "Start locally without shared sources"))
+        action = prompts.one("What would you like to do?", actions, default="continue")
+        if action == "continue":
+            initstate.require_fresh(start)
+            _next_steps(selected)
+            return "done"
+        if action == "change":
+            choices = [(role.value, ("Remove " if role in selected else "Add ") + role.title())
+                       for role in (Role.PROJECT, Role.TEAM, Role.ORGANISATION)]
+            choice = prompts.one("Which source would you like to change?",
+                                 [*choices, ("back", "Back"), ("cancel", "Cancel")])
+            if choice == "cancel":
+                return "cancel"
+            if choice != "back":
+                selected = selected.symmetric_difference({Role(choice)})
+        elif action == "learn":
+            for role, description in DESCRIPTIONS.items():
+                print(f"{role.title()} — {description}")
+            print("Tugboat reads these layers in order. Later layers cannot weaken mandatory rules.")
+            print("Use a separate Git repository for each shared layer. Project stays in the application repository.")
+            print("Setup choices — " + GUIDE + "#choose-a-mode")
+        elif action == "local":
+            selected = selected - SHARED
+        else:
+            return action

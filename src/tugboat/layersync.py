@@ -18,6 +18,7 @@ from tugboat.layers import Role
 from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
 from tugboat.validate import require_object, validate_repo_ref
 
+REVIEW_LIMIT = "Layered installations do not support signed review runs or automatic task checkpoints."
 MANIFEST = f"{apprepo.LOCAL_FOLDER}/{hostfiles.MANIFEST_FILE}"
 SETTINGS = settingsmerge.SETTINGS_FILE
 RULES = settingsmerge.RULES_RECORD
@@ -134,7 +135,7 @@ def plan(repo: Path, result: configlock.Result) -> Plan:
     for path in (apprepo.CONFIG, apprepo.LOCK, apprepo.PROJECT + "/**"):
         protected.append(permissions.Protected(path, "Review configuration changes separately.", permissions.OWN))
     protected.append(permissions.Protected(codexhooks.FILE, permissions.SETTINGS_REASON, permissions.OWN))
-    gaps.append("Layered installations do not support signed review runs or task checkpoints.")
+    gaps.append(REVIEW_LIMIT)
     compiled = permissions.compile_entries(repo, result.document["platform"], sorted(files), SETTINGS,
                                            protected, None)
     if observed.CLAUDE in hosts and (settingsmerge.read_settings(repo) or {}).get("disableAllHooks") is True:
