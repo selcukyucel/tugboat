@@ -59,6 +59,16 @@ def _show(question: str, options: Options) -> None:
         print(f"  {number}. {label}")
 
 
+def _numbered_value(answer: str, values: Sequence[str]) -> str | None:
+    if not answer.isdecimal():
+        return None
+    try:
+        number = int(answer)
+    except ValueError:  # Python limits the length of integer strings.
+        return None
+    return values[number - 1] if 1 <= number <= len(values) else None
+
+
 def one(question: str, options: Options, *, default: str | None = None) -> str:
     """Ask for exactly one of the options, by its number."""
     _show(question, options)
@@ -70,8 +80,9 @@ def one(question: str, options: Options, *, default: str | None = None) -> str:
         answer = _read(f"{hint}: ")
         if not answer and default is not None:
             return default
-        if answer.isdigit() and 1 <= int(answer) <= len(options):
-            return values[int(answer) - 1]
+        selected = _numbered_value(answer, values)
+        if selected is not None:
+            return selected
         if answer in values:
             return answer
         print("That is not one of the choices.")
@@ -92,8 +103,8 @@ def many(question: str, options: Options, *, default: Sequence[str], minimum: in
         if answer == "all":
             return values
         parts = [] if answer == "none" else [part for part in re.split(r"[,\s]+", answer) if part]
-        if all(part.isdigit() and 1 <= int(part) <= len(options) for part in parts) and len(parts) >= minimum:
-            chosen = {values[int(part) - 1] for part in parts}
+        chosen = {_numbered_value(part, values) for part in parts}
+        if None not in chosen and len(parts) >= minimum:
             return [value for value in values if value in chosen]
         print("Choose at least one." if len(parts) < minimum else "Those are not all numbers from the list.")
     raise _gave_up(question)

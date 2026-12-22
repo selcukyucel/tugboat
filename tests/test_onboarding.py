@@ -6,7 +6,117 @@ from unittest import mock
 from tugboat import decisionpolicy, onboarding, paths, team_repo, teampr
 from tugboat.errors import TugError
 from test_decisionpolicy import POLICY
-from test_init import FIRST, TEAM, InitCase
+from test_init import FIRST, IOS_FILES, TEAM, InitCase
+
+
+class EnvironmentTests(InitCase):
+    question = "How will you use Tugboat?"
+
+    def test_recommendations_without_remote_or_team_setup(self):
+        self.git(self.ios, "remote", "remove", "origin")
+        cases = [
+            ("Core", "--solo --preview"),
+            ("Core and Project", "--solo --project NAME --preview"),
+            ("Core and Team", "--layered --team-repo URL --preview"),
+            ("Core and Organisation", "--organisation URL --preview"),
+        ]
+        with mock.patch("tugboat.detect.detect", side_effect=AssertionError("Team detection")), \
+             mock.patch("tugboat.signing.machine_setup", side_effect=AssertionError("signing")), \
+             mock.patch("tugboat.layerinit.run", side_effect=AssertionError("installation")), \
+             mock.patch("tugboat.sync.sync_team_repo", side_effect=AssertionError("sync")):
+            for number, (name, command) in enumerate(cases, 1):
+                with self.subTest(choice=number):
+                    out = self.ok(self.ios, answers=["2", str(number)])
+                    self.assertIn(self.question, out)
+                    self.assertIn(f"Recommended setup — {name}.", out)
+                    self.assertIn(command, out)
+                    self.assertEqual(len(self.questions), 2)
+                    self.assertNotIn("Which roles", out)
+        self.assertTrue(self.untouched(self.ios))
+        self.assertFalse(paths.tug_home().exists())
+
+    def test_join_offers_checkout_instructions_before_connection(self):
+        with mock.patch("tugboat.detect.detect", side_effect=AssertionError):
+            out = self.ok(self.ios, answers=["developer", "5", "2"])
+            self.assertIn("application repository and branch", out)
+            self.assertIn("Connect to an existing Team repository", out)
+            self.assertNotIn("Team repo address", " ".join(self.questions))
+        code, out, err = self.init(self.ios, answers=["developer", "5", "1", "n"])
+        self.assertEqual(code, 1)
+        self.assertIn("Nothing was changed", err)
+        self.assertLess(out.index(self.question), out.index("Tugboat found this"))
+        self.assertTrue(self.untouched(self.ios))
+
+    def test_join_rereads_configuration_after_activity_selection(self):
+        from tugboat import apprepo, prompts
+
+        self.ok(self.ios, "--solo", "--yes")
+        clone = self.app("second", IOS_FILES, "acme/second")
+        saved = (self.ios / apprepo.LOCK).read_bytes()
+        lock = clone / apprepo.LOCK
+        original = prompts.one
+
+        def switch(question, choices, **kwargs):
+            if question == self.question:
+                lock.parent.mkdir(exist_ok=True)
+                lock.write_bytes(saved)
+            return original(question, choices, **kwargs)
+
+        with mock.patch.object(prompts, "one", side_effect=switch):
+            out = self.ok(clone, answers=["developer", "5"])
+        self.assertIn("Layered configuration", out)
+        self.assertNotIn("Connect to an existing Team", out)
+
+    def test_explore_and_choose_setup_without_installation(self):
+        out = self.ok(self.ios, answers=["developer", "6"])
+        self.assertIn("Start here", out)
+        self.assertIn("Example only", out)
+        self.assertNotIn("Which roles", out)
+        out = self.ok(self.ios, answers=["developer", "7"])
+        for command in ("--solo", "--project NAME", "--team-repo URL", "--organisation URL"):
+            self.assertIn(command, out)
+        self.assertIn("layered-setup.md#choose-a-mode", out)
+        self.assertTrue(self.untouched(self.ios))
+        self.assertFalse(paths.tug_home().exists())
+
+    def test_back_invalid_answers_and_cancellation(self):
+        out = self.ok(self.ios, answers=["developer", "5", "back", "back", "qa", "none"])
+        self.assertEqual(out.count(self.question), 2)
+        self.assertIn("Build 184", out)
+        out = self.ok(self.ios, answers=["developer", "0", "cancel"])
+        self.assertIn("not one of the choices", out)
+        self.assertIn("Setup cancelled", out)
+        for answers in (["no", "0", "99"], [EOFError()], [KeyboardInterrupt()]):
+            code, _, err = self.init(self.ios, answers=["developer", *answers])
+            self.assertEqual(code, 1)
+            self.assertIn("stopped", err)
+        self.assertTrue(self.untouched(self.ios))
+        self.assertFalse(paths.tug_home().exists())
+
+    def test_invalid_menu_numbers_retry_without_installing_or_selecting_roles(self):
+        out = self.ok(self.ios, answers=["developer", "²", "9" * 5000, "cancel"])
+        self.assertEqual(out.count("That is not one of the choices."), 2)
+        self.assertIn("Setup cancelled", out)
+        out = self.ok(self.ios, answers=["explore", "1,²", "9" * 5000, "3"])
+        self.assertEqual(out.count("Those are not all numbers from the list."), 2)
+        self.assertIn("Your roles: QA", out)
+        self.assertNotIn("Your roles: Product", out)
+        self.assertTrue(self.untouched(self.ios))
+        self.assertFalse(paths.tug_home().exists())
+
+    def test_supplied_team_and_scripted_calls_bypass_the_questionnaire(self):
+        with mock.patch.object(onboarding, "environment", side_effect=AssertionError):
+            code, out, err = self.init(self.ios, "--team-repo", TEAM, answers=["developer", "n"])
+            self.assertEqual(code, 1)
+            self.assertIn("Nothing was changed", err)
+            self.assertNotIn(self.question, out)
+            self.assertIn("Welcome to acme/team", out)
+            self.assertEqual(len(self.questions), 2)
+            self.assertEqual(self.init(self.ios)[0], 1)
+            self.assertEqual(self.questions, [])
+            self.ok(self.ios, "--yes", "--team-repo", TEAM, *FIRST)
+            self.assertEqual(self.questions, [])
+            self.assertNotIn(self.question, self.ok(self.ios, answers=["qa", "none"]))
 
 
 class ReaderTests(InitCase):

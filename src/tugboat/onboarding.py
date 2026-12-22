@@ -113,6 +113,69 @@ def has_guide(address: TeamRepoAddress) -> bool | None:
     return None
 
 
+ENVIRONMENTS = (
+    ("independent", "I work independently."),
+    ("application", "We share one application repository."),
+    ("repositories", "We share guidance across several repositories."),
+    ("standards", "We manage standards across multiple teams."),
+    ("join", "I am joining a project that already uses Tugboat."),
+    ("explore", "I just want to explore."),
+    ("custom", "I want to choose the setup myself."),
+)
+NAVIGATION = (("back", "Back"), ("cancel", "Cancel"))
+SETUP_GUIDE = "https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md"
+SUGGESTIONS = {
+    "independent": ("Core", "Work offline without a shared repository.", "tug init --solo --preview"),
+    "application": ("Core and Project", "Keep shared guidance in the application repository.",
+                    "tug init --solo --project NAME --preview"),
+    "repositories": ("Core and Team", "Share product guidance across applications.",
+                     "tug init --layered --team-repo URL --preview"),
+    "standards": ("Core and Organisation", "Share standards across teams.",
+                  "tug init --organisation URL --preview"),
+}
+
+
+def recommend(environment: str) -> None:
+    """Explain a starting point without loading sources or applying a configuration."""
+    name, reason, command = SUGGESTIONS[environment]
+    print(f"Recommended setup — {name}. {reason}")
+    if environment == "application":
+        print("Replace NAME with your project identifier, for example shop.")
+    if environment in ("repositories", "standards"):
+        print("Replace URL with an independently approved repository address. The preview can contact GitHub.")
+    print(f"Preview with `{command}`.")
+    print(f"Setup guide — {SETUP_GUIDE}")
+
+
+def environment() -> str:
+    """Return a route. The answer is never stored as a role or an approval."""
+    from tugboat import readiness
+
+    choice = prompts.one("How will you use Tugboat?", [*ENVIRONMENTS, *NAVIGATION])
+    if choice in SUGGESTIONS:
+        recommend(choice)
+    elif choice == "explore":
+        readiness.reader(None, "explore")
+    elif choice == "custom":
+        print("Choose a setup. Replace NAME with a project identifier and URL with an approved repository address.")
+        print("Shared source previews can contact GitHub.")
+        for name, _, command in SUGGESTIONS.values():
+            print(f"  {name} — {command}")
+        print("Existing Team installation — tug init --team-repo URL")
+        print(f"All setup choices — {SETUP_GUIDE}#choose-a-mode")
+    return choice
+
+
+def join() -> str:
+    print("This checkout has no Tugboat configuration.")
+    print("Ask a teammate for the application repository and branch. Open that checkout and run tug init there.")
+    return prompts.one("Do you have an existing Team repository?", [
+        ("connect", "Connect to an existing Team repository"),
+        ("checkout", "Leave setup to find the application checkout"),
+        *NAVIGATION,
+    ], default="checkout")
+
+
 def choose(start: str | os.PathLike[str], team: str | None, *, installed: bool = False) -> int | None:
     """Return an exit code for readers and returning users. None starts app setup."""
     from tugboat import onboarding_progress, readiness

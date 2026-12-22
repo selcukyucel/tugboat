@@ -6,6 +6,30 @@ Tugboat checks local files and Git records without fetching sources or installin
 Outside an application checkout, you can still choose a reading activity.
 The browser guide works without an installation.
 
+## Start in a fresh checkout
+
+1. Run `tug init`.
+2. Select **Develop a change**.
+3. Answer **How will you use Tugboat?**
+
+| Your answer | What happens next |
+| --- | --- |
+| I work independently. | Tugboat suggests Core and shows an offline preview command. |
+| We share one application repository. | Tugboat suggests Core and Project for guidance in Git. |
+| We share guidance across several repositories. | Tugboat suggests Core and Team. |
+| We manage standards across multiple teams. | Tugboat suggests Core and Organisation. |
+| I am joining a project that already uses Tugboat. | Tugboat checks the checkout again. If it finds no configuration, you can connect a Team repository or leave setup. |
+| I just want to explore. | Tugboat shows an example and explains how to find the browser guide. |
+| I want to choose the setup myself. | Tugboat lists the commands and links to [setup choices](#choose-a-mode). |
+
+Select **Back** to change your answer. Select **Cancel** to leave setup.
+A recommendation does not install files, contact GitHub or grant permissions.
+Shared source previews can contact GitHub when you run them.
+
+You can select a reading activity directly from the first menu, even outside Git.
+Professional roles are optional. They only personalise guidance.
+An existing installation, a supplied `--team-repo` address or a scripted command skips the working environment question.
+
 ## Open an existing checkout
 
 1. Run `tug init` in the application folder.

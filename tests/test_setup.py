@@ -112,7 +112,7 @@ class GuidedSetupTests(SetupCase):
 
     def test_join_from_init_and_keep_tool_approval_separate(self):
         other = self.app("new-ios", IOS_FILES, "acme/shop-ios")
-        out = self.ok(other, answers=["developer", "y", TEAM, "2", "1", "1", "y"])
+        out = self.ok(other, answers=["developer", "join", "connect", "y", TEAM, "2", "1", "1", "y"])
         self.assertLess(out.index("Connect a coding tool now?"), out.index("Which coding tool"))
         self.assertIn("No fresh session verified", out)
         self.assertIn("Codex checkpoints require contract 2", out)
