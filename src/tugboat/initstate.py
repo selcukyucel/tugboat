@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from tugboat import apprepo, configlock, hostfiles, initrepo, layerinit, layers, layersync
@@ -149,10 +150,10 @@ def _inspect(repo: Path) -> str:
     return "new"
 
 
-def route() -> int | None:
+def route(start: str | os.PathLike[str] = ".") -> int | None:
     with local_only():
         try:
-            repo = apprepo.find_app_repo(".")
+            repo = apprepo.find_app_repo(start)
         except TugError:
             return None  # Keep the reader menu outside application checkouts.
         try:
@@ -165,5 +166,5 @@ def route() -> int | None:
         print("Setup was interrupted. Run tug init --resume to recheck and continue.")
         return 0
     if mode == "team":
-        return initrepo.run(".", initrepo.Options(), installed=True)
+        return initrepo.run(start, initrepo.Options(), installed=True)
     return None

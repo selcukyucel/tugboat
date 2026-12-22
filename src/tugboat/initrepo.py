@@ -211,13 +211,39 @@ def _title(approved: dict[str, Any] | None, proposed: dict[str, Any], lines: lis
     return "Change the project profile"
 
 
+def _welcome(start: str | os.PathLike[str], options: Options, installed: bool) -> int | None:
+    """Only an explicit Team route continues into repository detection."""
+    from tugboat import initstate, onboarding
+
+    while True:
+        result = onboarding.choose(start, options.team_repo, installed=installed)
+        if result is not None or installed or options.team_repo:
+            return result
+        choice = onboarding.environment()
+        while choice == "join":
+            # The user may have switched branches while the menu was open.
+            result = initstate.route(start)
+            if result is not None:
+                return result
+            choice = onboarding.join()
+            if choice == "back":
+                choice = onboarding.environment()
+        if choice == "connect":
+            return None
+        if choice == "back":
+            continue
+        if choice == "cancel":
+            print("Setup cancelled. Nothing was installed.")
+        return EXIT_OK
+
+
 def run(start: str | os.PathLike[str], options: Options, *, installed: bool = False) -> int:
     # Explicit project edits and scripted init keep their existing paths.
     welcome = prompts.interactive() and options == Options(team_repo=options.team_repo)
     if welcome:
         from tugboat import onboarding, onboarding_progress
 
-        result = onboarding.choose(start, options.team_repo, installed=installed)
+        result = _welcome(start, options, installed)
         if result is not None:
             return result
     found = detect.detect(start, platform=options.platform)
