@@ -33,7 +33,10 @@ Selecting both sources explicitly also requires two repositories.
 
 | Menu choice | Result |
 | --- | --- |
-| Continue to preview instructions | See the command for your selection. Run it separately to preview the changes. |
+| Start locally | Preview Core in this checkout. |
+| Keep project guidance in this repository | Add a Project identifier and platform to the Core setup. Preview the changes. |
+| Show the preview command only | See the local command without installing files. |
+| Continue to preview instructions | See the command for shared sources. Run it separately to preview the changes. |
 | Change the recommendation | Add or remove one source. The repository count and preview instructions follow your selection. |
 | Learn about layers | See the four sources in order and how mandatory rules apply. |
 | Back | Return to the previous question. |
@@ -52,6 +55,28 @@ You can select a reading activity directly from the first menu, even outside Git
 Professional roles are optional. They only personalise guidance.
 An existing installation, a supplied `--team-repo` address or a scripted command skips the working environment question.
 
+## Finish offline setup
+
+1. Select **Start locally** for Core or **Keep project guidance in this repository** for Core and Project.
+2. For Project, enter a lowercase identifier such as `shop`.
+3. For Project, select **General**, **iOS** or **Android**.
+4. Review each file in the preview.
+5. Type `y` to install the files.
+6. Read the result of `tug init --check`.
+7. Select **Skip tool setup** or select a tool for instructions.
+8. Type `y` to start the example task and generate its local report.
+
+Press Enter at the installation question to cancel. Press Enter at the task question to skip the example.
+Tugboat offers the first unused key, starting with `LOCAL-1`. It preserves existing task history.
+Use the key shown in the prompt. For example, run `tug task start LOCAL-1` to start the example later.
+Run `tug task report LOCAL-1` to read its history.
+The records and HTML report stay on this machine.
+
+Review `.tugboat/tugboat.lock` for Git. For Project, also review `.tugboat/config.yaml` and any guidance under `.tugboat/project/`.
+If Git ignores these inputs, Tugboat warns you before installation. Review the ignore rules before you commit.
+Tugboat creates no sample guidance. Keep generated host files, settings and installation records local.
+The check verifies files. Check tool approval and [local hook trust](team-repo-contract.md#layered-host-installation) separately.
+
 ## Open an existing checkout
 
 1. Run `tug init` in the application folder.
@@ -65,6 +90,9 @@ An existing installation, a supplied `--team-repo` address or a scripted command
 | Local files match the installation record | Run `tug init --check` to verify the configuration and current policy. |
 | Existing Team installation | Select **Check this Team installation** or **Resume** if available. |
 | Missing tracked files or conflicting records | Restore the reviewed configuration before setup. |
+
+If the checkout becomes enrolled during an interrupted solo installation, Tugboat stops the retry.
+Restore the shared manifest and lock before continuing.
 
 Linked worktrees share source approvals. Each worktree has its own installation and recovery records.
 A match with the local installation record does not establish tool approval or hook trust.

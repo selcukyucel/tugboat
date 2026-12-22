@@ -99,7 +99,12 @@ def review(start: str | os.PathLike[str], environment: str) -> str:
                    ("learn", "Learn about layers"), ("back", "Back"), ("cancel", "Cancel")]
         if selected & SHARED:
             actions.append(("local", "Start locally without shared sources"))
-        action = prompts.one("What would you like to do?", actions, default="continue")
+        else:
+            core = ("solo", "Start locally")
+            project = ("project", "Keep project guidance in this repository")
+            first, other = (project, core) if Role.PROJECT in selected else (core, project)
+            actions = [first, *actions[1:], other, ("continue", "Show the preview command only")]
+        action = prompts.one("What would you like to do?", actions, default=actions[0][0])
         if action == "continue":
             initstate.require_fresh(start)
             _next_steps(selected)

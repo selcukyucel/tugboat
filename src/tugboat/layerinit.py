@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import os
 import re
 import shutil
 import tempfile
@@ -232,17 +233,17 @@ def _preview(repo, inputs, old, platform, application, online):
         return result, plan
 
 
-def run(args):
+def run(args, *, guided_repo: Path | None = None):
     try:
-        return _run(args)
+        return _run(args, guided_repo=guided_repo)
     except (OSError, UnicodeError) as error:
         raise TugError(f"Cannot read or update layered setup. Check the application files. {error}") from error
 
 
-def _run(args):
+def _run(args, *, guided_repo=None):
     if args.resume and args.preview:
         raise TugError("Use --preview separately from --resume.")
-    repo = apprepo.find_app_repo(".")
+    repo = guided_repo or apprepo.find_app_repo(".")
     if args.activity and args.activity != "developer":
         if args.tool or not (args.check or args.resume):
             raise TugError("Use a reading activity with --check or --resume without --tool.")
@@ -271,6 +272,9 @@ def _run(args):
         for name in OPTIONS:
             setattr(args, name, resumed["options"][name])
         edits = True
+    # A saved solo proposal never authorizes detaching a later enrollment.
+    if args.solo and apprepo.enrollment(repo).exists():
+        raise DataError("Solo setup cannot remove an enrolled application scope. Restore the shared manifest and lock.")
     if not edits and (args.check or args.resume):
         if args.resume:
             capabilities()
@@ -364,15 +368,35 @@ def _run(args):
     inputs[apprepo.LOCK] = pretty_json(result.document).encode()
     if len(inputs[apprepo.LOCK]) > MAX_BYTES:
         raise DataError("Configuration exceeds the lock size limit.")
-    changes = layersync._apply(repo, plan, journal, inputs=inputs, preview=True)
+    mutex_path = trust.parent / "tugboat-install.lock"
+    reviewed = {}
+
+    def show_changes(records, admin):
+        reviewed.update(records)
+        for name, record in records.items():
+            action = "Remove" if record["after"] is None else "Create" if record["before"] is None else "Update"
+            location = "Git" if name in layersync.INPUT_FILES else "Local"
+            display = os.path.relpath(admin[name], repo) if name in admin else name
+            print(f"{location} — {action} {display}")
+
+    changes = layersync._apply(repo, plan, journal, inputs=inputs, preview=True,
+                               inspect_changes=show_changes if guided_repo else None)
+    if guided_repo and not mutex_path.exists():
+        print(f"Local — Create {os.path.relpath(mutex_path, repo)}")
+        changes += 1
     print(f"Proposed lock {plan.revision}. Files to change together with local exclusions — {changes}.")
     if resumed:
         if resumed["lock"] != layersync.digest(inputs[apprepo.LOCK]):
             raise TugError("The approved configuration changed. Preview setup again with the original options.")
     elif not _confirm(args):
+        if guided_repo:
+            print("Setup cancelled. Nothing was installed.")
         return 0
-    with (trust.parent / "tugboat-install.lock").open("a") as mutex:
+    with mutex_path.open("a") as mutex:
         fcntl.flock(mutex, fcntl.LOCK_EX)
+        if guided_repo:
+            from tugboat import initstate
+            initstate.require_fresh(repo)
         if (_checkout(repo) != checkout or journal.exists() or _read(repo, apprepo.CONFIG) != original
                 or _read(repo, apprepo.LOCK) != old or (trust.read_bytes() if trust.exists() else None) != approval):
             raise DataError("Configuration changed during preview. Repeat setup.")
@@ -386,11 +410,23 @@ def _run(args):
             return 0
         saved = {"options": {key: getattr(args, key) for key in OPTIONS},
                  "checkout": checkout, "prior": prior, "lock": layersync.digest(inputs[apprepo.LOCK])}
-        layersync._replace(pending, pretty_json(saved).encode(), 0o600)
+
+        def save_proposal(records, admin):
+            if args.solo and "@scope" in records:
+                raise DataError("The enrolled application scope changed. Stop solo setup and review the shared sources.")
+            if guided_repo and records != reviewed:
+                raise DataError("Files changed during preview. Run tug init again.")
+            layersync._replace(pending, pretty_json(saved).encode(), 0o600)
+
         try:
-            layersync._apply(repo, plan, journal, inputs=inputs, backup=backup if args.migrate else None)
+            layersync._apply(repo, plan, journal, inputs=inputs, backup=backup if args.migrate else None,
+                             inspect_changes=save_proposal)
             pending.unlink()
         except OSError as error:
-            raise TugError(f"Installation failed. Check file access and resume setup. {error}") from error
+            retry = "tug init --resume" if pending.exists() else "tug init"
+            raise TugError(f"Installation failed. Check file access and run {retry}. {error}") from error
+    if guided_repo:
+        from tugboat import guided
+        return guided.finish(repo)
     print("Installed. Run tug init --check. Commit the application inputs after review.")
     return 0
