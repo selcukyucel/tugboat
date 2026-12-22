@@ -172,7 +172,9 @@ class InitCommandTests(DetectCase):
 
     def test_a_person_who_declines_what_was_found_stops_init(self):
         root = self.repo("ios", IOS_FILES)
-        code, _, err = self.init(root, tty=True, answer="")
+        code, out, err = self.init(root, "--team-repo", "https://github.com/acme/team", tty=True, answer="")
+        self.assertIn("Tugboat found this:", out)
+        self.assertIn("Default branch:  main", out)
         self.assertEqual((code, err), (1, "tug: stopped. Nothing was changed in this repo.\n"))
         self.assertTrue(self.unchanged(root))
 
