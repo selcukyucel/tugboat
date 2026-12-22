@@ -65,7 +65,9 @@ def reader(address: TeamRepoAddress | None, activity: str) -> None:
     print(onboarding.ACTIVITIES[activity])
     if not address:
         onboarding.example(activity)
-        print("Ask a teammate for the Start here link in the team README. You only need a browser.")
+        guide = "https://github.com/selcukyucel/tugboat/blob/main/src/tugboat/starter/" + team_repo.GUIDE
+        print(f"Start here in your browser: {guide}#{activity}")
+        print(f"Compare setups: {guide}#choose-a-setup")
         return
     issue = _sync_issue(address)
     if issue:
