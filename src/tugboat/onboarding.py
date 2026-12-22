@@ -234,6 +234,6 @@ def example(activity: str) -> None:
         "qa": "Build 184 passed the exact fee check. The label failed. Test the offline case next.",
         "manager": "A missing label blocks release. Check the fix owner and the next review date.",
         "designer": "Compare an estimate with a confirmed fee. Check the screen reader announcement.",
-        "explore": "Follow the checkout story from the requirement to the test results.",
+        "explore": "Explore fictional CHECKOUT-42. Choose a solo app, shared payment guidance or mandatory review.",
     }
     print("Example only — " + example[activity])
