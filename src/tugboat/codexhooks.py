@@ -145,6 +145,10 @@ def configure(repo: Path, program: str | None, *, extended: bool = False) -> str
     if git("ls-files", "--", FILE, cwd=repo):
         raise TugError(f"Git tracks {FILE}. Tugboat left it unchanged.")
     if program:
+        from tugboat.layers import check_legacy_install, check_team_references
+
+        check_legacy_install(repo)
+        check_team_references(teamcopy.copy_path(repo))
         if not teamcopy.read_state(repo):
             raise TugError("Run tug init in the app repository first.")
         if not os.path.isabs(program) or not os.path.isfile(program) or not os.access(program, os.X_OK):

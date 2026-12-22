@@ -55,8 +55,8 @@ def parse_json(text: str) -> Any:
     return decoded
 
 
-def read_json_file(path: str | os.PathLike[str], *, max_bytes: int = MAX_BYTES) -> Any:
-    """Read and parse one JSON file. The size is checked before parsing."""
+def read_text_file(path: str | os.PathLike[str], *, max_bytes: int = MAX_BYTES) -> str:
+    """Bound the input before decoding UTF-8."""
     file = Path(path)
     try:
         with file.open("rb") as handle:
@@ -66,9 +66,15 @@ def read_json_file(path: str | os.PathLike[str], *, max_bytes: int = MAX_BYTES) 
     if len(raw) > max_bytes:
         raise DataError(f"{file} is larger than {max_bytes} bytes")
     try:
-        text = raw.decode("utf-8")
+        return raw.decode("utf-8")
     except UnicodeDecodeError as error:
         raise DataError(f"{file} is not valid UTF-8") from error
+
+
+def read_json_file(path: str | os.PathLike[str], *, max_bytes: int = MAX_BYTES) -> Any:
+    """Read and parse one JSON file. The size is checked before parsing."""
+    file = Path(path)
+    text = read_text_file(file, max_bytes=max_bytes)
     try:
         return parse_json(text)
     except DataError as error:

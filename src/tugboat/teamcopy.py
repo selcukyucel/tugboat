@@ -184,6 +184,9 @@ def changes_between(clone: Path, previous: object, revision: str, copy: Path) ->
 
 def _archive(clone: Path, revision: str) -> bytes:
     present = set(git("ls-tree", "--name-only", revision, cwd=clone).splitlines())
+    from tugboat.layers import MANIFEST
+    if MANIFEST in present:
+        raise DataError(f"{MANIFEST}: legacy sync cannot install layered sources")
     wanted = [name for name in COPIED if name in present]
     if not wanted:
         return b""
@@ -246,7 +249,7 @@ def _write_text(path: Path, text: str) -> None:
 def _readme(address: TeamRepoAddress, revision: str) -> str:
     return (
         "# .tugboat\n\n"
-        "Tugboat generated this folder. Do not edit it. Git ignores it.\n\n"
+        "Tugboat generated the local state. Do not edit it. Git can track config.yaml and project/.\n\n"
         f"- `{COPY_FOLDER}/` is a read-only copy of the team repo `{address.url}` at revision `{revision}`.\n"
         "- To change a rule, a note, or a permission, open a pull request in the team repo. An edit here is lost at the next sync.\n"
         f"- `{STATE_FILE}` records which revision and which tool version wrote the copy.\n"
@@ -256,7 +259,9 @@ def _readme(address: TeamRepoAddress, revision: str) -> str:
 def refresh_copy(repo: Path, address: TeamRepoAddress, *, force: bool = False) -> CopyReport:
     """Bring the copy in one app repo in line with the fetched team repo. Needs no network."""
     from tugboat import note_evidence
+    from tugboat.layers import check_legacy_install, check_team_references
 
+    check_legacy_install(repo)
     clone = paths.team_repo_clone(address)
     revision = approved_revision(clone)
     version = str(installed_version())
@@ -278,15 +283,15 @@ def refresh_copy(repo: Path, address: TeamRepoAddress, *, force: bool = False) -
     else:
         return CopyReport(target, False, "nothing changed", revision, None, int(state["files"]), ())
 
+    archive = _archive(clone, revision)
     folder = apprepo.local_folder(repo)
     folder.mkdir(exist_ok=True)
-    apprepo.ensure_excluded(repo, f"/{apprepo.LOCAL_FOLDER}/")
     # Build the new copy beside the old one, then swap, so a reader never sees half a copy.
     staging = Path(tempfile.mkdtemp(dir=folder, prefix=COPY_FOLDER + ".", suffix=".new"))
     retired: Path | None = None
     try:
         staged_copy = staging / COPY_FOLDER
-        files, skipped = _write_copy(_archive(clone, revision), staged_copy)
+        files, skipped = _write_copy(archive, staged_copy)
         marker = staged_copy / note_evidence.FILE
         if not marker.exists() and git("ls-tree", revision, "--", note_evidence.FILE, cwd=clone):
             # Git archives can omit files. An omitted policy must fail its check.
@@ -294,6 +299,8 @@ def refresh_copy(repo: Path, address: TeamRepoAddress, *, force: bool = False) -
             marker.write_bytes(b"{}\n")
             marker.chmod(0o444)
             files += 1
+        check_team_references(staged_copy)
+        apprepo.exclude_local_state(repo)
         if target.exists():
             retired = Path(tempfile.mkdtemp(dir=folder, prefix=COPY_FOLDER + ".", suffix=".old")) / COPY_FOLDER
             os.replace(target, retired)

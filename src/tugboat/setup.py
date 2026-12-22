@@ -209,6 +209,8 @@ def run(start: str | Path, surface: str | None, *, check: bool = False) -> int:
             print("Run tug setup in an interactive terminal to make changes.")
         return EXIT_OK
 
+    from tugboat.layers import check_legacy_install
+    check_legacy_install(repo)
     surface = surface or choose_tool()
     if not surface:
         return EXIT_OK

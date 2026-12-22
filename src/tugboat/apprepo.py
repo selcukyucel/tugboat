@@ -1,8 +1,7 @@
 """An app repo, and the one local folder Tugboat owns inside it.
 
 Everything Tugboat writes for itself in an app repo goes under `.tugboat/`.
-The folder is listed in the repo's local exclude file, so Git never sees it
-and no tracked file is touched.
+Only config.yaml and project/ are tracked inputs. Keep generated state local.
 """
 
 from __future__ import annotations
@@ -14,6 +13,10 @@ from tugboat.errors import TugError
 from tugboat.gitrun import GitError, git
 
 LOCAL_FOLDER = ".tugboat"
+CONFIG = f"{LOCAL_FOLDER}/config.yaml"
+PROJECT = f"{LOCAL_FOLDER}/project"
+INPUTS = (Path(CONFIG).name, Path(PROJECT).name)
+LOCAL_EXCLUDES = (f"/{LOCAL_FOLDER}/*", f"!/{CONFIG}", f"!/{PROJECT}/")
 _BLOCK_START = "# >>> tugboat: files Tugboat generates. Edit nothing between these lines."
 _BLOCK_END = "# <<< tugboat"
 
@@ -85,3 +88,10 @@ def ensure_excluded(repo: Path, pattern: str) -> bool:
     if pattern in current:
         return False
     return set_excluded_patterns(repo, [*current, pattern])
+
+
+def exclude_local_state(repo: Path) -> bool:
+    """Upgrade the old whole-folder exclusion without dropping host patterns."""
+    current = excluded_patterns(repo)
+    other = [line for line in current if line != "/.tugboat/" and line not in LOCAL_EXCLUDES]
+    return set_excluded_patterns(repo, [*LOCAL_EXCLUDES, *other])

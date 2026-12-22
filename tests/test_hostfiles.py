@@ -4,7 +4,8 @@ import stat
 import unittest
 from unittest import mock
 
-from tugboat import aitools, apprepo, appsync, formats, frontmatter, hook, hostfiles, observed, settingsmerge, sync
+from tugboat import aitools, apprepo, appsync, codexhooks, formats, frontmatter, hook, hostfiles, observed, settingsmerge, sync
+from tugboat.errors import DataError
 from tugboat.settingsmerge import HookSpec
 
 from test_formats import AGENT
@@ -81,6 +82,54 @@ class HostCase(CopyCase):
 
 
 class GenerateTests(HostCase):
+    def test_invalid_rule_references_leave_copy_and_host_files_unchanged(self):
+        self.add_agent_and_skill()
+        self.push(aitools.FILE, json.dumps({
+            "schema": "tug.ai-tools/1", "agent_tools": [aitools.agent_entry(tool) for tool in observed.SURFACES],
+            "models": [], "mcp_servers": [],
+        }))
+        self.assertEqual(self.apply().problems, ())
+
+        def snapshot():
+            return {path: (path.read_bytes(), path.stat().st_mtime_ns)
+                    for folder in (".tugboat", ".claude", ".agents", ".codex", ".git/info")
+                    for path in (self.app / folder).rglob("*") if path.is_file()}
+
+        before = snapshot()
+        reviewer = "agents/reviewer.md"
+        self.push(reviewer, frontmatter.render(dict(AGENT, rules=["IOS-999"]), "Changed reviewer."))
+        rejected = appsync.run(self.app, self.address)
+        self.assertEqual((rejected.copy, rejected.host), (None, None))
+        self.assertFalse(rejected.rules_synced)
+        self.assertRegex(rejected.problem, "agents/reviewer.md.*IOS-999")
+        self.assertEqual(snapshot(), before)
+        self.push(reviewer, frontmatter.render(dict(AGENT, rules=["bad-id"]), "Changed reviewer."))
+        with self.assertRaisesRegex(DataError, "agents/reviewer.md.*must look like"):
+            self.apply()
+        self.assertEqual(snapshot(), before)
+        self.push(reviewer, frontmatter.render(AGENT, "You review changes."))
+        self.push("skills/new-screen/SKILL.md", SKILL + "Apply IOS-999.")
+        with self.assertRaisesRegex(DataError, "skills/new-screen/SKILL.md.*IOS-999"):
+            self.apply()
+        self.assertEqual(snapshot(), before)
+        self.push("skills/new-screen/SKILL.md", SKILL + "Apply IOS-001.")
+        self.assertEqual(self.apply().problems, ())
+
+    def test_direct_host_apply_rechecks_cached_references(self):
+        self.add_agent_and_skill()
+        self.apply()
+        cached = self.copy / "agents/reviewer.md"
+        cached.chmod(0o644)
+        cached.write_text(frontmatter.render(dict(AGENT, rules=["IOS-999"]), "Changed."), encoding="utf-8")
+        installed = self.app / ".claude/agents/reviewer.md"
+        before = installed.read_bytes()
+        with self.assertRaisesRegex(DataError, "IOS-999"):
+            hostfiles.apply(self.app, self.address)
+        self.assertEqual(installed.read_bytes(), before)
+        with self.assertRaisesRegex(DataError, "IOS-999"):
+            codexhooks.configure(self.app, TUG)
+        self.assertFalse((self.app / codexhooks.FILE).exists())
+
     def test_first_run_writes_the_instruction_file_and_the_hook_and_git_sees_nothing(self):
         report = self.apply()
         self.assertEqual((report.written, report.settings_changed, report.problems), ((".claude/rules/tugboat.md", ".claude/skills/tug-acceptance-report/SKILL.md", ".claude/skills/tug-analyse-code/SKILL.md", ".claude/skills/tug-analyse-code/investigation-v1.md", ".claude/skills/tug-bootstrap/SKILL.md", ".claude/skills/tug-bootstrap/assets/report.md", ".claude/skills/tug-bootstrap/assets/review.html", ".claude/skills/tug-bootstrap/discovery.md", ".claude/skills/tug-bootstrap/proposals.md", ".claude/skills/tug-bootstrap/rendering.md", ".claude/skills/tug-bug-learning/SKILL.md", ".claude/skills/tug-capture-notes/SKILL.md", ".claude/skills/tug-change-log/SKILL.md", ".claude/skills/tug-checkpoint/SKILL.md", ".claude/skills/tug-criteria-source/SKILL.md", ".claude/skills/tug-decision-record/SKILL.md", ".claude/skills/tug-feedback/SKILL.md", ".claude/skills/tug-inversion-report/SKILL.md", ".claude/skills/tug-options/SKILL.md", ".claude/skills/tug-pick-story/SKILL.md", ".claude/skills/tug-post-comment/SKILL.md", ".claude/skills/tug-pr-status/SKILL.md", ".claude/skills/tug-qa-pack/SKILL.md", ".claude/skills/tug-setup-check/SKILL.md", ".claude/skills/tug-setup-check/fields.md", ".claude/skills/tug-setup-check/host.md", ".claude/skills/tug-setup-check/tracker.md", ".claude/skills/tug-story-ready/SKILL.md", ".claude/skills/tug-story-ready/assessment.md", ".claude/skills/tug-story-ready/planning.md", ".claude/skills/tug-story-ready/related-bugs.md", ".claude/skills/tug-story-report/SKILL.md", ".claude/skills/tug-story-report/changes.md", ".claude/skills/tug-story-report/discussion.md", ".claude/skills/tug-story-report/inputs.md", ".claude/skills/tug-story-report/progress.md", ".claude/skills/tug-story-report/release.md", ".claude/skills/tug-story-report/sprint.md", ".claude/skills/tug-story-report/standup.md", ".claude/skills/tug-suggest-rule/SKILL.md", ".claude/skills/tug-visual-record/SKILL.md"), True, ()))
@@ -145,7 +194,7 @@ class GenerateTests(HostCase):
         self.assertEqual(sorted(path.name for path in (self.app / ".claude/skills").iterdir()), ["tug-acceptance-report", "tug-analyse-code", "tug-bootstrap", "tug-bug-learning", "tug-capture-notes", "tug-change-log", "tug-checkpoint", "tug-criteria-source", "tug-decision-record", "tug-feedback", "tug-inversion-report", "tug-options", "tug-pick-story", "tug-post-comment", "tug-pr-status", "tug-qa-pack", "tug-setup-check", "tug-story-ready", "tug-story-report", "tug-suggest-rule", "tug-visual-record"])
         self.assertFalse((self.app / ".claude/agents").exists())
         self.assertTrue((self.app / ".claude/rules/tugboat.md").is_file())
-        self.assertEqual(apprepo.excluded_patterns(self.app), ["/.tugboat/", "/.claude/rules/tugboat.md", "/.claude/skills/tug-acceptance-report/", "/.claude/skills/tug-analyse-code/", "/.claude/skills/tug-bootstrap/", "/.claude/skills/tug-bug-learning/", "/.claude/skills/tug-capture-notes/", "/.claude/skills/tug-change-log/", "/.claude/skills/tug-checkpoint/", "/.claude/skills/tug-criteria-source/", "/.claude/skills/tug-decision-record/", "/.claude/skills/tug-feedback/", "/.claude/skills/tug-inversion-report/", "/.claude/skills/tug-options/", "/.claude/skills/tug-pick-story/", "/.claude/skills/tug-post-comment/", "/.claude/skills/tug-pr-status/", "/.claude/skills/tug-qa-pack/", "/.claude/skills/tug-setup-check/", "/.claude/skills/tug-story-ready/", "/.claude/skills/tug-story-report/", "/.claude/skills/tug-suggest-rule/", "/.claude/skills/tug-visual-record/", "/.claude/settings.local.json"])
+        self.assertEqual(apprepo.excluded_patterns(self.app), [*apprepo.LOCAL_EXCLUDES, "/.claude/rules/tugboat.md", "/.claude/skills/tug-acceptance-report/", "/.claude/skills/tug-analyse-code/", "/.claude/skills/tug-bootstrap/", "/.claude/skills/tug-bug-learning/", "/.claude/skills/tug-capture-notes/", "/.claude/skills/tug-change-log/", "/.claude/skills/tug-checkpoint/", "/.claude/skills/tug-criteria-source/", "/.claude/skills/tug-decision-record/", "/.claude/skills/tug-feedback/", "/.claude/skills/tug-inversion-report/", "/.claude/skills/tug-options/", "/.claude/skills/tug-pick-story/", "/.claude/skills/tug-post-comment/", "/.claude/skills/tug-pr-status/", "/.claude/skills/tug-qa-pack/", "/.claude/skills/tug-setup-check/", "/.claude/skills/tug-story-ready/", "/.claude/skills/tug-story-report/", "/.claude/skills/tug-suggest-rule/", "/.claude/skills/tug-visual-record/", "/.claude/settings.local.json"])
 
     def test_the_skill_that_ships_with_the_tool_is_installed_and_a_team_skill_of_that_name_replaces_it(self):
         self.apply()

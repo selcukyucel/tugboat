@@ -46,6 +46,16 @@ class CopyCase(SyncCase):
 
 
 class RefreshTests(CopyCase):
+    def test_layer_manifest_stops_legacy_refresh_before_writes(self):
+        self.refresh()
+        before = {path: path.read_bytes() for path in (self.app / ".tugboat").rglob("*") if path.is_file()}
+        patterns = apprepo.excluded_patterns(self.app)
+        self.push("tugboat-layer.json", '{"schema":"tug.layer/99"}')
+        with self.assertRaisesRegex(TugError, "tugboat-layer.json"):
+            self.refresh()
+        self.assertEqual(apprepo.excluded_patterns(self.app), patterns)
+        self.assertEqual(before, {path: path.read_bytes() for path in (self.app / ".tugboat").rglob("*") if path.is_file()})
+
     def test_first_refresh_writes_the_copy_and_git_does_not_see_it(self):
         report = self.refresh()
         self.assertEqual((report.refreshed, report.reason, report.files), (True, "this repo had no copy yet", 3))

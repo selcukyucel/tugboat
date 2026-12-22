@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from tugboat import agentdefs, aitools, aiuse, apprepo, decisions, detect, estate, formats, frontmatter, knowledge, permissions, profile, releases, rules, settingsmerge, teamcopy
-from tugboat import promptcontracts, workflows
+from tugboat import promptcontracts, team_repo, workflows
 from tugboat.address import TeamRepoAddress
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git
@@ -245,11 +245,10 @@ def _skill_units(copy: Path, problems: list[str], rejected: set[str], adopted: s
         try:
             if skill.is_symlink() or (skill / "SKILL.md").is_symlink():
                 raise DataError("replace the symbolic link with a regular skill file")
-            text = (skill / "SKILL.md").read_text(encoding="utf-8")
-            fields, body = frontmatter.parse(text)
+            fields, body = team_repo.read_markdown(skill / "SKILL.md")
             if formats.validate_skill_header(fields)["name"] != skill.name:
                 raise DataError("its name does not match its folder")
-            wanted = formats.skill_platforms(text)
+            wanted = formats.skill_platforms(frontmatter.render(fields, body))
             if "contract_version" in fields:
                 wanted = formats.platforms_of_rules(promptcontracts.rule_ids(fields))
             if platform in formats.PLATFORMS and wanted and platform not in wanted:
@@ -453,6 +452,10 @@ def _prune_empty(folder: Path, stop: Path) -> None:
 
 def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = None) -> HostReport:
     """Bring the generated files in line with the copy. A second run with nothing new writes nothing."""
+    from tugboat.layers import check_legacy_install, check_team_references
+
+    check_legacy_install(repo)
+    check_team_references(teamcopy.copy_path(repo))
     units, problems, entry = _plan(repo, address)
     platform = entry["platform"] if entry else None
     before = read_manifest(repo)
@@ -463,7 +466,7 @@ def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = Non
               and path not in unsafe and (repo / path).is_file() and hashlib.sha256((repo / path).read_bytes()).hexdigest() != digest}
 
     accepted: dict[str, bytes] = {}
-    excludes = [f"/{apprepo.LOCAL_FOLDER}/"]
+    excludes = []
     for unit in units:
         blocked = [path for path in unit.files if path in tracked]
         conflicts = [path for path in unit.files if path in unsafe or path in edited]
@@ -499,7 +502,7 @@ def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = Non
             removed.append(path)
 
     # What is protected in this repo: the team repo's list, and every file Tugboat generates here.
-    generated = [pattern.strip("/") for pattern in excludes[1:]]
+    generated = [pattern.strip("/") for pattern in excludes]
     compiled = permissions.compile_for(repo, platform, generated, settingsmerge.SETTINGS_FILE, entry["default_branch"] if entry else None)
     ask_rules = permissions.claude_ask_rules(repo, compiled)
     if ask_rules is None:
@@ -510,7 +513,7 @@ def apply(repo: Path, address: TeamRepoAddress, *, tug_command: str | None = Non
         problems.append(merge.problem)
     elif settingsmerge.installed_hooks(repo) or settingsmerge.read_owned_rules(repo):
         excludes.append(f"/{settingsmerge.SETTINGS_FILE}")
-    apprepo.set_excluded_patterns(repo, excludes)
+    apprepo.set_excluded_patterns(repo, [*apprepo.LOCAL_EXCLUDES, *excludes])
 
     manifest = {path: hashlib.sha256(content).hexdigest() for path, content in sorted(accepted.items())}
     if manifest != before or not (apprepo.local_folder(repo) / MANIFEST_FILE).exists():

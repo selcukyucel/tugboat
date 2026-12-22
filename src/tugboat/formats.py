@@ -516,6 +516,14 @@ def validate_decision(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
 REVIEW_ROLES = ("reviewer", "acceptance-verifier", "security-reviewer")
 
 
+def agent_rule_ids(value: object) -> list[str]:
+    rules = [
+        validate_rule_id(item, "agent definition rules item")
+        for item in require_list(value, "agent definition rules", maximum=200)
+    ]
+    return require_unique(rules, "agent definition rules")
+
+
 def validate_agent(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
     """agents/<name>.md: one approved agent definition."""
     label = "agent definition"
@@ -528,15 +536,11 @@ def validate_agent(fields: Mapping[str, Any], body: str) -> dict[str, Any]:
         tools.append(tool)
     if fields["name"] in REVIEW_ROLES and set(tools) - {"Read", "Grep", "Glob"}:
         raise DataError("review agents can only use Read, Grep and Glob")
-    rules = [
-        validate_rule_id(item, "agent definition rules item")
-        for item in require_list(fields["rules"], "agent definition rules", maximum=200)
-    ]
     return {
         "name": validate_slug(fields["name"], "agent definition name", 60),
         "description": require_text(fields["description"], "agent definition description", 300),
         "tools": require_unique(tools, "agent definition tools"),
-        "rules": require_unique(rules, "agent definition rules"),
+        "rules": agent_rule_ids(fields["rules"]),
         "text": _body(body, "agent definition"),
     }
 
