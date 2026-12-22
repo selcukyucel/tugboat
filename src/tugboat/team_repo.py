@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable, Iterator
 from importlib import resources
 from importlib.resources.abc import Traversable
@@ -357,6 +358,15 @@ def starter_layout() -> dict[str, str]:
     return {path: item.read_text(encoding="utf-8").replace("{{TUG_TAG}}", tag) for path, item in _starter_files(source)}
 
 
+def _has_guide_link(readme: str) -> bool:
+    """Look for a direct Markdown link outside code examples and comments."""
+    text = formats.outside_code_fences(readme)
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+    text = re.sub(r"(?<!`)(`++).*?(?<!`)\1(?!`)", " ", text, flags=re.S)
+    link = re.compile(rf"(?<![!\\])\[[^\[\]\n]+\]\((?:\./)?{re.escape(GUIDE)}(?:#[^)\s]+)?\)")
+    return any(link.search(line) for line in text.splitlines() if not line.startswith(("    ", "\t")))
+
+
 def guide_changes(tree: Path) -> dict[str, bytes]:
     """Prepare only the two documentation changes from the fresh proposal worktree."""
     root = tree / "README.md"
@@ -371,12 +381,12 @@ def guide_changes(tree: Path) -> dict[str, bytes]:
         raise TugError("The team README is not a regular Markdown file within the size limit.")
     original = root.read_bytes() if root.exists() else b""
     try:
-        original.decode("utf-8")
+        readme = original.decode("utf-8")
     except UnicodeDecodeError as error:
         raise TugError("The team README is not UTF-8. Nothing was proposed.") from error
     files = starter_layout()
     changes = {GUIDE: files[GUIDE].encode()}
-    if f"]({GUIDE})".encode() not in original:
+    if not _has_guide_link(readme):
         link = next(line for line in files["README.md"].splitlines() if f"]({GUIDE})" in line)
         changes["README.md"] = original + (b"\n\n" if original else b"") + link.encode() + b"\n"
     if any(len(data) > MAX_MARKDOWN_BYTES for data in changes.values()):

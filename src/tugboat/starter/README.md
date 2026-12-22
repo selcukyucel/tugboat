@@ -1,6 +1,6 @@
 # Team repo
 
-**[Start here](onboarding/README.md)** — Choose an activity or explore an example in your browser.
+**[Start here](onboarding/README.md)** — Join this project or explore an example in your browser.
 
 This repo is the shared ground for one project that builds with AI coding agents.
 It holds the project's rules, permissions, knowledge, and decisions. [Tugboat](https://github.com/selcukyucel/tugboat) syncs it to every developer's machine at the start of each agent session.

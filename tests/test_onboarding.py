@@ -127,6 +127,9 @@ class ReaderTests(InitCase):
                 out = self.ok(self.tmp, answers=[activity, "none"])
                 self.assertIn("Example only", out)
                 self.assertIn("Start here", out)
+                guide = "https://github.com/selcukyucel/tugboat/blob/main/src/tugboat/starter/onboarding/README.md"
+                self.assertIn(f"{guide}#{activity}", out)
+                self.assertIn(f"{guide}#choose-a-setup", out)
                 self.assertNotIn("Connect a coding tool", out)
             code, _, err = self.init(self.tmp, answers=["developer"])
             self.assertEqual(code, 1)
@@ -190,6 +193,16 @@ class ReaderTests(InitCase):
 
 
 class GuideTests(InitCase):
+    def test_developer_steps_match_join_menu(self):
+        guide = (self.work / team_repo.GUIDE).read_text()
+        developer = guide.split("## Developer")[1].split("## Explore")[0]
+        out = self.ok(self.ios, answers=["developer", "join", "checkout"])
+        for label in (onboarding.ACTIVITIES["developer"], "How will you use Tugboat?",
+                      dict(onboarding.ENVIRONMENTS)["join"], "Connect to an existing Team repository"):
+            self.assertIn(label, out)
+            self.assertIn(f"**{label}**", developer)
+        self.assertTrue(self.untouched(self.ios))
+
     def test_new_team_has_working_role_links_and_no_private_report_data(self):
         text = (self.work / team_repo.GUIDE).read_text()
         self.assertIn("](onboarding/README.md)", (self.work / "README.md").read_text())
@@ -207,7 +220,7 @@ class GuideTests(InitCase):
 
     def test_existing_team_has_to_confirm_and_merge_a_separate_proposal(self):
         (self.work / team_repo.GUIDE).unlink()
-        original = "# Current project\n\nKeep our private links.\n"
+        original = "# Current project\n\nKeep our private links.\n\nExample: `[Start here](onboarding/README.md)`\n"
         before = self.push("README.md", original)
         command = ["team", "guide", "--propose", "--team-repo", TEAM]
         self.assertEqual(self.tug(self.tmp, *command)[0], 1)
@@ -217,12 +230,36 @@ class GuideTests(InitCase):
         self.assertEqual((code, err), (0, ""), out)
         branch, = self.proposals()
         self.assertEqual(self.git(self.remote, "rev-parse", "main"), before)
-        self.assertTrue(self.git(self.remote, "show", branch + ":README.md").startswith(original))
+        proposed = self.git(self.remote, "show", branch + ":README.md")
+        self.assertTrue(proposed.startswith(original))
+        self.assertIn("**[Start here](onboarding/README.md)**", proposed[len(original):])
         self.assertEqual(self.git(self.remote, "diff", "--name-only", "main", branch).splitlines(),
                          ["README.md", team_repo.GUIDE])
+        template = team_repo.starter_layout()[team_repo.GUIDE]
+        self.assertEqual(self.git(self.remote, "show", branch + ":" + team_repo.GUIDE), template.strip())
         self.merge()
+        custom = template.replace("No story linked yet | —", "[Our story](https://example.org/42) | 2026-12-19")
+        self.assertNotEqual(custom, template)
+        revision = self.push(team_repo.GUIDE, custom)
         self.assertEqual(self.tug(self.tmp, *command, answers=["y"])[0], 1)
+        self.assertEqual(self.git(self.remote, "rev-parse", "main"), revision)
+        self.assertEqual(self.git(self.remote, "show", "main:" + team_repo.GUIDE), custom.strip())
         self.assertEqual(self.proposals(), [branch])
+
+    def test_guide_proposal_distinguishes_examples_from_navigation(self):
+        (self.work / team_repo.GUIDE).unlink()
+        link = "[Our guide](onboarding/README.md)"
+        for example in (f"`{link}`", f"``example ` {link}``", f"```md\n{link}\n```", f"~~~\n{link}\n~~~",
+                        f"    {link}", f"<!-- {link} -->", f"!{link}", f"\\{link}"):
+            with self.subTest(example=example):
+                original = f"# Team\n\n{example}\n".encode()
+                readme = self.work / "README.md"
+                readme.write_bytes(original)
+                proposal = team_repo.guide_changes(self.work)["README.md"]
+                self.assertTrue(proposal.startswith(original))
+                self.assertIn(b"**[Start here](onboarding/README.md)**", proposal[len(original):])
+                readme.write_bytes(original + f"\nSee `tug` and {link}.\n".encode())
+                self.assertNotIn("README.md", team_repo.guide_changes(self.work))
 
     def test_guide_mode_never_overwrites_other_material(self):
         with self.assertRaises(TugError):

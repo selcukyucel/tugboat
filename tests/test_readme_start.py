@@ -35,15 +35,28 @@ class ReadmeStartTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             team = Path(folder) / "team"
             team_repo.new_team_repo(team)
-            guide = team / team_repo.GUIDE
-            self.assertIn(f"{REPOSITORY}#set-up", markdown(guide))
-            self.assertLessEqual(set(onboarding.ACTIVITIES), anchors(guide))
-            for page in (README, ROOT / "docs/layered-setup.md", team / "README.md", guide):
+            existing = Path(folder) / "existing"
+            existing.mkdir()
+            (existing / "README.md").write_text("# Existing project\n")
+            for name, data in team_repo.guide_changes(existing).items():
+                (existing / name).parent.mkdir(exist_ok=True)
+                (existing / name).write_bytes(data)
+            source = ROOT / "src/tugboat/starter"
+            pages = [README, ROOT / "docs/layered-setup.md"]
+            for tree in (source, team, existing):
+                guide = tree / team_repo.GUIDE
+                self.assertIn(f"]({team_repo.GUIDE})", markdown(tree / "README.md"))
+                self.assertEqual(guide.read_bytes(), (source / team_repo.GUIDE).read_bytes())
+                self.assertIn(f"{REPOSITORY}#set-up", markdown(guide))
+                self.assertLessEqual(set(onboarding.ACTIVITIES), anchors(guide))
+                pages.extend([tree / "README.md", guide])
+            for page in pages:
                 for link in re.findall(r"\]\(([^)]+)\)", markdown(page)):
-                    with self.subTest(page=page.name, link=link):
+                    with self.subTest(page=page, link=link):
                         if link.startswith(REPOSITORY + "#"):
-                            link = link.removeprefix(REPOSITORY)
                             target = README
+                        elif link.startswith(REPOSITORY + "/blob/main/"):
+                            target = ROOT / unquote(urlsplit(link.removeprefix(REPOSITORY + "/blob/main/")).path)
                         else:
                             url = urlsplit(link)
                             if url.scheme or url.netloc:
@@ -53,6 +66,28 @@ class ReadmeStartTests(unittest.TestCase):
                         fragment = unquote(urlsplit(link).fragment)
                         if fragment:
                             self.assertIn(fragment, anchors(target))
+
+    def test_public_guide_routes(self):
+        path = "src/tugboat/starter/" + team_repo.GUIDE
+        self.assertIn(f"]({path}#choose-a-setup)", markdown(README))
+        guide = markdown(ROOT / path)
+        opening, join = guide.split("## Join or resume this project")
+        self.assertLess(opening.index("(#join-or-resume-this-project)"), opening.index("(#choose-a-setup)"))
+        for activity in onboarding.ACTIVITIES:
+            self.assertIn(f"](#{activity})", opening)
+        join, choices = join.split("## Choose a setup")
+        for step in ("tug init --check", "tug init --resume", "organiser", "approved summary", "private"):
+            self.assertIn(step, join)
+        rows = choices.split("## Team links")[0].splitlines()
+        routes = {"start-without-a-team": ("Core", "0"), "add-project-guidance": ("Project", "0"),
+                  "attach-or-change-a-shared-source": ("Team", "1"), "use-organisation-without-team": ("Organisation", "1")}
+        for anchor, (setup, count) in routes.items():
+            row, = [line for line in rows if f"#{anchor})" in line]
+            _, need, minimum, extra, link, _ = row.split("|")
+            self.assertTrue(need.strip())
+            self.assertIn(setup, minimum)
+            self.assertTrue(extra.strip().startswith(count))
+            self.assertIn(f"]({REPOSITORY}", link)
 
     def test_chooser_precedes_team_setup(self):
         text = README.read_text(encoding="utf-8")

@@ -7,6 +7,8 @@ Start in one Git repository. Add shared product knowledge or organisation standa
 
 ## Choose a starting point
 
+No Team repository? [Compare setups in your browser](src/tugboat/starter/onboarding/README.md#choose-a-setup) or [explore CHECKOUT-42](src/tugboat/starter/onboarding/README.md#explore).
+
 Core comes with Tugboat. The count excludes your application repository.
 
 | Your work | Extra repositories | What stays local | Next step |
@@ -164,6 +166,14 @@ New team repositories include the guide. Existing teams can review a proposed ad
 
 Tugboat preserves the existing README text and adds a **Start here** link.
 It refuses to replace an existing guide. It never imports private stories, evidence or task records into the guide.
+
+**If your team already has a guide**, update it manually.
+
+1. Compare `onboarding/README.md` with the [current template](src/tugboat/starter/onboarding/README.md) or the output of `tug team guide`.
+2. Copy the new navigation and relevant sections into your guide on a review branch.
+3. Keep custom instructions, activity headings, team links and their original review dates.
+4. Check the links in the branch preview.
+5. Open a pull request for team review.
 
 ## Requirements
 
