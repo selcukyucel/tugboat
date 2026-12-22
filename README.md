@@ -9,22 +9,31 @@ Start in one Git repository. Add shared product knowledge or organisation standa
 
 No Team repository? [Compare setups in your browser](src/tugboat/starter/onboarding/README.md#choose-a-setup) or [explore the fictional CHECKOUT-42 story](src/tugboat/starter/onboarding/README.md#explore).
 
+**Interactive setup on [main](docs/layered-setup.md#try-the-guided-menus).** In a fresh checkout, run `tug init` in a terminal to see **What do you want to do first?**
+Select **Develop a change**, even if you work alone. Under **How will you use Tugboat?**, choose the answer that fits your work.
+Select **Explore the project** from the first menu to read instead.
+Activities and professional roles personalise guidance. They grant no permissions.
+
 Core comes with Tugboat. The count excludes your application repository.
 
-| Your work | Extra repositories | What stays local | Next step |
+| Your answer | Extra repositories | What stays local | Next step |
 | --- | --- | --- | --- |
-| Work independently | 0 | Tool files, task history and reports | [Start with Core](#start-without-a-team) |
-| Share one application | 0 | Tool files and task history | [Add Project guidance](docs/layered-setup.md#add-project-guidance) |
-| Share product knowledge across repositories | 1 Team, or 2 with a required parent Organisation | Source cache, tool files and task history | [Connect an approved Team source](docs/layered-setup.md#attach-or-change-a-shared-source) |
-| Apply organisation standards without Team | 1 Organisation | Source cache, tool files and task history | [Connect Organisation alone](docs/layered-setup.md#use-organisation-without-team) |
-| Join an existing project | 0–2, as configured | Each developer’s tool settings and hook trust | [Check the existing setup](#join-an-existing-project) |
-| Explore without installing anything | 0 | No checkout or local setup required | [Try the fictional checkout walkthrough](src/tugboat/starter/onboarding/README.md#explore) |
+| I work independently. | 0 | Tool files, task history and reports | [Start with Core](#start-without-a-team) |
+| We share one application repository. | 0 | Tool files and task history | [Add Project guidance](docs/layered-setup.md#add-project-guidance) |
+| We share guidance across several repositories. | 1 Team, or 2 with a required parent Organisation | Source cache, tool files and task history | [Connect an approved Team source](docs/layered-setup.md#attach-or-change-a-shared-source) |
+| We manage standards across multiple teams. | 1 Organisation | Source cache, tool files and task history | [Connect Organisation alone](docs/layered-setup.md#use-organisation-without-team) |
+| I am joining a project that already uses Tugboat. | 0–2, as configured | Each developer’s tool settings and hook trust | [Check the existing setup](#join-an-existing-project) |
+| I just want to explore. | 0 | No checkout or local setup required | [Try the fictional checkout walkthrough](src/tugboat/starter/onboarding/README.md#explore) |
 
 Project guidance travels with the application code in Git. You can use Organisation without Team.
 Shared sources require [independent approval](docs/team-repo-contract.md#application-configuration-lock).
 Publishing signed records, shared approvals and handover between machines require [Team services](#team-installation), permissions and a trusted signer.
 
-**First offline check.** [Install Tugboat](#set-up) on macOS with Git before going offline.
+For offline setup, select **Start locally** or **Keep project guidance in this repository**.
+Review the files before typing `y`. Press Enter to cancel at the installation prompt.
+After installation, look for `Ready. Configuration`.
+
+**First offline check with v0.93.0.** [Install Tugboat](#set-up) on macOS with Git before going offline.
 In a fresh application Git checkout, run these commands.
 
 ```sh
@@ -35,10 +44,7 @@ tug init --check
 Look for `Ready. Configuration` and `Host files verified`. This check cannot confirm that a coding tool runs hooks.
 No Git remote, tracker, signing key or coding tool login is required.
 
-**Interactive setup.** In a fresh checkout, run `tug init` in a terminal to see **What do you want to do first?**
-In v0.93.0, **Develop a change** starts Team setup. **Explore the project** opens the reading path.
-The [guided source choices on main](docs/layered-setup.md#start-in-a-fresh-checkout) require a newer build.
-
+In v0.93.0, **Develop a change** starts Team setup.
 After the offline quick start, `tug init` still opens the activity menu in v0.93.0.
 On `main`, it reports the existing configuration and suggests the next step.
 Use `tug init --check` to verify the installation on either version.
@@ -88,7 +94,7 @@ Run `tug setup layers --check` for an offline check without changes.
 
 Open the application checkout on the project branch.
 
-- If it contains `.tugboat/tugboat.lock`, run `tug init --check`. Follow [existing checkout setup](docs/layered-setup.md#open-an-existing-checkout) for missing files or approvals.
+- If it contains `.tugboat/tugboat.lock`, run `tug init` on the guided version or `tug init --check` on v0.93.0. Follow [existing checkout setup](docs/layered-setup.md#open-an-existing-checkout) for missing files or approvals.
 - For an existing Team profile, follow [Team installation](#team-installation).
 
 Keep the project’s selected sources. Review [migration and rollback](docs/layered-setup.md#migrate-an-existing-team-installation) before changing an existing Team installation.
@@ -113,7 +119,8 @@ Each service controls access. Reading the guide grants no approval rights.
 ### Choose an activity in Terminal
 
 In a fresh checkout, run `tug init` for the activity menu.
-Select **Develop a change** for Team installation or **Explore the project** to read.
+On `main`, select **Develop a change** to [choose a setup](#choose-a-starting-point).
+Select **Explore the project** to read the guide.
 If Tugboat reports an existing configuration, follow the [existing checkout instructions](docs/layered-setup.md#open-an-existing-checkout).
 For a reading activity, you can run the command outside a Git checkout.
 Supply the team address with `tug init --team-repo git@github.com:owner/team.git` if needed.

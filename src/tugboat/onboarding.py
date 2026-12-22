@@ -157,6 +157,9 @@ def choose(start: str | os.PathLike[str], team: str | None, *, installed: bool =
     suggested = [prefs.activity, *prefs.roles] if prefs else []
     order = dict.fromkeys([*suggested, *ACTIVITIES])
     print(f"Welcome to {address.slug}." if address else "Welcome to Tugboat.")
+    print("Activities and professional roles personalise guidance. They grant no permissions.")
+    if in_app and not installed and not team:
+        print("Choose Develop a change to compare setups, even if you work alone.")
     options = [(key, ACTIVITIES[key]) for key in order]
     default = prefs.activity if prefs else ("developer" if in_app else "explore")
     if installed:

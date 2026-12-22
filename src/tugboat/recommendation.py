@@ -88,7 +88,8 @@ def describe(selected: frozenset[Role], *, provisioned: bool = False, custom: bo
 
 def _next_steps(selected: frozenset[Role]) -> None:
     if selected & SHARED:
-        print("Connect approved sources — " + GUIDE + "#attach-or-change-a-shared-source")
+        section = "#attach-or-change-a-shared-source" if Role.TEAM in selected else "#use-organisation-without-team"
+        print("Connect approved sources — " + GUIDE + section)
         print("Prepare a new shared repository with tugboat-layer.json — " + SOURCE_GUIDE)
         print("Replace each URL placeholder with the approved repository address before running the preview.")
     if Role.PROJECT in selected:
@@ -122,6 +123,8 @@ def review(start: str | os.PathLike[str], environment: str,
             return selected
         if action == "continue":
             initstate.require_fresh(start, allow_approval=bool(selected & SHARED))
+            if selected & SHARED and not provisioned:
+                print("After approval, run tug init again and select the same answer to preview the approved setup.")
             _next_steps(selected)
             return "done"
         if action == "change":

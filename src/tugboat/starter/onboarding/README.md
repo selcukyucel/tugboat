@@ -6,6 +6,7 @@
 
 You only need a browser to read the fictional CHECKOUT-42 example.
 You can try every activity without installing tools, signing in to a tracker or requesting permissions.
+Activities and professional roles personalise guidance. They grant no permissions.
 Bookmark an activity to return later.
 
 | I want to… | Start with |
@@ -32,25 +33,29 @@ For an existing Team profile without a lock file, follow the [Developer steps](#
 
 If the checkout contains `.tugboat/tugboat.lock`, keep the selected sources and follow these steps.
 
-1. Run `tug init --check` in the application folder with [Tugboat installed](https://github.com/selcukyucel/tugboat#set-up).
+1. With [Tugboat installed](https://github.com/selcukyucel/tugboat#set-up), run `tug init` in the application folder on the guided version. On v0.93.0, run `tug init --check`.
 2. Follow the [checkout instructions](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#open-an-existing-checkout) to verify source approvals.
-3. If local files are missing or setup stopped, run `tug init --resume`.
-4. Run `tug init --check` again.
+3. If instructed, run `tug init --resume` to install local tool files and hooks from the lock.
+4. Run `tug init --check` to verify the installation.
 
 ## Choose a setup
 
 Starting a new project? Choose what you need to share.
+In the guided version of `tug init`, select **Develop a change** and answer **How will you use Tugboat?**
 Each option starts with Tugboat's built-in rules (Core) and your application in Git.
 The counts exclude the application repository.
 
-| What do you need? | Minimum setup | Extra repositories | Next step |
+| Your answer | Minimum setup | Extra repositories | Next step |
 | --- | --- | --- | --- |
-| Work alone | Core only | 0 | [Start locally](https://github.com/selcukyucel/tugboat#start-without-a-team) |
-| Share guidance for one application | Core and Project files in the application | 0 | [Add Project guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#add-project-guidance) |
-| Share knowledge across repositories | Core and a Team repository | 1, or 2 if Team requires a parent Organisation | [Connect a Team](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#attach-or-change-a-shared-source) |
-| Apply organisation standards | Core and an Organisation repository without Team | 1 | [Connect an Organisation](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#use-organisation-without-team) |
+| I work independently. | Core only | 0 | [Start locally](https://github.com/selcukyucel/tugboat#start-without-a-team) |
+| We share one application repository. | Core and Project files in the application | 0 | [Add Project guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#add-project-guidance) |
+| We share guidance across several repositories. | Core and a Team repository | 1, or 2 if Team requires a parent Organisation | [Connect a Team](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#attach-or-change-a-shared-source) |
+| We manage standards across multiple teams. | Core and an Organisation repository without Team | 1 | [Connect an Organisation](https://github.com/selcukyucel/tugboat/blob/main/docs/layered-setup.md#use-organisation-without-team) |
 
 Each Team or Organisation source needs independent approval before use.
+Generated tool files, caches, settings and local task history stay on this machine.
+Publishing signed records, shared approvals and handover between machines require Team services, permissions and a trusted signer.
+Check tool approval and local hook trust separately.
 
 ## Team links
 
@@ -170,9 +175,9 @@ All choices and reports are on this page. Only the links marked **Real setup** l
 You need no installation, checkout, account, model or private data.
 The example runs no commands, collects no events and changes no tasks, settings, approvals or tracker records.
 
-- [Solo app](#fictional-solo-app) — You maintain one checkout app.
-- [Shared payment guidance](#fictional-team) — Two apps use the same payment terms.
-- [Mandatory review](#fictional-organisation) — An organisation requires a security review.
+- [Solo app](#fictional-solo-app) — I work independently. Project provides the app’s test command.
+- [Shared payment guidance](#fictional-team) — We share guidance across several repositories.
+- [Mandatory review](#fictional-organisation) — We manage standards across multiple teams.
 
 ### Fictional solo app
 

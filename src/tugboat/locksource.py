@@ -105,11 +105,19 @@ def _fetch(source: Trusted, target: Path) -> None:
         f"{source.current}:refs/tugboat/approved", cwd=target)
 
 
+_ACCOUNT_RECOVERY = (
+    "Sync checks GitHub access and can download approved revisions into a local cache. "
+    "It installs local tool files and hooks from the lock and updates local Git exclusions. "
+    "Tool approval and local hook trust are separate. "
+    "To proceed with network access, run tug sync. Then run tug init --check."
+)
+
+
 def prepare(source: Trusted, *, online: bool) -> None:
     """Only called for a declared identity, after checking the independent trust file."""
     denied = source.cache.parent / "access-denied"
     if source.account and not online and denied.exists():
-        raise DataError(f"{source.role}: access unavailable. Recheck access with tug sync online.")
+        raise DataError(f"{source.role}: access unavailable. {_ACCOUNT_RECOVERY}")
     if source.account and online:
         host, slug = source.identity.split("/", 1)
         base = source.cache.parent
@@ -141,8 +149,10 @@ def prepare(source: Trusted, *, online: bool) -> None:
             raise DataError(f"{source.role}: cannot verify access to {source.identity} at {source.current}. "
                             f"Check gh auth status for {source.account} and repository access.") from error
     if not source.cache.is_dir():
-        raise DataError(f"{source.role}: missing verified cache for {source.identity}. "
-                        "Run tug sync online or restore the trusted cache.")
+        recovery = _ACCOUNT_RECOVERY if source.account else (
+            "Ask the administrator to restore the trusted cache. Then run tug init again."
+        )
+        raise DataError(f"{source.role}: missing verified cache for {source.identity}. {recovery}")
     try:
         origin = parse_remote_url(git("config", "--local", "--get", "remote.origin.url", cwd=source.cache))
     except TugError as error:
