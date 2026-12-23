@@ -773,6 +773,16 @@ See [review findings on one page](docs/assessment-report.md) for counts, edits a
 
 Run `tug bootstrap gaps` to [find missing and stale guidance](docs/guidance-gaps.md) without changing anything.
 
+### Build Organisation guidance from existing standards
+
+1. Create the layer with `tug layer new organisation` and push it to `main`.
+2. List the applications, documents and owners in a private input file.
+3. Run `tug bootstrap organisation ~/organisation.json`, then repeat with the printed `--confirm TOKEN`.
+4. Submit the decision authority proposal first. After its merge, run the assessment again.
+
+A shared practice never becomes mandatory by itself. It needs a decision that the approved authority names.
+See [build guidance from existing standards](docs/organisation-bootstrap.md) for the input file, impact and rollback.
+
 ### Team review
 
 Use Tugboat 0.75.0 or later to share selected findings after preview.

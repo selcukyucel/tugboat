@@ -6,6 +6,7 @@ It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md
 Ask **How does bootstrap work?** for help without a scan.
 
 For a new Team, [compare one feature across application repositories](team-bootstrap.md) in Terminal.
+For an Organisation, [build guidance from existing standards](organisation-bootstrap.md) in Terminal.
 
 ## Start without code
 
