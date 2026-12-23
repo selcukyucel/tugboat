@@ -2399,6 +2399,17 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
 
     actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
     bootstrap_import.configure(actions.add_parser("import", help="review selected existing guidance and documents offline"))
+
+    team = actions.add_parser("team", help="compare a feature across local repositories for a new layered Team")
+    team.add_argument("spec", type=Path, metavar="FILE", help="private tug.team-bootstrap/1 comparison")
+    team.add_argument("--confirm", metavar="PLAN", help="authorise the exact offline workload shown by the preview")
+    team.add_argument("--limit", type=int, help="pause after this many new repositories")
+    choice = team.add_mutually_exclusive_group()
+    choice.add_argument("--resolve", metavar="FINDING=VARIANT", help="record a private resolution")
+    choice.add_argument("--delegate", metavar="FINDING=OWNER", help="leave a conflict open for an owner")
+    team.add_argument("--reason", help="why you resolved or delegated a conflict")
+    team.add_argument("--propose", action="append", metavar="TOKEN", default=[], help="save one reviewed local proposal, repeatable")
+
     export = actions.add_parser('export', help='export one finding as an unverified private proposal')
     export.add_argument('id', metavar='RUN')
     export.add_argument('--finding', required=True)

@@ -761,6 +761,9 @@ def accept_private(repo: Path, ctx: dict, folder: Path, key: str) -> None:
 
 def run(args: argparse.Namespace) -> int:
     action = args.action
+    if action == "team":
+        from tugboat import bootstrap_team
+        return bootstrap_team.run(args)
     repo = apprepo.find_app_repo(".")
     if action == "import":
         from tugboat import bootstrap_import

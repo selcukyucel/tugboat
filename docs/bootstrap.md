@@ -5,6 +5,8 @@ The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current age
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 Ask **How does bootstrap work?** for help without a scan.
 
+For a new Team, [compare one feature across application repositories](team-bootstrap.md) in Terminal.
+
 ## Private discovery before Team setup
 
 The Terminal scanner supports Core alone and Core with Project, including checkouts without an origin remote.
