@@ -8,6 +8,7 @@ pin: those stay with the Organisation owner and each application.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import shutil
@@ -18,6 +19,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from tugboat import (
+    aitools,
     apprepo,
     bootstrap,
     detect,
@@ -54,13 +56,14 @@ class Candidate:
     files: dict[str, bytes]
     findings: tuple
     token: str
+    impact: tuple[dict, ...] = ()  # when this proposal merges on its own
 
 
 @dataclass(frozen=True)
 class Prepared:
     candidates: tuple[Candidate, ...]
     held: dict[str, str]  # topic key: why nothing is proposed
-    impact: tuple[dict, ...]
+    combined: tuple[dict, ...] = ()  # when guidance and access both merge
 
 
 # --------------------------------------------------------------------- files
@@ -101,9 +104,7 @@ def _policy(finding) -> tuple[str, bytes]:
         return assessment.POLICIES[name], _markdown(dict(title=finding.topic["title"], status="adopted"),
                                                     variant["content"])
     if name == "ai-tools":
-        data = dict(schema=formats.AI_TOOLS_SCHEMA,
-                    agent_tools=[dict(id=item, name=observed.NAMES[item]) for item in variant["tools"]],
-                    models=[], mcp_servers=[])
+        data = variant["register"]
     elif name == "protected-paths":
         data = dict(schema=formats.PROTECTED_PATHS_SCHEMA, paths=variant["paths"])
     else:
@@ -224,18 +225,32 @@ def prepare(spec: dict, target, apps: list, findings: list, token: str) -> Prepa
     for kind, files, chosen in ((AUTHORITY, _authority(spec, target, documents), findings),
                                 (GUIDANCE, guidance, used[GUIDANCE]), (ACCESS, access, used[ACCESS])):
         if files:
+            impact = () if kind == AUTHORITY else tuple(simulate(target, files, apps))
             candidates.append(Candidate(kind, files, tuple(chosen), source.digest(
-                [token, kind, {name: raw.decode() for name, raw in files.items()}])[:24]))
-    impact = tuple(simulate(target, {**guidance, **access}, apps)) if guidance or access else ()
-    return Prepared(tuple(candidates), held, impact)
+                [token, kind, {name: raw.decode() for name, raw in files.items()}])[:24], impact))
+    combined = tuple(simulate(target, {**guidance, **access}, apps)) if guidance and access else ()
+    return Prepared(tuple(candidates), held, combined)
 
 
 # ---------------------------------------------------------------- simulation
 
 
+def _approved_ids(policies: dict, group: str) -> list[str] | None:
+    """The IDs that every source with a list allows. None when no source has one."""
+    found = None
+    for files in policies.values():
+        if aitools.FILE in files:
+            register = formats.validate_ai_tools(parse_json(files[aitools.FILE].decode()))
+            if ids := {entry["id"] for entry in register[group]}:
+                found = ids if found is None else found & ids
+    return None if found is None else sorted(found)
+
+
 def _hosts(policies: dict) -> set[str]:
-    return {host for host in observed.SURFACES
-            if guideaccess.policies(policies, host, shared=bool(policies)).allowed}
+    """The coding tools that could be used by a session with an approved model and no MCP server."""
+    models = _approved_ids(policies, "models")
+    return {host for host in observed.SURFACES if guideaccess.policies(
+        policies, host, shared=bool(policies), model=models[0] if models else None, mcp=()).allowed}
 
 
 def _shared_files(files: dict[str, bytes]) -> dict[str, bytes]:
@@ -258,7 +273,7 @@ def simulate(target, files: dict[str, bytes], apps: list) -> list[dict]:
     found = []
     for app in apps:
         row = dict(app=app.repo, shared=app.selection["shared"], unknown="", blocked="", mandatory=[], overridden=[],
-                   hosts=[], protected=[], connected=False, no_policy=False, pin="")
+                   hosts=[], protected=[], connected=False, no_policy=False, limits={}, pin="")
         found.append(row)
         if not app.available:
             row["unknown"] = "Unreadable. The effect is unknown."
@@ -279,6 +294,9 @@ def simulate(target, files: dict[str, bytes], apps: list) -> list[dict]:
         row["no_policy"] = assessment.POLICIES["ai-use"] not in policy_files
         newly = dict(current, organisation=policy_files)
         row["hosts"] = sorted(_hosts(current) - _hosts(newly))
+        for group in ("models", "mcp_servers"):
+            if (approved := _approved_ids(newly, group)) != _approved_ids(current, group) and approved is not None:
+                row["limits"][group] = approved
         try:
             snapshot = resolution.resolve(stack, platform=app.selection["platform"], repo=app.repo)
         except DataError as error:
@@ -319,6 +337,10 @@ def _impact_lines(impact, *, private_names: bool) -> list[str]:
         if row["hosts"]:
             cause = ", because this Organisation has no adopted AI use policy" if row["no_policy"] else ""
             effects.append("Newly blocked coding tools: " + ", ".join(row["hosts"]) + cause)
+        for group, ids in row["limits"].items():
+            label = "models" if group == "models" else "MCP servers"
+            effects.append(f"Only these {label} are approved: {', '.join(ids)}" if ids
+                           else f"No {label} are approved by every source")
         if row["mandatory"]:
             effects.append("Newly mandatory: " + ", ".join(row["mandatory"]))
         if row["overridden"]:
@@ -346,7 +368,14 @@ def show(spec: dict, target, apps: list, prepared: Prepared) -> None:
     for candidate in prepared.candidates:
         print(f"\n{TITLES[candidate.kind]} · propose to {spec['owner']} · {candidate.token}")
         for name, raw in sorted(candidate.files.items()):
-            print(layerauthor._diff(name, target.files.get(name, b"").decode(), raw.decode()), end="")
+            current = target.files.get(name, b"").decode()
+            if current and not current.endswith("\n"):
+                current += "\n"  # On screen only, so that the old and new lines do not run together.
+            print(layerauthor._diff(name, current, raw.decode()), end="")
+        if candidate.impact:
+            print("  Impact if this proposal merges alone")
+            for line in _impact_lines(candidate.impact, private_names=True):
+                print(f"    {line}")
         if candidate.kind == AUTHORITY:
             for row in spec["documents"]:
                 if not row["shared"]:
@@ -357,13 +386,13 @@ def show(spec: dict, target, apps: list, prepared: Prepared) -> None:
         print("\nNot proposed")
         for key, reason in prepared.held.items():
             print(f"  {key}: {reason}")
-    if prepared.impact:
-        print("\nImpact if the guidance and access proposals merge")
-        for line in _impact_lines(prepared.impact, private_names=True):
+    if prepared.combined:
+        print("\nImpact once the guidance and access proposals have both merged")
+        for line in _impact_lines(prepared.combined, private_names=True):
             print(f"  {line}")
-        for consumer in spec["consumers"]:
-            if consumer not in {app.repo for app in apps}:
-                print(f"  {consumer}: listed as a consumer and not selected. The effect is unknown.")
+    for consumer in spec["consumers"]:
+        if consumer not in {app.repo for app in apps}:
+            print(f"{consumer}: listed as a consumer and not selected. The effect is unknown.")
 
 
 def _link(row: dict, repo: str, revision: str, name: str, line: int | None = None) -> str:
@@ -387,9 +416,14 @@ def body(spec: dict, target, prepared: Prepared, candidate: Candidate) -> str:
                      else "observed practice only, proposed inactive")
             lines.append(f"- `{finding.topic['target']}` {finding.topic['title']}. Owner {finding.owner}. {state.capitalize()}.")
             if document := finding.document:
-                where = (_link(document.selection, document.selection["repo"], document.revision, document.selection["file"])
-                         if document.selection["shared"] else f"a private document held by {document.owner}")
-                lines.append(f"  - Decision: {where}")
+                if document.selection["shared"]:
+                    lines.append("  - Decision: " + _link(document.selection, document.selection["repo"],
+                                                          document.revision, document.selection["file"]))
+                    lines.append(f"  - Quoted: \"{finding.topic['decision']['quote']}\"")
+                else:
+                    lines.append(f"  - Decision: a private document that the authority lists for "
+                                 f"{finding.topic['area']}. Ask {finding.owner} for the sentence.")
+                lines.append("  - Check that the sentence supports the change. Tugboat only checks that it is there.")
             hidden = 0
             for item, hit in (row for rows in finding.seen.values() for row in rows):
                 if item.selection["shared"]:
@@ -400,7 +434,12 @@ def body(spec: dict, target, prepared: Prepared, candidate: Candidate) -> str:
                 lines.append(f"  - {hidden} citation(s) from private applications, not copied here.")
             if finding.exceptions:
                 lines.append(f"  - {len(finding.exceptions)} selected application(s) do it differently.")
-        lines += ["", "## Impact"] + [f"- {line}" for line in _impact_lines(prepared.impact, private_names=False)]
+        lines += ["", "## Impact if this merges alone"]
+        lines += [f"- {line}" for line in _impact_lines(candidate.impact, private_names=False)]
+        if prepared.combined:
+            other = TITLES[ACCESS if candidate.kind == GUIDANCE else GUIDANCE].lower()
+            lines += ["", f"## Impact once the {other} proposal has merged too"]
+            lines += [f"- {line}" for line in _impact_lines(prepared.combined, private_names=False)]
     lines += [
         "", "## After merge",
         "1. An administrator approves the merged commit in the trust file of each application.",
@@ -412,12 +451,19 @@ def body(spec: dict, target, prepared: Prepared, candidate: Candidate) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _patch(name: str, before: bytes | None, after: bytes) -> str:
+    """One file of a patch for `git apply`."""
+    lines = difflib.unified_diff(
+        (before or b"").decode().splitlines(keepends=True), after.decode().splitlines(keepends=True),
+        fromfile="/dev/null" if before is None else f"a/{name}", tofile=f"b/{name}")
+    return "".join(line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n" for line in lines)
+
+
 def save(folder: Path, spec: dict, target, prepared: Prepared, token: str) -> int:
     candidate = next((item for item in prepared.candidates if item.token == token), None)
     if not candidate:
         raise DataError("Unknown or stale proposal. Review the latest diffs.")
-    patch = "".join(layerauthor._diff(name, target.files.get(name, b"").decode(), raw.decode())
-                    for name, raw in sorted(candidate.files.items()))
+    patch = "".join(_patch(name, target.files.get(name), raw) for name, raw in sorted(candidate.files.items()))
     review = body(spec, target, prepared, candidate)
     files = {f"files/{name}": raw.decode() for name, raw in candidate.files.items()}
     stored = team_candidates.Candidate("organisation", "", candidate.kind,
@@ -435,6 +481,27 @@ def _gh(*args: str) -> str:
     if not program:
         raise TugError("Submitting needs the GitHub command-line tool gh. Use --propose for a local patch.")
     return gitrun.run_process([program, *args], action="gh", timeout=signing.GH_TIMEOUT).strip()
+
+
+def _history(root: Path, address) -> Path:
+    """One private record for each Organisation repository on this machine, whichever input file is used."""
+    owner = {"local": True, "checkout": f"organisation:{address.host}/{address.slug}".lower(),
+             "actor": f"organisation-{os.getuid()}"}
+    return bootstrap.private_folder(root, owner)
+
+
+def _fingerprint(target, files: dict[str, bytes]) -> str:
+    """What a change adds. Other movement on main does not turn a rejected change into a new one."""
+    parts = {}
+    for name, raw in files.items():
+        if name == layers.MANIFEST:
+            before, after = json.loads(target.files[name]), json.loads(raw)
+            parts[name] = {group: {key: value for key, value in after.get(group, {}).items()
+                                   if before.get(group, {}).get(key) != value}
+                           for group in ("categories", "requirements")}
+        else:
+            parts[name] = [line for line in raw.decode().splitlines() if not line.startswith("date: ")]
+    return source.digest(parts)
 
 
 def _records(folder: Path) -> list[dict]:
@@ -534,12 +601,12 @@ def submit(spec: dict, spec_path: Path, target, apps: list, prepared: Prepared, 
     login = _gh("api", "user", "--jq", ".login").lower()
     _authorise(spec, target, candidate, login)
 
-    folder = assessment.private_folder(spec_path, target.root)
+    folder = _history(target.root, target.address)
     with bootstrap.scan_lock(folder) as locked:
         if not locked:
             raise DataError("Another assessment is active.")
         records = _records(folder)
-        content = source.digest({name: raw.decode() for name, raw in candidate.files.items()})
+        content = _fingerprint(target, candidate.files)
         for record in records:
             if record["content"] != content:
                 continue
@@ -613,8 +680,8 @@ def _version(target_root: Path, merged: str, commit: str | None) -> str:
 
 def _application(target_root: Path, merged: str, row: dict) -> str:
     repo = Path(row["checkout"])
-    if not repo.is_dir():
-        return "unreadable checkout. Trust and pin are unknown."
+    if reason := assessment.unreadable(repo):
+        return f"{reason}. Trust and pin are unknown."
     trusted = _source_commit(apprepo.trust_file(repo))
     pinned = _source_commit(repo / apprepo.LOCK)
     state = (f"trusted {_version(target_root, merged, trusted)} · "
@@ -627,16 +694,15 @@ def _application(target_root: Path, merged: str, row: dict) -> str:
     return state
 
 
-def status(spec: dict, spec_path: Path) -> int:
+def status(spec: dict) -> int:
     root = Path(spec["target"])
     with gitrun.local_only():
         address = detect.remote_address(root)
     if not address:
         raise DataError("The Organisation checkout needs its GitHub origin.")
-    folder = assessment.private_folder(spec_path, root)
-    records = _records(folder)
+    records = _records(_history(root, address))
     if not records:
-        print("No submissions from this input file. A saved patch is not a proposal.")
+        print("No submissions to this Organisation from this machine. A saved patch is not a proposal.")
         return 0
     try:
         gitrun.git("fetch", "--quiet", "origin", "main", cwd=root, timeout=teampr.PUSH_TIMEOUT)

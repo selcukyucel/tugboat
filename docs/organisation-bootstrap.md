@@ -71,8 +71,20 @@ Areas are `architecture`, `technology`, `ai-use`, `ai-tools`, `security`, `priva
 3. Read the groups: confirmed standards, observed patterns, exceptions, conflicts, missing decisions and items outside Tugboat.
 4. Read each proposed diff and the impact on your applications.
 
+A checkout that is missing or cannot be read gives partial coverage. The other sources are still assessed.
+
 Add `--limit 1` to pause after one application. Repeat the command to resume.
 A new commit in any selected source needs a new preview.
+
+## Quote a decision
+
+`quote` must be one or more whole sentences of the document, with at least four words.
+Part of a sentence is refused, because it can say the opposite of the whole.
+Capital letters, line breaks and the final full stop may differ.
+
+Tugboat checks that the sentence is there. It cannot check that your wording follows from it.
+The terminal shows both together. A pull request quotes a shared document only.
+For a private document the reviewer asks its owner for the sentence.
 
 ## Agree the authority first
 
@@ -96,7 +108,21 @@ A private document is listed as a SHA-256 digest of `owner/repository:path`. The
 | `policy:ai-use`, `policy:ai-tools`, `policy:protected-paths`, `policy:security-review` | Yes | Not proposed |
 | Anything else, such as `external:branch-protection` | Reported only. Enforce it where it already lives | |
 
-For `policy:ai-tools` give `tools`. For `policy:protected-paths` give `paths` with `pattern` and `reason`.
+For `policy:ai-tools` give `tools`, `models`, `mcp_servers` or a mix of them, for example:
+
+```json
+{"tools": ["claude-code"], "models": [{"id": "approved-model", "name": "Approved model"}],
+ "mcp_servers": [{"id": "github", "name": "GitHub", "hosts": ["api.github.com"]}]}
+```
+
+A list that you give is the whole list. Tugboat checks declared IDs only and cannot prove which model a session runs,
+so enforce the limit with your providers too. A policy without `tools` leaves Codex without the approval it needs
+from a shared source.
+
+Restrictions belong to their area: `policy:ai-use` to `ai-use`, `policy:ai-tools` to `ai-tools`,
+`policy:protected-paths` to `security` or `privacy`, and both security review targets to `security`.
+
+For `policy:protected-paths` give `paths` with `pattern` and `reason`.
 For `policy:security-review` give `paths` and optionally `always`. For `policy:ai-use` give the page as `content`,
 with the headings `## Data that must never enter a prompt`, `## Accounts` and `## Accountability`.
 
@@ -107,7 +133,10 @@ An adopted resource is never replaced. An inactive draft can be replaced by a co
 
 Tugboat resolves the proposed layer with each selected application's installed Team and Project.
 It reports newly blocked coding tools, newly mandatory items, overridden defaults, newly protected files,
-configurations that would no longer lock, and older pins that would be refused.
+configurations that would no longer lock, approved model and server lists, and older pins that would be refused.
+
+Each proposal shows what happens if it merges alone. When there are two, it also shows the result once both merged.
+Read both: guidance that merges without the AI use policy can block coding tools until the policy merges too.
 
 An application cannot use coding tools for discovery while any shared source lacks an adopted AI use policy.
 Decide that policy before you connect applications to the Organisation.
@@ -121,7 +150,8 @@ Decide that policy before you connect applications to the Organisation.
 Use `--propose TOKEN` instead to save a local patch with a review note and send nothing.
 Submitting pushes one new branch from the reviewed `main`. Your checkout does not change.
 It stops if a source changed, `main` moved, or you are not an approved proposer.
-A rejected change is not submitted again unchanged.
+A rejected change is not submitted again unchanged, whatever you name the input file.
+This history is private to this machine. Another machine does not know about your rejected changes.
 
 | Status | Meaning |
 | --- | --- |

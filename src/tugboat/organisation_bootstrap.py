@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import tempfile
 from collections import defaultdict
 from contextlib import contextmanager
@@ -39,7 +40,7 @@ from tugboat import bootstrap_source as source
 from tugboat import finding_routes as routes
 from tugboat import gitrun
 from tugboat.errors import DataError, TugError
-from tugboat.strict_json import parse_json, read_json_file
+from tugboat.strict_json import canonical_json, parse_json, read_json_file
 from tugboat.validate import (
     require_bool,
     require_choice,
@@ -65,6 +66,17 @@ POLICIES = {
     "security-review": reviewplan.FILE,
 }
 INHERITANCE = ("mandatory", "default", "additive")
+# A restriction can only be decided by the area that owns it.
+RESTRICTION_AREAS = {
+    "policy:ai-use": ("ai-use",),
+    "policy:ai-tools": ("ai-tools",),
+    "policy:protected-paths": ("security", "privacy"),
+    "policy:security-review": ("security",),
+    "requirement:security-review": ("security",),
+}
+MIN_QUOTE_WORDS = 4
+_MARKER = re.compile(r"^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
 # The only review requirement that Tugboat enforces itself.
 ENFORCED_REQUIREMENTS = ("security-review",)
 CONFIRMED, OBSERVED, CONFLICT, MISSING, EXTERNAL = "confirmed", "observed", "conflict", "missing", "external"
@@ -123,8 +135,9 @@ def _target(value: object) -> tuple[str, str]:
 
 
 def _variant(row: dict, kind: str, name: str) -> dict:
-    needed = {("policy", "ai-tools"): {"tools"}, ("policy", "protected-paths"): {"paths"},
-              ("policy", "security-review"): {"paths"}}.get((kind, name))
+    if (kind, name) == ("policy", "ai-tools"):
+        return _register(row)
+    needed = {("policy", "protected-paths"): {"paths"}, ("policy", "security-review"): {"paths"}}.get((kind, name))
     if needed is None:
         needed = {"content"} if kind in ("rule", "skill", "agent", "decision", "policy") else set()
     optional = {"match", "content", "always"} if (kind, name) == ("policy", "security-review") else {"match", "content"}
@@ -132,9 +145,6 @@ def _variant(row: dict, kind: str, name: str) -> dict:
     row["match"] = [plain(item, "literal", 200) for item in require_list(row.get("match", []), "match", maximum=20)]
     if "content" in row:
         row["content"] = routes._plain(row["content"], "proposed wording", 8000, lines=True)
-    if name == "ai-tools" and kind == "policy":
-        row["tools"] = require_unique([require_choice(item, "tool", frozenset(observed.SURFACES))
-                                       for item in require_list(row["tools"], "tools", minimum=1, maximum=10)], "tools")
     if name == "protected-paths" and kind == "policy":
         entries = []
         for item in require_list(row["paths"], "paths", minimum=1, maximum=100):
@@ -145,6 +155,23 @@ def _variant(row: dict, kind: str, name: str) -> dict:
     if name == "security-review" and kind == "policy":
         row["paths"] = [validate_glob(item, "review path") for item in require_list(row["paths"], "paths", maximum=100)]
         row["always"] = require_bool(row.get("always", False), "always")
+    return row
+
+
+def _register(row: dict) -> dict:
+    """Coding tools, models and MCP servers, checked as the file that applications read."""
+    _fields(row, "variant", set(), {"match", "content", "tools", "models", "mcp_servers"})
+    row["match"] = [plain(item, "literal", 200) for item in require_list(row.get("match", []), "match", maximum=20)]
+    tools = require_unique([require_choice(item, "tool", frozenset(observed.SURFACES))
+                            for item in require_list(row.get("tools", []), "tools", maximum=10)], "tools")
+    register = formats.validate_ai_tools(dict(
+        schema=formats.AI_TOOLS_SCHEMA, agent_tools=[dict(id=item, name=observed.NAMES[item]) for item in tools],
+        models=row.get("models", []), mcp_servers=row.get("mcp_servers", [])))
+    if not any(register[group] for group, _ in aitools.GROUPS):
+        raise DataError("An AI tool policy needs tools, models or MCP servers.")
+    if source.sensitive(canonical_json(register)):
+        raise DataError("The AI tool policy must not hold secrets or contact details.")
+    row["register"] = register
     return row
 
 
@@ -196,6 +223,9 @@ def load_spec(path: Path) -> dict:
         topic["area"] = require_choice(topic["area"], "area", frozenset(AREAS))
         kind, name = _target(topic["target"])
         topic["enforcement"] = require_choice(topic.get("enforcement", "advisory"), "enforcement", formats.RULE_MODES)
+        owning = RESTRICTION_AREAS.get(topic["target"])
+        if owning and topic["area"] not in owning:
+            raise DataError(f"{topic['target']} belongs to the area {' or '.join(owning)}, not {topic['area']}.")
         variants = require_object(topic["variants"], "variants")
         if not variants:
             raise DataError("Supply at least one variant per topic.")
@@ -389,6 +419,19 @@ class Document:
         return [self.selection, self.revision, self.blob, self.reason, self.branch]
 
 
+def unreadable(root: Path) -> str:
+    """Why a checkout cannot be read, or an empty string. That is partial coverage, not a failure."""
+    try:
+        if not root.exists():
+            return "missing checkout"
+        if root.is_dir() and os.access(root, os.R_OK | os.X_OK):
+            gitrun.git("rev-parse", "--git-dir", cwd=root)
+            return ""
+    except (TugError, OSError):
+        pass
+    return "unreadable checkout"
+
+
 def _published(root: Path) -> tuple[str, str] | None:
     """The default branch as last fetched. A local commit cannot make or change a decision."""
     try:
@@ -404,8 +447,8 @@ def _published(root: Path) -> tuple[str, str] | None:
 
 def _document(row: dict) -> Document:
     root, name = Path(row["checkout"]), row["file"]
-    if not root.is_dir():
-        return Document(row, reason="missing checkout")
+    if reason := unreadable(root):
+        return Document(row, reason=reason)
     address = detect.remote_address(root)
     if apprepo.find_app_repo(root).resolve() != root or not address or address.slug.lower() != row["repo"]:
         raise DataError(f"Check the Git root and remote identity for {row['repo']}.")
@@ -433,7 +476,10 @@ def inventory(spec: dict) -> tuple[Target, list[App], list[Document], str]:
     target = organisation(spec)
     apps = [App(row) for row in spec["apps"]]
     for item in apps:
-        bootstrap_team._inventory(item, _guidance)
+        if reason := unreadable(item.root):
+            item.excluded[reason] += 1
+        else:
+            bootstrap_team._inventory(item, _guidance)
     documents = [_document(row) for row in spec["documents"]]
     count = sum(len(item.files) for item in apps)
     size = sum(f["size"] for item in apps for f in item.files)
@@ -483,6 +529,31 @@ class Finding:
         return list(found.values())
 
 
+def _statements(text: str) -> list[list[str]]:
+    """The sentences of each paragraph, list item and heading. Wrapped lines stay one sentence."""
+    text = re.sub(r"(?m)^(#{1,6}.*)$", r"\n\1\n", text)
+    text = re.sub(r"(?m)^(?=\s*(?:[-*+>]|\d+[.)])\s)", "\n", text)
+    blocks = []
+    for block in re.split(r"\n\s*\n", text):
+        plain_block = " ".join(_MARKER.sub("", block.strip()).split())
+        if plain_block:
+            blocks.append([sentence for sentence in _SENTENCE.split(plain_block) if sentence])
+    return blocks
+
+
+def states(text: str, quote: str) -> bool:
+    """Whether the quote is one or more whole sentences. Part of a sentence can say the opposite."""
+    def bare(value: str) -> str:
+        return " ".join(value.split()).rstrip(".!?").casefold()
+
+    wanted = bare(quote)
+    if len(wanted.split()) < MIN_QUOTE_WORDS:
+        return False
+    return any(bare(" ".join(sentences[start:end])) == wanted
+               for sentences in _statements(text)
+               for start in range(len(sentences)) for end in range(start + 1, len(sentences) + 1))
+
+
 def _problems(topic: dict, documents: dict[str, Document], authority: dict | None) -> list[str]:
     """Why a claimed decision cannot count. An empty list means documented and authorised."""
     decision, area = topic["decision"], topic["area"]
@@ -496,8 +567,9 @@ def _problems(topic: dict, documents: dict[str, Document], authority: dict | Non
         found.append(f"The approved authority does not name document {document.key} for {area}.")
     if document.reason:
         found.append(f"Document {document.key} is unavailable: {document.reason}.")
-    elif " ".join(decision["quote"].split()) not in " ".join(document.text.split()):
-        found.append(f"The quoted decision is not in document {document.key}.")
+    elif not states(document.text, decision["quote"]):
+        found.append(f"The quote is not a whole sentence of at least {MIN_QUOTE_WORDS} words in document "
+                     f"{document.key}.")
     return found
 
 
@@ -532,6 +604,11 @@ def assess(spec: dict, target: Target, apps: list[App], documents: list[Document
         else:
             status = MISSING
             needs.append("No evidence and no confirmed decision.")
+        if status == CONFIRMED and topic["target"] == "policy:ai-tools":
+            register = topic["variants"][variant]["register"]
+            if register["models"] or register["mcp_servers"]:
+                needs.append("Tugboat checks declared model and server IDs only. Enforce the limit with your "
+                             "providers too.")
         if not owner:
             needs.append(f"No owner for {topic['area']}.")
         elif not approved:
@@ -631,6 +708,10 @@ def show(spec: dict, target: Target, apps: list[App], documents: list[Document],
             print(f"  {finding.key} · {finding.topic['target']} · {finding.topic['area']} · {owner}{weight}")
             if finding.document:
                 print(f"    Decision in {finding.document.name} at {finding.document.revision[:12]}")
+                print(f"    Quoted: \"{finding.topic['decision']['quote']}\"")
+                if content := finding.topic["variants"][finding.variant].get("content"):
+                    print(f"    Proposed wording: \"{' '.join(content.split())}\"")
+                print("    Check that the sentence supports the change. Tugboat cannot.")
             if finding.seen:
                 print(f"    Seen in {len(finding.apps())} of {len(apps)} applications")
             for label, rows in finding.seen.items():
@@ -666,7 +747,7 @@ def _run(args) -> int:
 
     spec = load_spec(args.spec)
     if args.status:
-        return proposal.status(spec, args.spec)
+        return proposal.status(spec)
     with gitrun.local_only():
         target, apps, documents, token = inventory(spec)
         show_sources(spec, target, apps, documents)

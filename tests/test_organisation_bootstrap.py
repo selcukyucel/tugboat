@@ -11,7 +11,7 @@ from unittest.mock import patch
 from test_configlock import commit, write
 from test_layerinit import InitFixture
 
-from tugboat import apprepo, layers, pretool, teamcopy
+from tugboat import apprepo, guideaccess, layers, pretool, teamcopy
 from tugboat.gitrun import git
 
 QUOTE = "Record consent before analytics."
@@ -217,16 +217,19 @@ class OrganisationBootstrap(InitFixture):
                    technology={"owner": "platform-lead", "documents": []})
         self.assertIn("does not name document privacy for privacy.", self.assess())
         self.agree()
-        self.spec["topics"][2]["decision"]["quote"] = "Always sell the data."
-        out = self.assess()
-        self.assertIn("The quoted decision is not in document privacy.", out)
-        self.assertNotIn('"mandatory"', out)
+        # One letter, part of a sentence and words that are not there prove nothing.
+        for quote in ("a", "consent before analytics.", "Always sell the data."):
+            with self.subTest(quote):
+                self.spec["topics"][2]["decision"]["quote"] = quote
+                out = self.assess()
+                self.assertIn("The quote is not a whole sentence of at least 4 words in document privacy.", out)
+                self.assertNotIn('"mandatory"', out)
         # Neither an edit nor an unpublished commit in this clone can make a decision.
         (self.legal / "policies/privacy.md").write_text("Always sell the data.\n")
-        self.assertIn("The quoted decision is not in document privacy.", self.assess())
+        self.assertIn("The quote is not a whole sentence of at least 4 words in document privacy.", self.assess())
         commit(self.legal)
         out = self.assess()
-        self.assertIn("The quoted decision is not in document privacy.", out)
+        self.assertIn("The quote is not a whole sentence of at least 4 words in document privacy.", out)
         self.assertNotIn('"mandatory"', out)
         for text, reason in (("---\nstatus: draft\n---\n" + QUOTE, "draft or private document"),
                              (QUOTE + " Ask pat@example.invalid", "restricted content")):
@@ -299,7 +302,7 @@ class OrganisationBootstrap(InitFixture):
         sent += git("log", "-p", f"main..{branch}", cwd=self.remote)
         self.assertIn("https://github.com/acme/shop-ios/blob/", sent)  # This source allows citations.
         self.assertIn("2 citation(s) from private applications", sent)
-        self.assertIn("a private document held by privacy-office", sent)
+        self.assertIn("a private document that the authority lists for privacy. Ask privacy-office", sent)
         self.assertIn("## Rollback", sent)
         for private in ("shop-android", "pay-web", "acme/legal", "policies/privacy.md", QUOTE, str(self.base)):
             self.assertNotIn(private, sent)
@@ -421,7 +424,7 @@ class OrganisationBootstrap(InitFixture):
 
     def test_access_and_protection_are_a_separate_proposal(self):
         document = ("# Standards\n\nOnly Claude Code is approved.\nProtect the consent code.\n"
-                    "Security reviews every release.\nAI policy adopted.\n")
+                    "Security reviews every release.\nThe AI policy is adopted.\n")
         write(self.legal / "policies/standards.md", document)
         self.publish_legal()
         self.spec["documents"].append({"key": "standards", "repo": "acme/legal", "checkout": str(self.legal),
@@ -436,7 +439,7 @@ class OrganisationBootstrap(InitFixture):
 
         policy = "## Data that must never enter a prompt\nSecrets.\n## Accounts\nCompany.\n## Accountability\nYou."
         self.spec["topics"] = [
-            decided("use", "ai-use", "policy:ai-use", {"content": policy}, "AI policy adopted."),
+            decided("use", "ai-use", "policy:ai-use", {"content": policy}, "The AI policy is adopted."),
             decided("tools", "ai-tools", "policy:ai-tools", {"tools": ["claude-code"]}, "Only Claude Code is approved."),
             decided("protect", "security", "policy:protected-paths",
                     {"paths": [{"pattern": "Sources/**", "reason": "Consent code."}]}, "Protect the consent code."),
@@ -495,6 +498,122 @@ class OrganisationBootstrap(InitFixture):
         self.assertIn("## Rollback", Path(folder, "REVIEW.md").read_text())
         self.assertEqual((self.branches(), git("status", "--porcelain", cwd=self.org)), (["main"], before))
         self.assertFalse((self.base / "gh-args").exists())
+
+    # ------------------------------------------------------ found in validation
+
+    def decided(self, key, area, target, variant):
+        return dict(key=key, title=key.capitalize(), area=area, target=target, variants={"agreed": variant},
+                    decision={"document": "privacy", "quote": QUOTE, "variant": "agreed", "inheritance": "mandatory"})
+
+    def agree_on_one_document(self, *areas):
+        private = "sha256:" + hashlib.sha256(b"acme/legal:policies/privacy.md").hexdigest()
+        return self.agree(**{area: {"owner": f"{area}-office", "documents": [private]} for area in areas})
+
+    def test_each_proposal_reports_its_own_impact(self):
+        self.agree_on_one_document("ai-use", "privacy")
+        page = "## Data that must never enter a prompt\nSecrets.\n## Accounts\nCompany.\n## Accountability\nYou."
+        self.spec["topics"] = [self.decided("use", "ai-use", "policy:ai-use", {"content": page}), self.spec["topics"][2]]
+        out = self.assess()
+        guidance = out.split("\nShared guidance")[1].split("\nAccess and protection")[0]
+        access = out.split("\nAccess and protection")[1].split("\nImpact once")[0]
+        together = out.split("\nImpact once the guidance and access proposals have both merged")[1]
+        blocked = "Newly blocked coding tools: claude-code, codex, copilot-cli, copilot-vscode, because"
+        self.assertIn(blocked, guidance)
+        for text in (access, together):
+            self.assertNotIn("claude-code", text.split("Impact")[-1])
+        self.assess("--submit " + self.token(out, "Shared guidance"))
+        sent = (self.base / "gh-args").read_text()
+        alone, later = sent.split("## Impact if this merges alone")[1].split(
+            "## Impact once the access and protection proposal has merged too")
+        self.assertIn(blocked, alone)
+        self.assertNotIn("claude-code", later.split("## After merge")[0])
+        # What the pull request says about merging alone is what happens.
+        self.move_trust(self.merge(self.proposed()))
+        self.install()
+        self.assertFalse(guideaccess.check(self.app, "claude-code").allowed)
+
+    def test_the_decision_is_shown_and_belongs_to_its_area(self):
+        self.agree()
+        out = self.assess()
+        self.assertIn(f'Quoted: "{QUOTE}"', out)
+        self.assertIn(f'Proposed wording: "{CONSENT}"', out)
+        for target, area in (("policy:ai-tools", "privacy"), ("policy:ai-use", "security"),
+                             ("requirement:security-review", "review")):
+            with self.subTest(target):
+                self.spec["topics"] = [self.decided("x", area, target, {"tools": ["codex"]} if "tools" in target
+                                                    else {"content": "Text."} if "policy" in target else {})]
+                self.save()
+                self.assertIn("belongs to the area", self.cmd(f"bootstrap organisation {self.file}", False))
+
+    def test_a_shared_decision_is_quoted_in_the_pull_request(self):
+        self.agree(privacy={"owner": "privacy-office", "documents": ["acme/legal:policies/privacy.md"]},
+                   technology={"owner": "platform-lead", "documents": []})
+        self.spec["documents"][0]["shared"] = True
+        self.submit("Shared guidance")
+        sent = (self.base / "gh-args").read_text()
+        self.assertIn(f'Quoted: "{QUOTE}"', sent)
+        self.assertIn("Check that the sentence supports the change.", sent)
+
+    def test_a_rejected_change_is_known_from_any_input_file(self):
+        self.agree()
+        self.submit("Shared guidance")
+        self.view("CLOSED")
+        self.file = self.base / "renamed.json"
+        self.spec["owner"] = "lead"
+        self.save()
+        self.assertIn("Rejected. Nothing was merged.", self.status())
+        # Other movement on main does not make the same change new.
+        (self.org / "NOTES.md").write_text("Unrelated.\n")
+        self.publish()
+        self.assertIn("was rejected", self.submit("Shared guidance", success=False))
+        self.assertEqual(len(self.branches()), 2)
+
+    def test_unreadable_repositories_give_partial_coverage(self):
+        self.agree()
+        plain, locked = self.base / "plain", self.base / "locked"
+        plain.mkdir()
+        locked.mkdir()
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        for path in (plain, locked):
+            with self.subTest(path.name):
+                self.spec["apps"][1]["checkout"] = self.spec["documents"][0]["checkout"] = str(path)
+                out = self.assess()
+                self.assertIn("Partial: acme/shop-android. Nothing here says that it agrees.", out)
+                self.assertIn("unreadable checkout", out)
+                self.assertNotIn('"mandatory"', out)
+
+    def test_models_and_servers_are_part_of_the_ai_policy(self):
+        self.agree_on_one_document("ai-use", "ai-tools")
+        page = "## Data that must never enter a prompt\nSecrets.\n## Accounts\nCompany.\n## Accountability\nYou."
+        register = {"tools": ["claude-code"], "models": [{"id": "approved-model", "name": "Approved model"}],
+                    "mcp_servers": [{"id": "github", "name": "GitHub", "hosts": ["api.github.com"]}]}
+        self.spec["topics"] = [self.decided("use", "ai-use", "policy:ai-use", {"content": page}),
+                               self.decided("tools", "ai-tools", "policy:ai-tools", register)]
+        out = self.assess()
+        self.assertIn("Enforce the limit with your providers too.", out)
+        self.assertIn("Only these models are approved: approved-model.", out)
+        self.assertIn("Only these MCP servers are approved: github.", out)
+        # An approved session can still use the approved tool, so it is not reported as blocked.
+        self.assertIn("Newly blocked coding tools: codex, copilot-cli, copilot-vscode.", out)
+        self.assess("--submit " + self.token(out, "Access and protection"))
+        self.move_trust(self.merge(self.proposed()))
+        self.install()
+        self.assertTrue(guideaccess.check(self.app, "claude-code", model="approved-model", mcp=()).allowed)
+        self.assertFalse(guideaccess.check(self.app, "claude-code", model="other-model", mcp=()).allowed)
+        self.spec["topics"] = [self.decided("tools", "ai-tools", "policy:ai-tools", {})]
+        self.save()
+        self.assertIn("needs tools, models or MCP servers", self.cmd(f"bootstrap organisation {self.file}", False))
+
+    def test_the_saved_patch_applies(self):
+        self.assertFalse((self.org / layers.MANIFEST).read_bytes().endswith(b"\n"))
+        self.agree()
+        out = self.assess()
+        saved = self.assess("--propose " + self.token(out, "Shared guidance"))
+        folder = Path(re.search(r"Local patch ready at (.+?)\. No branch", saved)[1])
+        git("apply", str(folder / "change.patch"), cwd=self.org)
+        for name in (layers.MANIFEST, "rules/COM-001.md", "rules/COM-003.md"):
+            self.assertEqual((self.org / name).read_bytes(), (folder / "files" / name).read_bytes(), name)
 
     def test_refused_inputs(self):
         cases = (
