@@ -2,6 +2,9 @@
 
 import hashlib
 import json
+import re
+import shlex
+from datetime import date
 from unittest.mock import patch
 
 import test_bootstrap
@@ -11,9 +14,11 @@ from test_bootstrap_classify import NOTE, LayeredFixture
 from test_configlock import commit, write
 from test_formats import DECISION, DECISION_BODY
 from test_taskstart import KEY
-from tugboat import checkrun, checksprofile, frontmatter, gaps, locksource, note_evidence
+from tugboat import checkrun, checksprofile, cli, frontmatter, gaps, locksource, note_evidence, paths, risks, teamcopy
+from tugboat.address import parse_team_repo_address
 
 PAYMENT = "Sources/Payment/PaymentService.swift"
+COMMAND = re.compile(r"\btug (.+?)(?=, then |, or |[.,](?:\s|$)| and | to | for | in |$)")
 
 
 def found(data, category=None, area=None):
@@ -46,6 +51,16 @@ class GapsFixture(LayeredFixture):
                     self.assertTrue(item[field], field)
         for area, row in data["areas"].items():
             self.assertLessEqual(row["met"], row["checked"], area)
+        for layer, row in data["layer_totals"].items():
+            self.assertLessEqual(row["met"], row["checked"], layer)
+        self.assertEqual(sum(row["checked"] for row in data["layer_totals"].values()),
+                         sum(row["checked"] for row in data["areas"].values()))
+        for item in data["items"]:
+            for command in COMMAND.findall(item["next_step"]):
+                with self.subTest(command):
+                    cli.build_parser().parse_args(shlex.split(command))
+                    if data["mode"] == "layered":  # These refuse to run with shared layers.
+                        self.assertNotRegex(command, "^(bootstrap plan|notes|setup)")
 
 
 class CoreOnlyTests(GapsFixture):
@@ -85,6 +100,7 @@ class CoreOnlyTests(GapsFixture):
     def test_sensitive_module_owner_and_tests(self):
         self.add(PAYMENT)
         data = self.data()
+        self.check_every_item(data)
         self.assertEqual(data["counts"]["gap"], [])  # A file name alone confirms nothing.
         gap = found(data, "recommendation")
         self.assertIn(("ownership", "module:Sources/Payment"), gap)
@@ -184,8 +200,27 @@ class LayeredGapTests(GapsFixture):
         self.change(self.team, "decisions/DEC-0003-legacy.md", frontmatter.render(
             DECISION | {"id": "DEC-0003", "title": "Legacy", "status": "accepted", "paths": ["Sources/Legacy/**"],
                         "repo": "acme/shop-ios"}, DECISION_BODY))
-        stale = found(self.data(), "gap", "decisions")["decisions", "decision:DEC-0003"]
+        data = self.data()
+        stale = found(data, "gap", "decisions")["decisions", "decision:DEC-0003"]
         self.assertIn("Sources/Legacy/**", " ".join(stale["evidence"]))
+        self.check_every_item(data)
+
+        # A commit that touches none of them changes no finding.
+        saved = self.base / "before.json"
+        saved.write_text(json.dumps(data))
+        self.add("docs/unrelated.md", "Nothing to do with it.\n")
+        after = self.data(f"--compare {saved}")["comparison"]
+        self.assertEqual((after["changed"], after["new"], after["resolved"]), ([], [], []))
+
+    def test_accepted_decision_whose_files_changed_later(self):
+        self.connect()
+        for number, day in (("0002", "2000-01-01"), ("0003", date.today().isoformat())):
+            self.change(self.team, f"decisions/DEC-{number}-cart.md", frontmatter.render(
+                DECISION | {"id": f"DEC-{number}", "title": "Cart", "date": day, "paths": ["Sources/Cart/**"]},
+                DECISION_BODY))
+        advice = found(self.data(), "recommendation", "decisions")
+        self.assertEqual([subject for _, subject in advice], ["decision:DEC-0002"])
+        self.assertIn("Sources/Cart/Cart.swift", advice["decisions", "decision:DEC-0002"]["evidence"])
 
     def test_note_evidence_marks_a_changed_source_as_unverified(self):
         self.connect()
@@ -226,6 +261,8 @@ class LayeredGapTests(GapsFixture):
         conflict = found(data, "gap", "conflicts")["conflicts", "requirement:security-review"]
         self.assertEqual(conflict["evidence"], ["standards/tugboat-layer.json", "product/tugboat-layer.json"])
         self.assertEqual(conflict["layer"], "team")
+        self.assertEqual(data["coverage"]["state"], "unknown")
+        self.assertIn(("layers", "guidance"), found(data, "unassessed"))
         self.check_every_item(data)
 
     def test_missing_access_is_unknown_coverage(self):
@@ -287,21 +324,79 @@ class TeamGapTests(test_bootstrap.BootstrapCase):
     def data(self, *args):
         return json.loads(self.cmd("gaps", "--json", *args))
 
-    def test_unverified_command_and_partial_scan(self):
-        self.commit({test_bootstrap.CART + "A.swift": test_bootstrap.OLD, "Sources/Other/B.swift": test_bootstrap.NEW})
-        write(self.ios / checksprofile.FILE, {"schema": checksprofile.SCHEMA, "platform": "ios", "ios": {
+    def save(self, files):
+        for name, text in files.items():
+            write(self.ios / name, text)
+            self.git(self.ios, "add", "-f", name)
+        self.git(self.ios, "commit", "-qm", "change")
+
+    def profile(self, test=("make", "test")):
+        self.save({checksprofile.FILE: {"schema": checksprofile.SCHEMA, "platform": "ios", "ios": {
             "project": "Shop.xcodeproj", "scheme": "Shop", "test_target": "ShopTests",
             "destination": "platform=iOS Simulator,name=iPhone 16"},
-            "commands": {step: None for step in checksprofile.STEPS} | {"test": ["make", "test"]}})
+            "commands": {step: None for step in checksprofile.STEPS} | {"test": list(test)}}})
+
+    def record(self, name, status="passed"):
+        checkrun.record(self.ios, self.address, [checkrun.Outcome(name, status, None, 3, None)])
+
+    def test_unreadable_records_are_unknown_not_missing(self):
         def files():
             return {str(p): p.read_bytes() for p in self.tmp.rglob("*") if p.is_file() and ".git" not in p.parts}
 
+        self.profile()
         before = files()
-        data = self.data()
+        data = self.data()  # Nothing was recorded or fetched on this machine.
         self.assertEqual(files(), before)
         self.assertEqual(data["mode"], "team")
-        self.assertIn(("verification", "command:test"), found(data, "gap"))
+        self.assertEqual(found(data, "gap", "verification"), {})
+        self.assertIn(("verification", "records"), found(data, "unassessed"))
+        self.assertIn(("verification", "command:test"), found(data, "unassessed"))
+        self.assertIn(("exceptions", "risk exceptions"), found(data, "unassessed"))
 
+        clone = paths.team_repo_clone(parse_team_repo_address(teamcopy.read_state(self.ios)["team_repo"]))
+        clone.rename(self.tmp / "moved-clone")
+        data = self.data()
+        self.assertEqual(data["coverage"]["state"], "unknown")
+        self.assertEqual(found(data, "gap", "verification"), {})
+
+    def test_a_pass_holds_until_the_profile_or_the_code_changes(self):
+        self.save({"Sources/Cart/Cart.swift": "struct Cart {}\n"})
+        self.profile()
+        self.assertEqual(self.start_cli(KEY)[0], 0)
+        self.record("lint")
+        self.assertIn(("verification", "command:test"), found(self.data(), "gap"))
+        self.record("test")
+        self.assertNotIn(("verification", "command:test"), found(self.data()))
+        self.save({"docs/notes.md": "Only words.\n"})
+        self.assertNotIn(("verification", "command:test"), found(self.data()))
+        self.save({"Sources/Cart/Cart.swift": "struct Cart { let total = 0 }\n"})
+        older = found(self.data(), "recommendation")["verification", "command:test"]
+        self.assertIn("Sources/Cart/Cart.swift", older["evidence"])
+        self.record("test")
+        self.profile(("make", "check"))
+        changed = found(self.data(), "gap")["verification", "command:test"]
+        self.assertIn("profile changed", changed["why"])
+
+    def test_module_tests_count_only_while_the_files_are_those_that_ran(self):
+        policy = self.work / "permissions/protected-paths.json"
+        write(policy, {"schema": "tug.protected-paths/1", "paths": [
+            {"pattern": "Sources/Ledger/**", "platform": "any", "reason": "Money moves here."}]})
+        self.git(self.work, "add", "permissions")
+        self.git(self.work, "commit", "-qm", "protect the ledger")
+        self.git(self.work, "push", "-q", "origin", "HEAD:main")
+        self.assertEqual(self.tug(self.ios, "sync")[0], 0)
+        self.save({"Sources/Ledger/Ledger.swift": "struct Ledger {}\n", "Tests/LedgerTests.swift": "final class A {}\n"})
+        self.profile()
+        self.assertEqual(self.start_cli(KEY)[0], 0)
+        self.record("test")
+        module = ("tests", "module:Sources/Ledger")
+        self.assertNotIn(module, found(self.data()))
+        self.save({"Sources/Ledger/Ledger.swift": "struct Ledger { let total = 0 }\n"})
+        stale = found(self.data(), "unassessed")[module]
+        self.assertIn("changed after the last passing run", stale["why"])
+
+    def test_partial_scan(self):
+        self.commit({test_bootstrap.CART + "A.swift": test_bootstrap.OLD, "Sources/Other/B.swift": test_bootstrap.NEW})
         key = self.start(self.plan("--path", "Sources/Cart"))
         scanned = self.data(key)
         self.assertIn("Sources/Cart", " ".join(found(scanned, "unassessed")["findings", "scope"]["evidence"]))
@@ -309,19 +404,57 @@ class TeamGapTests(test_bootstrap.BootstrapCase):
 
 
 class ExceptionTests(test_confirmation.DecisionCase):
-    def test_active_and_expired_exception(self):
-        test_risks.RiskTests.prepare(self)
-        self.decide()
+    def data(self):
         code, out, err = self.tug(self.ios, "bootstrap", "gaps", "--json")
         self.assertEqual((code, err), (0, ""), out)
-        active = found(json.loads(out), "exception")["exceptions", f"{KEY} IOS-004 check:qa"]
+        return json.loads(out)
+
+    def test_only_an_exception_in_effect_is_accepted(self):
+        test_risks.RiskTests.prepare(self)
+        self.decide()
+        subject = ("exceptions", f"{KEY} IOS-004 check:qa")
+        self.assertNotIn("Risk accepted", self.show())  # Signed and not yet published.
+        data = self.data()
+        self.assertEqual(found(data, "exception"), {})
+        self.assertIn(subject, found(data, "unassessed"))
+
+        self.share()
+        self.assertIn("(risk-accepted)", self.show())
+        files = {str(p): p.read_bytes() for p in self.tmp.rglob("*") if p.is_file() and ".git" not in p.parts}
+        active = found(self.data(), "exception")[subject]
+        self.assertEqual({str(p): p.read_bytes() for p in self.tmp.rglob("*") if p.is_file() and ".git" not in p.parts}, files)
         self.assertEqual(active["owner"], "Lee")
         self.assertIn(self.item["expires"], active["why"])
-        with patch.object(gaps, "_today", return_value=self.item["expires"]):
-            code, out, err = self.tug(self.ios, "bootstrap", "gaps", "--json")
-        expired = found(json.loads(out), "gap", "exceptions")["exceptions", f"{KEY} IOS-004 check:qa"]
+        self.git(self.ios, "commit", "--quiet", "--allow-empty", "-m", "Candidate B")
+        self.assertIn("current commit is a different one", found(self.data(), "exception")[subject]["why"])
+
+        with patch.object(risks, "today", return_value=self.item["expires"]):
+            expired = found(self.data(), "gap", "exceptions")[subject]
         self.assertEqual(expired["priority"], 1)
+        self.git(self.ios, "reset", "--quiet", "--hard", self.sha)
+
+        checkrun.record(self.ios, self.address, [checkrun.Outcome("qa", "failed", "A second failure.", 4, None)])
+        self.share()
+        self.assertIn("Exception inactive", self.show())
+        data = self.data()
+        self.assertEqual(found(data, "exception"), {})
+        self.assertIn("failure evidence changed", found(data, "gap")[subject]["why"])
 
         checkrun.record(self.ios, self.address, [checkrun.Outcome("qa", "passed", None, 3, None)])
-        code, out, err = self.tug(self.ios, "bootstrap", "gaps", "--json")
-        self.assertEqual(found(json.loads(out), area="exceptions"), {})
+        self.assertEqual(found(self.data(), area="exceptions"), {})
+
+    def test_decision_that_needs_reassessment(self):
+        self.update_policy()
+        self.open_for_review()
+        self.draft["watch"] = ["commit"]
+        self.file.write_text(json.dumps(self.draft))
+        self.decide()
+        self.share()
+        self.assertIn("(approved)", self.show())
+        data = self.data()
+        self.assertEqual(found(data, area="approvals"), {})
+        self.assertEqual(data["areas"]["approvals"]["met"], 1)
+        self.git(self.ios, "commit", "--quiet", "--allow-empty", "-m", "Candidate B")
+        stale = found(self.data(), "gap", "approvals")["approvals", f"{KEY} {self.identifier}"]
+        self.assertIn("Review required", stale["why"])
+        self.assertEqual(stale["owner"], "Product")

@@ -11,17 +11,19 @@ from __future__ import annotations
 import argparse
 import re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 from tugboat import (
+    acceptance,
     aitools,
     apprepo,
     assessment,
     checksprofile,
     configlock,
+    decisionstate,
     detect,
     estate,
     formats,
@@ -33,13 +35,17 @@ from tugboat import (
     observed,
     permissions,
     profile,
+    questionstate,
     records,
     recordstore,
+    recordverify,
     reportpage as page,
     resolution,
     reviewplan,
+    risks,
     secretscan,
     syncgate,
+    taskstate,
     teamcopy,
 )
 from tugboat import bootstrap_classify as classify
@@ -47,7 +53,9 @@ from tugboat import bootstrap_refresh as refresh
 from tugboat import bootstrap_source as source
 from tugboat import finding_routes as routes
 from tugboat.address import parse_team_repo_address
+from tugboat.confirmation import digest
 from tugboat.errors import EXIT_OK, DataError, TugError
+from tugboat.recordstore import record_path
 from tugboat.strict_json import parse_json, pretty_json, read_json_file
 
 SCHEMA = "tug.gaps/1"
@@ -74,6 +82,7 @@ SENSITIVE_WORDS = {
     "personal data": "privacy pii personal userprofile userdata email birthdate",
     "payments": "payment payments billing invoice checkout stripe purchase purchases wallet creditcard",
 }
+AUTHOR_GOALS = {routes.ORGANISATION: "organisation", routes.TEAM: "product", routes.PROJECT: "application"}
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
 NOT_SOURCE = source.SKIP - {"secrets", "private", "credentials", "signing", "keys", "config", "configuration"}
 TEST_FILE = re.compile(r"(?i:(^|/)(tests?|spec|__tests__|androidtest|uitests?)/|(^|/)test_|[._-](test|spec)\.)"
@@ -82,20 +91,20 @@ OWNER_FILES = (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS")
 _TEMPORARY = re.compile(r"[^\s'\"]*/tug-lock-[^/\s'\"]+/")
 
 
-def _today() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
-
-
 def _named(values, maximum: int = MAX_NAMED) -> str:
     values = list(values)
     more = f" and {len(values) - maximum} more" if len(values) > maximum else ""
     return ", ".join(values[:maximum]) + more
 
 
-def _reason(error: BaseException) -> str:
-    """One line of an error. Temporary folders change on every run, so they are removed."""
+def _reason(error: BaseException | str) -> str:
+    """One line of a message. Temporary folders change on every run, so they are removed."""
     text = _TEMPORARY.sub("", " ".join(str(error).split()))
     return "[redacted]" if secretscan.find(text) else text[:600]
+
+
+def _moment(record: dict) -> tuple[datetime, str]:
+    return datetime.fromisoformat(record["at"]), record["id"]
 
 
 def _suggested(path: str) -> list[str]:
@@ -129,19 +138,19 @@ class Effective(NamedTuple):
 class Assessment:
     def __init__(self) -> None:
         self.items: dict[str, dict] = {}
-        self.subjects: dict[str, set[str]] = defaultdict(set)
+        self.subjects: dict[str, dict[str, str]] = defaultdict(dict)  # area, then subject and its layer
         self.unread: set[str] = set()
         self.notes: list[str] = []
 
-    def seen(self, area: str, subject: str) -> None:
-        self.subjects[area].add(subject)
+    def seen(self, area: str, subject: str, layer: str = routes.PROJECT) -> None:
+        self.subjects[area].setdefault(subject, layer)
 
     def add(self, category: str, area: str, subject: str, problem: str, *, checked: str, why: str, next_step: str,
             evidence=(), missing: str = "", layer: str = routes.PROJECT, owner: str | None = None,
             priority: int | None = None, control: str | None = None) -> None:
         key = routes.digest([area, problem, subject])[:12]
         if category != "unused":
-            self.seen(area, subject)
+            self.subjects[area][subject] = layer
         evidence = [str(entry) for entry in evidence]
         self.items[key] = dict(
             id=key, category=category, area=area, subject=subject, layer=layer,
@@ -212,7 +221,7 @@ def _layered(repo: Path, report: Assessment) -> Effective:
                    next_step=f"Correct {apprepo.CONFIG}.")
         return Effective("layered", app, platform, declared, {}, None, (), {}, {})
     for role in declared:
-        report.seen("layers", role)
+        report.seen("layers", role, role)
     if not (repo / apprepo.LOCK).is_file():
         report.add("gap", "layers", "lock", "not-locked", priority=1, checked="The declared layers were compared with the lock.",
                    why="Declared guidance does not apply until it is locked.", evidence=(apprepo.CONFIG,),
@@ -262,7 +271,7 @@ def _team(repo: Path, state: dict, report: Assessment) -> Effective:
     address = parse_team_repo_address(state["team_repo"])
     app, platform, revision = _app_name(repo), "general", state.get("revision", "")
     definitions, policies = None, {}
-    report.seen("layers", routes.TEAM)
+    report.seen("layers", routes.TEAM, routes.TEAM)
     if incomplete := syncgate.problem(repo):
         report.add("gap", "layers", "sync", "incomplete", priority=1, checked="The last sync was checked.",
                    why="An interrupted sync leaves the guidance unknown.", evidence=(incomplete["reason"],),
@@ -315,6 +324,9 @@ def effective(repo: Path, report: Assessment) -> Effective:
                        evidence=("No declaration in this application.",), next_step="Nothing to do.")
     if found.definitions is None:
         report.unread.update(GUIDANCE_AREAS)
+        report.add("unassessed", "layers", "guidance", "not-read", priority=1, checked="The guidance in effect was read.",
+                   why="Requirements, reviewers, controls, decisions and notes were not checked.",
+                   missing="The guidance in effect.", next_step="Fix the layer findings first.")
     return found
 
 
@@ -419,7 +431,20 @@ def _sensitive(tree: Tree, found: Effective, report: Assessment) -> list[Module]
 # ------------------------------------------------------------ the checks
 
 
-def _check_modules(repo: Path, found: Effective, tree: Tree, report: Assessment, test_passed: bool) -> None:
+def _blobs_at(repo: Path, commit: str) -> dict[str, str] | None:
+    """The files of an earlier commit. None when this clone does not have it."""
+    try:
+        return {name: blob for name, _, blob, _ in source.tree(repo, commit)}
+    except (TugError, OSError):
+        return None
+
+
+class TestRun(NamedTuple):
+    known: bool  # False when runs can exist and cannot be read.
+    commit: str | None  # of the latest passing test run with the current check profile
+
+
+def _check_modules(repo: Path, found: Effective, tree: Tree, report: Assessment, tests: TestRun) -> None:
     modules = _sensitive(tree, found, report)
     if not modules:
         return
@@ -446,6 +471,8 @@ def _check_modules(repo: Path, found: Effective, tree: Tree, report: Assessment,
         for pattern in fields.get("project_paths" if item.kind == "skill" else "paths", ()):
             scoped.append((pattern, f"{item.kind}:{item.id}"))
 
+    at_run = _blobs_at(repo, tests.commit) if tests.commit else None
+    scan = "tug bootstrap refresh" if found.mode == "layered" else "tug bootstrap plan"
     for module in modules:
         subject = f"module:{module.name}"
         evidence = (*module.files[:MAX_NAMED], *module.reasons[:MAX_NAMED])
@@ -469,48 +496,67 @@ def _check_modules(repo: Path, found: Effective, tree: Tree, report: Assessment,
                            checked="Knowledge, decisions and Project skills were matched against its files.",
                            why=why + " No guidance is scoped to it.", evidence=evidence,
                            missing="No scoped note, decision or skill.", control="guidance",
-                           next_step="Run tug bootstrap plan" + (
-                               f" --path {module.name}." if module.name in tree.folders else "."))
+                           next_step=f"Run {scan}" + (f" --path {module.name}." if module.name in tree.folders else "."))
         report.seen("tests", subject)
         stems = {PurePosixPath(path).stem.lower() for path in module.files}
         named = [test for test in tree.tests
                  if any(len(stem) >= 3 and stem in PurePosixPath(test).stem.lower() for stem in stems)]
-        if named and test_passed:
+        # A pass holds while the module and its tests are the ones that ran.
+        current = at_run is not None and all(at_run.get(path) == tree.blobs[path] for path in (*module.files, *named))
+        if named and current:
             continue
         if named:
+            state = ("Its files or tests changed after the last passing run." if at_run is not None
+                     else "No passing test run is recorded." if tests.known else "Test runs cannot be read.")
             category, problem, note, missing = (
-                "unassessed", "tests-not-run", "Test files name it. No passing test run is recorded.", "A passing test run.")
-        elif test_passed:
+                "unassessed", "tests-not-run", "Test files name it. " + state, "A passing test run of the current files.")
+        elif current:
             category, problem, note, missing = (
                 "recommendation", "no-named-test", "The tests pass, and no test file is named after its files.",
                 "A test file named after these files.")
+        elif not tests.known:
+            category, problem, note, missing = (
+                "unassessed", "tests-unknown", "No test file is named after its files. Test runs cannot be read.",
+                "Recorded test runs.")
         else:
             category, problem, note, missing = (
-                shortfall, "no-verified-test", "No test file is named after its files and no passing test run is recorded.",
+                shortfall, "no-verified-test",
+                "No test file is named after its files and no passing test run covers them.",
                 "A verified test of this module.")
+        ran = (f"last passing run at {tests.commit[:12]}",) if tests.commit else ()
         report.add(category, "tests", subject, problem, owner=accountable, priority=priority if category == shortfall else None,
                    checked="Test file names and recorded test runs were read. Coverage was not measured.",
-                   why=why + " " + note, evidence=(*named[:MAX_NAMED], *module.files[:MAX_NAMED]), missing=missing,
+                   why=why + " " + note, evidence=(*named[:MAX_NAMED], *module.files[:MAX_NAMED], *ran), missing=missing,
                    next_step="Add or name the tests, then run tug checks run.")
 
 
-def _records(found: Effective, state: dict | None, report: Assessment) -> list[dict] | None:
-    """Records of this application in the local store. None without a Team store."""
+def _records(found: Effective, state: dict | None, report: Assessment) -> recordverify.Checked | None:
+    """The verified records on this machine. None when there is no store to read."""
     if found.mode != "team" or not state:
         return None
     try:
-        listing = recordstore.read_all(parse_team_repo_address(state["team_repo"]))
+        address = parse_team_repo_address(state["team_repo"])
+        if not recordstore.is_worktree(recordstore.folder(address)):
+            raise TugError("This machine has no readable record store.")
+        checked = recordverify.load(address, read_only=True)
     except (TugError, OSError, UnicodeError) as error:
-        report.add("unassessed", "verification", "records", "unreadable", checked="The local record store was read.",
-                   why="Recorded runs and exceptions are unknown.", missing=_reason(error), next_step="Run tug records status.")
-        report.unread.update(("verification", "exceptions"))
+        report.unread.update(("verification", "tests", "exceptions", "approvals"))
+        report.add("unassessed", "verification", "records", "unavailable", checked="The local record store was looked for.",
+                   why="Recorded runs, decisions and exceptions are unknown.", missing=_reason(error),
+                   next_step="Run tug sync, then tug records status.")
         return None
-    if listing.unreadable or listing.cut_short:
+    report.notes.append("Records are read from this machine. Records of teammates that were not fetched are unseen.")
+    unused = len(checked.unverified) + len(checked.listing.unreadable)
+    if unused or checked.listing.cut_short:
         report.add("unassessed", "verification", "records", "partial", checked="The local record store was read.",
-                   why="A record that cannot be read can change a result.",
-                   missing=f"{len(listing.unreadable)} records cannot be read." if listing.unreadable else "Too many records.",
+                   why="A record that cannot be read or verified can change a result.",
+                   missing=f"{unused} records are not used." if unused else "Too many records.",
                    next_step="Run tug records status.")
-    return [stored.record for stored in listing.records if stored.record.get("repo", "").lower() == found.app]
+    return checked
+
+
+def _app_records(checked: recordverify.Checked, app: str) -> list[dict]:
+    return [stored.record for stored in checked.listing.records if stored.record.get("repo", "").lower() == app]
 
 
 def _runs(kept: list[dict], name: str) -> list[tuple[datetime, dict, dict]]:
@@ -518,8 +564,13 @@ def _runs(kept: list[dict], name: str) -> list[tuple[datetime, dict, dict]]:
                    for check in r["checks"] if check["name"] == name), key=lambda row: (row[0], row[1]["id"]))
 
 
-def _check_commands(repo: Path, found: Effective, tree: Tree | None, kept: list[dict] | None, report: Assessment) -> bool:
-    """Say which declared commands have a passing run. Return whether the tests passed."""
+def _run_checks(repo: Path) -> str:
+    return "tug checks run" if checksprofile.path(repo).is_file() else "tug checks new, then tug checks run"
+
+
+def _check_commands(repo: Path, found: Effective, tree: Tree | None, checked: recordverify.Checked | None,
+                    report: Assessment) -> TestRun:
+    """Say which declared commands have a passing run that still applies."""
     commands: dict[str, tuple[str, str]] = {}
     try:
         if found.mode == "layered":
@@ -534,47 +585,68 @@ def _check_commands(repo: Path, found: Effective, tree: Tree | None, kept: list[
         report.add("gap", "verification", "commands", "invalid-profile", checked="The check commands were read.",
                    why="An invalid profile runs no check.", evidence=(_reason(error),),
                    next_step="Run tug checks show and correct the profile.")
-        return False
-    if (found.mode == "layered" and found.definitions is None) or (found.mode == "team" and kept is None):
+        return TestRun(False, None)
+    if found.mode == "layered" and found.definitions is None:
         report.unread.add("verification")
-        return False
+        return TestRun(False, None)
+    unavailable = found.mode == "team" and checked is None
     if "test" not in commands:
         report.add("recommendation", "verification", "command:test", "no-command",
                    checked="The declared check commands were read.",
                    why="Without a test command no agent can verify a change the same way twice.",
                    missing="No test command is declared.", control="guidance",
-                   next_step="Run tug checks new or add a test command.")
-    passed = False
+                   next_step=f"Declare a test command in {apprepo.CONFIG} or a shared layer." if found.mode == "layered"
+                   else f"Run tug checks new, or add a test command to {checksprofile.FILE}.")
+    kept = _app_records(checked, found.app) if checked else []
+    tested = None
     for name, (role, declared_in) in sorted(commands.items()):
         subject = f"command:{name}"
-        report.seen("verification", subject)
-        if kept is None:
-            report.add("unassessed", "verification", subject, "no-records", layer=role,
+        report.seen("verification", subject, role)
+        common = dict(layer=role, control="check")
+        if checked is None:
+            report.add("unassessed", "verification", subject, "no-records", **common,
                        checked="Recorded check runs were looked for.",
                        why="A declared command is not a verified one.", evidence=(declared_in,),
-                       missing="This installation keeps no record of check runs.", control="check",
-                       next_step="Run tug checks run and read the result.")
+                       missing="The record store cannot be read." if unavailable
+                       else "This installation keeps no record of check runs.",
+                       next_step=f"Run {_run_checks(repo)} and read the result.")
             continue
         runs = _runs(kept, name)
         if not runs:
-            report.add("gap", "verification", subject, "unverified", layer=role,
-                       checked="Recorded check runs were looked for.",
-                       why="The command is declared and was never shown to work.", evidence=(declared_in,),
-                       missing="No recorded run.", control="check", next_step="Run tug checks run.")
+            report.add("gap", "verification", subject, "unverified", **common,
+                       checked="Recorded check runs on this machine were looked for.",
+                       why="The command is declared and no run shows that it works.", evidence=(declared_in,),
+                       missing="No recorded run on this machine.",
+                       next_step=f"In a started task, run {_run_checks(repo)}.")
             continue
         _, record, check = runs[-1]
         evidence = (declared_in, f"record {record['id']} at {record['commit'][:12]}: {check['status']}")
         if check["status"] != records.PASSED:
-            report.add("gap", "verification", subject, "not-passing", layer=role, evidence=evidence, control="check",
+            report.add("gap", "verification", subject, "not-passing", **common, evidence=evidence,
                        checked="The latest recorded run was read.", why="The latest run did not pass.",
                        next_step="Fix the failure, then run tug checks run.")
             continue
-        passed |= name == "test"
-        if tree and record["commit"] != tree.head:
-            report.add("recommendation", "verification", subject, "older-commit", layer=role, evidence=evidence,
-                       checked="The latest recorded run was compared with the current commit.",
-                       why="It passed on an older commit.", control="check", next_step="Run tug checks run.")
-    return passed
+        at_run = _blobs_at(repo, record["commit"])
+        if at_run is None or not tree:
+            report.add("unassessed", "verification", subject, "unknown-commit", **common, evidence=evidence,
+                       checked="The commit of the latest passing run was looked for.",
+                       why="This clone cannot compare that commit with the current files.", next_step="Run tug checks run.")
+            continue
+        if declared_in in at_run and declared_in in tree.blobs and at_run[declared_in] != tree.blobs[declared_in]:
+            report.add("gap", "verification", subject, "changed-since-run", **common, evidence=evidence,
+                       checked="The check profile was compared with the one at the last passing run.",
+                       why="The profile changed after the last passing run.", next_step="Run tug checks run.")
+            continue
+        if name == "test":
+            tested = record["commit"]
+        changed = sorted(path for path in {*tree.sources, *at_run}
+                         if path.rsplit(".", 1)[-1].lower() in source.SUFFIXES and at_run.get(path) != tree.blobs.get(path))
+        if changed:
+            report.add("recommendation", "verification", subject, "older-commit", **common,
+                       evidence=(*evidence, *changed[:MAX_NAMED]),
+                       checked="Source files were compared with the last passing run.",
+                       why="Source files changed after the last passing run.", next_step="Run tug checks run.")
+    return TestRun(not unavailable, tested)
 
 
 def _hosts(repo: Path, found: Effective, report: Assessment) -> tuple[str, ...] | None:
@@ -630,7 +702,7 @@ def _check_requirements(found: Effective, hosts: tuple[str, ...] | None, repo: P
             report.add("unused", "requirements", subject, "disabled", layer=role, checked="The requirement was read.",
                        why="It is switched off on purpose.", evidence=(definition.path,), next_step="Nothing to do.")
             continue
-        report.seen("requirements", subject)
+        report.seen("requirements", subject, role)
         if item.id == "security-review":
             demanded["security-reviewer"].append(definition.path)
         elif item.id not in consumers | commands:
@@ -638,7 +710,7 @@ def _check_requirements(found: Effective, hosts: tuple[str, ...] | None, repo: P
                        checked="Skills and commands were searched for this requirement.",
                        why="Nothing carries it out or checks it. An agent only reads it.", evidence=(definition.path,),
                        missing="No skill or command uses it.", control="guidance",
-                       next_step="Run tug author plan to add a procedure or a check.")
+                       next_step=f"Run tug author plan --goal {AUTHOR_GOALS[role]} to add a procedure or a check.")
     for role, files in found.policies.items():
         try:
             if reviewplan.FILE in files:
@@ -673,7 +745,8 @@ def _check_requirements(found: Effective, hosts: tuple[str, ...] | None, repo: P
             report.add("unassessed", "reviewers", subject, "not-verified", evidence=(*evidence, f"approved hosts {_named(hosts)}"),
                        checked="Setup checks on this machine were read.",
                        why="The review is configured. No host was shown to work on this machine.",
-                       missing="No setup check on an approved host.", next_step="Run tug setup.")
+                       missing="No setup check on an approved host.",
+                       next_step="In a session on an approved host, ask for the Tugboat setup check.")
 
 
 def _check_rules(found: Effective, repo: Path, report: Assessment) -> None:
@@ -689,7 +762,7 @@ def _check_rules(found: Effective, repo: Path, report: Assessment) -> None:
         if role == routes.CORE or item.kind != "rule" or item.status != "adopted" or item.mode != "required":
             continue
         subject = f"rule:{item.id}"
-        report.seen("controls", subject)
+        report.seen("controls", subject, role)
         fields, body = _fields(item)
         try:
             rule = formats.validate_rule({**fields, "mode": item.mode}, body)
@@ -705,6 +778,12 @@ def _check_rules(found: Effective, repo: Path, report: Assessment) -> None:
                    next_step="Check it in review, or add a machine-checked section and the guardrail pack.")
 
 
+def _changed_after(repo: Path, head: str, day: str) -> list[str]:
+    """Files that a commit after that day touched."""
+    raw = source.read(repo, "log", f"--since={day}T23:59:59", "--no-renames", "--name-only", "--format=", "-z", head)
+    return sorted({name.strip("\n") for name in raw.decode("utf-8", "replace").split("\0")} - {""})
+
+
 def _check_guidance(found: Effective, repo: Path, tree: Tree | None, report: Assessment) -> None:
     """Stale claims and unfinished decisions."""
     notes = []
@@ -717,7 +796,7 @@ def _check_guidance(found: Effective, repo: Path, tree: Tree | None, report: Ass
         owner = fields.get("owner")
         if item.kind == "decision" and fields.get("status") == "superseded":
             continue
-        report.seen(area, subject)
+        report.seen(area, subject, role)
         if item.kind == "knowledge":
             notes.append(item.id)
         elif fields.get("status") == "proposed":
@@ -726,13 +805,31 @@ def _check_guidance(found: Effective, repo: Path, tree: Tree | None, report: Ass
                        evidence=(definition.path, f"dated {fields.get('date')}"),
                        next_step="Accept or supersede it through team review.")
         paths = fields.get("paths") or []
-        if tree and paths and not any(globmatch.matches(p, name) for p in paths for name in tree.blobs):
+
+        def covered(name: str) -> bool:
+            return any(globmatch.matches(pattern, name) for pattern in paths)
+
+        if tree and paths and not any(map(covered, tree.blobs)):
             everywhere = item.scope == "all"  # It can describe another application.
             report.add("recommendation" if everywhere else "gap", area, subject, "paths-gone", layer=role, owner=owner,
                        checked="Its paths were matched against the committed tree.",
                        why="It describes files that this application does not have.",
-                       evidence=(definition.path, f"paths {_named(paths)}", f"commit {tree.head[:12]}"),
+                       evidence=(definition.path, f"paths {_named(paths)}"),
                        next_step="Update the paths, or retire it through review.")
+        elif tree and paths and item.kind == "decision" and fields.get("status") == "accepted":
+            try:
+                changed = [name for name in _changed_after(repo, tree.head, fields["date"]) if covered(name)]
+            except (TugError, OSError) as error:
+                report.add("unassessed", area, subject, "history-unread", layer=role,
+                           checked="The commits after its date were read.", why="Later changes are unknown.",
+                           missing=_reason(error), next_step="Confirm that the decision still holds.")
+                continue
+            if changed:
+                report.add("recommendation", area, subject, "code-changed", layer=role,
+                           checked="Commits after its date were matched against its paths.",
+                           why="Files it covers changed after its date. Nothing shows that it was checked since.",
+                           evidence=(definition.path, f"dated {fields['date']}", *changed[:MAX_NAMED]),
+                           next_step="Confirm that it still holds and update its date, or supersede it through review.")
     if found.definitions is None or not notes:
         return
     groups: list[tuple[str, list, dict]] = []
@@ -766,10 +863,11 @@ def _check_guidance(found: Effective, repo: Path, tree: Tree | None, report: Ass
                            checked="The note was compared with its recorded evidence.",
                            why="Agents cannot rely on this note: " + problem + ".",
                            evidence=(f"{knowledge.name_of(note)} last verified {note.last_verified}",),
-                           next_step="Run tug notes --inspect, then update the note through review.")
+                           next_step="Run tug notes --inspect, then update the note through review." if found.mode == "team"
+                           else "Update the note and its evidence through review in its layer repository.")
     except (TugError, OSError, UnicodeError) as error:
         report.add("unassessed", "knowledge", "verification", "unreadable", checked="Note evidence was read.",
-                   why="Whether the notes are current is unknown.", missing=_reason(error), next_step="Run tug notes --inspect.")
+                   why="Whether the notes are current is unknown.", missing=_reason(error), next_step="Run tug doctor.")
         report.unread.update(("knowledge", "conflicts"))
         return
     if unverified:
@@ -778,7 +876,8 @@ def _check_guidance(found: Effective, repo: Path, tree: Tree | None, report: Ass
                    why="Without evidence a change to the code cannot mark a note stale.",
                    evidence=tuple(f"knowledge:{name}" for name in unverified[:MAX_NAMED]),
                    missing=f"No verification record for {len(unverified)} notes.",
-                   next_step="Run tug notes --snapshot NOTE for reviewed notes.")
+                   next_step="Run tug notes --snapshot NOTE PATH for each reviewed note." if found.mode == "team"
+                   else "Record evidence for each reviewed note in its layer repository.")
 
 
 def _check_duplicates(found: Effective, report: Assessment) -> None:
@@ -787,7 +886,7 @@ def _check_duplicates(found: Effective, report: Assessment) -> None:
         item = definition.item
         if definition.role == routes.CORE or item.kind not in ("knowledge", "decision", "rule", "skill", "agent"):
             continue
-        report.seen("duplication", f"{item.kind}:{item.id}")
+        report.seen("duplication", f"{item.kind}:{item.id}", str(definition.role))
         bodies[item.kind, routes.body_digest(_fields(item)[1])][definition.path] = str(definition.role)
     for (kind, digest), places in sorted(bodies.items()):
         if len(places) < 2:
@@ -796,51 +895,123 @@ def _check_duplicates(found: Effective, report: Assessment) -> None:
         report.add("recommendation", "duplication", f"{kind} {_named(sorted(places))}", "same-text", layer=role,
                    checked="The text of effective guidance was compared.",
                    why="One text is kept in two places and the copies can drift.", evidence=sorted(places),
-                   next_step="Keep one copy. Run tug proposal to review the change.")
+                   next_step="Keep one copy and remove the other through review in its repository.")
 
 
-def _check_exceptions(found: Effective, kept: list[dict] | None, report: Assessment) -> None:
-    if found.mode != "team":
+def _passed_since(history: list[dict], record: dict, item: dict) -> bool:
+    """A later report of the same kind no longer shows the failure."""
+    kind = risks.source_kind(item["source"])
+    later = sorted((r for r in history if _moment(r)[0] > _moment(record)[0]), key=_moment)
+    if kind.startswith("check:"):
+        runs = _runs(later, kind[6:])
+        return bool(runs) and runs[-1][2]["status"] == records.PASSED
+    reports = [r for r in later if r.get("report") == kind]
+    if not reports:
+        return False
+    last = reports[-1]
+    if kind == records.ANALYSIS:
+        return last["status"] == records.PASSED
+    return acceptance.overall(acceptance.Judged(last["criteria"], last["blocked_reason"], ())) == records.PASSED
+
+
+def _check_approvals(repo: Path, found: Effective, state: dict | None, checked: recordverify.Checked | None,
+                     tree: Tree | None, report: Assessment) -> None:
+    """Risk exceptions and story decisions, replayed the way `tug question show` replays them."""
+    if found.mode != "team" or not state:
         report.add("unused", "exceptions", "risk exceptions", "not-available", checked="The installation mode was read.",
                    why="This installation keeps no risk exception records. This is not a gap.",
-                   evidence=(f"installation mode {found.mode}",),
-                   next_step="Nothing to do.")
+                   evidence=(f"installation mode {found.mode}",), next_step="Nothing to do.")
         return
-    if kept is None:
-        report.unread.add("exceptions")
+    if checked is None:
+        report.add("unassessed", "exceptions", "risk exceptions", "no-records", layer=routes.TEAM,
+                   checked="Recorded risk exceptions were looked for.", why="Accepted and expired exceptions are unknown.",
+                   missing="The record store cannot be read.", next_step="Run tug sync, then tug records status.")
         return
-    decided = [r for r in kept if r.get("report") == records.DECISION]
+    history = _app_records(checked, found.app)
+    decided = sorted((r for r in history if r.get("report") == records.DECISION), key=_moment)
+    if not decided:
+        return
+    address = parse_team_repo_address(state["team_repo"])
+    kept, _ = taskstate.within_window(checked.listing.records)
+    incomplete = questionstate.gaps(checked)
+
+    def replay(task: dict, identifier: str, commit: str | None) -> questionstate.Question | None:
+        questions = questionstate.compute(kept, found.app, task=task, partial=checked.listing.cut_short,
+                                          incomplete=incomplete)
+        selected = [q for q in questions if q.identifier == identifier]
+        if not selected:
+            return None
+        return decisionstate.apply(address, selected, kept, checked, found.app, commit, repo)[0]
+
     withdrawn = {r["decision"]["response"] for r in decided if r["decision"]["action"] == "withdraw"}
-    latest: dict[tuple, dict] = {}
-    for record in sorted(decided, key=lambda r: (datetime.fromisoformat(r["at"]), r["id"])):
+    exceptions: dict[tuple, list[dict]] = defaultdict(list)
+    for record in decided:
         decision = record["decision"]
-        if "exception" in decision["proposal"] and decision["action"] in ("confirm", "resolve") and record["id"] not in withdrawn:
+        if ("exception" in decision["proposal"] and decision.get("choice") == "approve" and record["id"] not in withdrawn):
             item = decision["proposal"]["exception"]
-            latest[record["task"]["key"], item["rule"], item["source"]] = record
-    for (task, rule, name), record in sorted(latest.items()):
-        decision = record["decision"]
-        if decision.get("choice") != "approve":
-            continue
-        item = decision["proposal"]["exception"]
+            exceptions[record["task"]["key"], item["rule"], item["source"]].append(record)
+
+    for (task, rule, name), approvals in sorted(exceptions.items()):
+        record = approvals[-1]
+        proposal = record["decision"]["proposal"]
+        item = proposal["exception"]
         subject = f"{task} {rule} {name}"
-        report.seen("exceptions", subject)
-        evidence = (f"record {record['id']} by {record['author']}", f"expires {item['expires']}", f"review {item['review_on']}")
-        fixed = name.startswith("check:") and any(
-            at > datetime.fromisoformat(record["at"]) and check["status"] == records.PASSED
-            for at, _, check in _runs([r for r in kept if r["task"]["key"] == task], name[6:]))
-        if fixed:
+        report.seen("exceptions", subject, routes.TEAM)
+        if _passed_since([r for r in history if r["task"]["key"] == task], record, item):
             continue
-        if item["expires"] <= _today():
-            report.add("gap", "exceptions", subject, "expired", priority=1, owner=item["owner"], layer=routes.TEAM,
-                       checked="Recorded risk exceptions were read. Signatures were not checked here.",
-                       why="The accepted risk has expired and no later passing result is recorded.", evidence=evidence,
-                       next_step=f"Fix the failure, or get a new decision for {task}.")
+        add = partial(report.add, area="exceptions", subject=subject, owner=item["owner"], layer=routes.TEAM,
+                      checked="The decision was replayed as tug question show replays it.",
+                      evidence=(f"record {record['id']} by {record['author']}", f"expires {item['expires']}",
+                                f"review {item['review_on']}", f"covers commit {item['commit'][:12]}"))
+        show = f"Run tug question show {task} {proposal['question_id']}."
+        if item["expires"] <= risks.today():
+            if record_path(record) in checked.published:
+                add("gap", problem="expired", priority=1, next_step=f"Fix the failure, or get a new decision for {task}.",
+                    why="The accepted risk has expired and no later passing result is recorded.")
+            else:
+                add("unassessed", problem="expired-unshared", next_step=show,
+                    why="It has expired, and it cannot be confirmed that the approval was ever shared.")
             continue
-        due = " Its review is due." if item["review_on"] <= _today() else ""
-        report.add("exception", "exceptions", subject, "active", owner=item["owner"], layer=routes.TEAM,
-                   checked="Recorded risk exceptions were read. Signatures were not checked here.",
-                   why=f"Accepted risk until {item['expires']}.{due} Mitigation: {item['mitigation']}", evidence=evidence,
-                   next_step=f"Do the corrective action: {item['corrective_action']}")
+        question = replay(record["task"], proposal["question_id"], item["commit"])
+        if question is None:
+            add("unassessed", problem="no-history", why="The question is outside the records that are read.", next_step=show)
+        elif question.status == "unverified":
+            add("unassessed", problem="cannot-verify", next_step=show,
+                why="Tugboat cannot confirm this exception. " + _reason(" ".join(question.decision_lines[:1])))
+        elif question.status == "risk-accepted":
+            if question.decided_proposal != digest(proposal):
+                continue  # A later proposal replaced it.
+            other = " The current commit is a different one." if tree and tree.head != item["commit"] else ""
+            due = " Its review is due." if item["review_on"] <= risks.today() else ""
+            add("exception", problem="active", next_step=f"Do the corrective action: {item['corrective_action']}",
+                why=f"Accepted risk until {item['expires']}, for commit {item['commit'][:12]} only.{other}{due} "
+                    f"Mitigation: {item['mitigation']}")
+        elif question.status != "rejected":
+            add("gap", problem="not-in-effect", next_step=show,
+                why="The failure has no exception in effect. " + _reason(" ".join(question.decision_lines[:1])))
+
+    asked = {(r["task"]["key"], r["decision"]["proposal"]["question_id"]): r["task"]
+             for r in decided if "exception" not in r["decision"]["proposal"]}
+    for (task, identifier), wanted in sorted(asked.items()):
+        question = replay(wanted, identifier, tree.head if tree else None)
+        if question is None:
+            continue
+        subject = f"{task} {identifier}"
+        report.seen("approvals", subject, routes.TEAM)
+        message = _reason(" ".join(question.decision_lines[:1]))
+        add = partial(report.add, area="approvals", subject=subject, layer=routes.TEAM,
+                      owner=question.details["owner"] if question.details else None,
+                      checked="The decision was replayed as tug question show replays it.",
+                      evidence=(f"question {identifier} for {task}",),
+                      next_step=f"Run tug question show {task} {identifier}.")
+        if question.status == "unverified":
+            add("unassessed", problem="cannot-verify", why="Tugboat cannot confirm this decision. " + message)
+        elif question.status == "conflict":
+            add("gap", problem="conflict", priority=1, why="The recorded decisions disagree. " + message)
+        elif question.needs_reassessment:
+            add("gap", problem="needs-reassessment", why="The decision no longer stands as recorded. " + message)
+        elif question.deferred and question.review_on and question.review_on.isoformat() <= risks.today():
+            add("recommendation", problem="review-due", why="Its deferred review is due. " + message)
 
 
 def _check_inputs(repo: Path, args: argparse.Namespace, report: Assessment) -> None:
@@ -854,7 +1025,7 @@ def _check_inputs(repo: Path, args: argparse.Namespace, report: Assessment) -> N
         declared = None
     if declared is None:
         raise DataError("Cannot read the dependency records. Check the --inputs file.")
-    due = refresh.unverified(declared, _today())
+    due = refresh.unverified(declared, risks.today())
     for key, item in sorted(declared["inputs"].items()):
         report.seen("inputs", key)
         if key not in due:
@@ -869,7 +1040,7 @@ def _check_inputs(repo: Path, args: argparse.Namespace, report: Assessment) -> N
                    next_step="Verify the input, then run tug bootstrap refresh.")
 
 
-def _check_findings(repo: Path, args: argparse.Namespace, report: Assessment) -> None:
+def _check_findings(repo: Path, found: Effective, args: argparse.Namespace, report: Assessment) -> None:
     """Compare a scan or a findings file with the guidance, as `tug bootstrap classify` does."""
     command = " ".join(filter(None, ("tug bootstrap report", args.id, "--findings FILE" if args.findings else "")))
     if not args.id and not args.findings:
@@ -877,7 +1048,8 @@ def _check_findings(repo: Path, args: argparse.Namespace, report: Assessment) ->
         report.add("unassessed", "findings", "code", "not-compared", checked="No run or findings file was named.",
                    why="Practices in the code that no guidance covers are unknown.",
                    missing="A completed scan or a findings file.",
-                   next_step="Run tug bootstrap plan, or name a completed run here.")
+                   next_step="Run tug bootstrap " + ("refresh" if found.mode == "layered" else "plan")
+                   + ", or name a completed run here.")
         return
     try:
         gathered = classify.gather(repo, args)
@@ -897,10 +1069,10 @@ def _check_findings(repo: Path, args: argparse.Namespace, report: Assessment) ->
     for result in results:
         finding, choice = result.finding, states[result.finding.key]
         subject = f"finding:{finding.key}"
-        report.seen("findings", subject)
+        layer = result.layer if result.layer in routes.LAYERS else routes.PROJECT
+        report.seen("findings", subject, layer)
         if result.action == routes.REUSE or choice == "decline":
             continue
-        layer = result.layer if result.layer in routes.LAYERS else routes.PROJECT
         add = partial(report.add, layer=layer, owner=result.owner, evidence=[e.label() for e in finding.evidence],
                       checked="The finding was compared with approved, pending and declined guidance.",
                       next_step=f"Run {command} and decide on it.")
@@ -930,12 +1102,30 @@ def _summary(report: Assessment, items: list[dict]) -> dict[str, dict[str, int]]
     for area in sorted(report.subjects):
         rows = [item for item in items if item["area"] == area and item["category"] != "unused"]
         affected = {item["subject"] for item in rows}
-        counts = dict(checked=len(report.subjects[area]), met=len(report.subjects[area] - affected))
+        counts = dict(checked=len(report.subjects[area]), met=len(report.subjects[area].keys() - affected))
         for category in CATEGORIES:
             if category != "unused":
                 counts[category] = len({item["subject"] for item in rows if item["category"] == category})
         areas[area] = counts
     return areas
+
+
+def _layer_totals(report: Assessment, items: list[dict]) -> dict[str, dict[str, int]]:
+    """The same subjects as the areas, grouped by the layer that owns them."""
+    affected: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for item in items:
+        if item["category"] != "unused":
+            affected[item["category"]].add((item["area"], item["subject"]))
+    totals = {}
+    for layer in (routes.CORE, *routes.LAYERS):
+        subjects = {(area, subject) for area, names in report.subjects.items()
+                    for subject, owner in names.items() if owner == layer}
+        if not subjects:
+            continue
+        counts = dict(checked=len(subjects), met=len(subjects - set().union(*affected.values())))
+        counts.update((category, len(subjects & affected[category])) for category in CATEGORIES if category != "unused")
+        totals[layer] = counts
+    return totals
 
 
 def build(repo: Path, args: argparse.Namespace) -> dict:
@@ -944,8 +1134,8 @@ def build(repo: Path, args: argparse.Namespace) -> dict:
     found = effective(repo, report)
     state = teamcopy.read_state(repo) if found.mode == "team" else None
     tree = _tree(repo, report)
-    kept = _records(found, state, report)
-    test_passed = _check_commands(repo, found, tree, kept, report)
+    checked = _records(found, state, report)
+    tests = _check_commands(repo, found, tree, checked, report)
     if found.definitions is not None:
         hosts = _hosts(repo, found, report)
         _check_requirements(found, hosts, repo, report)
@@ -953,10 +1143,10 @@ def build(repo: Path, args: argparse.Namespace) -> dict:
         _check_guidance(found, repo, tree, report)
         _check_duplicates(found, report)
     if tree:
-        _check_modules(repo, found, tree, report, test_passed)
-    _check_exceptions(found, kept, report)
+        _check_modules(repo, found, tree, report, tests)
+    _check_approvals(repo, found, state, checked, tree, report)
     _check_inputs(repo, args, report)
-    _check_findings(repo, args, report)
+    _check_findings(repo, found, args, report)
 
     order = list(CATEGORIES)
     items = sorted(report.items.values(),
@@ -967,15 +1157,14 @@ def build(repo: Path, args: argparse.Namespace) -> dict:
         item["repository"] = found.app
         if item["category"] != "unused":
             owners[item["owner"]].append(item["id"])
-    unknown = any(i["area"] == "layers" and i["category"] != "unused" for i in items) and found.definitions is None
     data = dict(
-        schema=SCHEMA, app=found.app, platform=found.platform, mode=found.mode, as_of=_today(),
+        schema=SCHEMA, app=found.app, platform=found.platform, mode=found.mode, as_of=risks.today(),
         revision=tree.head if tree else None,
         layers=dict(declared=list(found.declared), locked=found.revisions if found.mode != "core" else {},
                     effective=sorted({str(d.role) for d in found.definitions or ()}, key=routes.RANK.get)),
-        coverage=dict(state="unknown" if unknown else "partial" if counts["unassessed"] else "complete",
+        coverage=dict(state="unknown" if found.definitions is None else "partial" if counts["unassessed"] else "complete",
                       notes=list(dict.fromkeys(report.notes))),
-        areas=_summary(report, items), unread=sorted(report.unread), counts=counts, owners=dict(sorted(owners.items())),
+        areas=_summary(report, items), layer_totals=_layer_totals(report, items), unread=sorted(report.unread), counts=counts, owners=dict(sorted(owners.items())),
         subjects={area: sorted(names) for area, names in sorted(report.subjects.items())}, items=items)
     data = assessment._scrub(data, assessment.machine_places(repo))
     return dict(data, id=routes.digest(data))
@@ -1024,6 +1213,10 @@ def _blocks(data: dict) -> list[page.Block]:
         ("Area", "Checked", "Met", *(CATEGORIES[name] for name in columns)),
         tuple((area, str(row["checked"]), str(row["met"]), *(str(row[name]) for name in columns))
               for area, row in data["areas"].items()))]
+    blocks += [page.Heading(2, "Checked subjects by layer"), page.Table(
+        ("Layer", "Checked", "Met", *(CATEGORIES[name] for name in columns)),
+        tuple((layer.capitalize(), str(row["checked"]), str(row["met"]), *(str(row[name]) for name in columns))
+              for layer, row in data["layer_totals"].items()))]
     if data["owners"]:
         blocks += [page.Heading(2, "By owner"), page.Table(
             ("Owner", "Findings"), tuple((owner, str(len(ids))) for owner, ids in data["owners"].items()))]

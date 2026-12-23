@@ -31,7 +31,8 @@ It works offline, uses no model and publishes or adopts nothing.
 A project with Core only has no gap for an absent Organisation, Team or Project layer.
 **Guidance only** means that an agent reads it. **Enforceable check** names a command or check that can fail.
 
-Each area shows how many subjects were checked and how many met the check.
+Each area and each layer shows how many subjects were checked and how many met the check.
+One run covers one repository.
 Coverage is `complete`, `partial` or `unknown`. There is no score and no compliance certificate.
 
 A finding keeps its ID while its area, subject and problem stay the same.
@@ -45,10 +46,11 @@ With `--compare`, a finding that could not be checked again is `not rechecked`, 
 | Conflicts and duplication | Contradicting definitions, disputed notes and copied text |
 | Requirements and controls | Requirements with no procedure, required rules with no automated check and unenforced policies |
 | Reviewers | A configured review has a definition, an approved host and a setup check on this machine |
-| Verification | The test command and its latest recorded run |
+| Verification | Each check command, its latest recorded run and what changed after that run |
 | Ownership, guidance and tests of modules | Sensitive modules with no owner, no scoped guidance or no verified test |
-| Knowledge and decisions | Paths that no longer exist, changed evidence and proposed decisions |
-| Exceptions | Active and expired risk exceptions |
+| Knowledge and decisions | Paths that no longer exist, changed evidence, proposed decisions and files changed after a decision |
+| Approvals | Story decisions that need reassessment, disagree or have a deferred review that is due |
+| Exceptions | Risk exceptions in effect, not in effect and expired |
 
 ## Know the limits
 
@@ -57,8 +59,13 @@ With `--compare`, a finding that could not be checked again is `not rechecked`, 
   Names can mislead, and sensitive code with a plain name is not found.
 - Owners come from `CODEOWNERS` and, with a team repo, from the estate map.
 - The test check matches test file names and recorded runs. It does not measure code coverage.
-- Check runs and risk exceptions are recorded only with a team repo. Elsewhere they are unknown or unused.
-- Record signatures are not checked here. Use `tug question show` for a decision.
+  A pass counts for a module while its files and the tests named after them are the ones that ran.
+- A passing command becomes a recommendation when a source file changes after the run.
+  It becomes a gap when the check profile changes.
+- A file that changed after a decision is a prompt to confirm it, not proof that it is wrong.
+- Check runs, story decisions and risk exceptions are recorded only with a team repo.
+- Records are verified and replayed as `tug question show` does, from this machine only.
+  Run `tug sync` first to get the records of teammates. Without a record store these results are unknown.
 - The page can hold private paths, owners and guidance names. Treat it as private.
 
 ## Check the behaviour offline
