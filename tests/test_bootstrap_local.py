@@ -17,7 +17,7 @@ from tugboat import bootstrap_source as source
 from tugboat.gitrun import git
 
 
-class PrivateBootstrapTests(InitFixture):
+class PrivateBootstrapFixture(InitFixture):
     def setUp(self):
         super().setUp()
         git("remote", "remove", "origin", cwd=self.app)
@@ -46,6 +46,8 @@ class PrivateBootstrapTests(InitFixture):
         return {str(p): p.read_bytes() for root in (self.app, paths.tug_home())
                 for p in root.rglob("*") if p.is_file()}
 
+
+class PrivateBootstrapTests(PrivateBootstrapFixture):
     def test_core_and_project_preview_scan_and_private_storage(self):
         for project in (False, True):
             with self.subTest(project=project):
@@ -166,7 +168,8 @@ class PrivateBootstrapTests(InitFixture):
             root = hostfiles.CODEX_SKILLS if host == observed.CODEX else hostfiles.SKILLS_FOLDER
             text = (self.app / root / "tug-bootstrap/SKILL.md").read_text()
             self.assertIn("Do not run `tug bootstrap`", text)
-            for command in ("tug bootstrap plan --preview", "tug bootstrap start " + "a" * 16):
+            for command in ("tug bootstrap plan --preview", "tug bootstrap refresh",
+                            "tug bootstrap start " + "a" * 16, "tug bootstrap accept " + "a" * 16):
                 payload = {"cwd": str(self.app), "tool_name": "exec_command" if host == observed.CODEX else "Bash",
                            "tool_input": {"command": command}}
                 if host == observed.CODEX:

@@ -107,6 +107,7 @@ class Finding:
     disputed: tuple[str, ...] = ()  # guidance that already disagrees about this finding
     notes: tuple[str, ...] = ()
     resource: str | None = None  # the name of a new knowledge note
+    dependency_fingerprint: str = ""
 
     @property
     def source(self) -> str:
@@ -672,13 +673,16 @@ def inputs(result: Recommendation) -> str:
     finding = result.finding
     closest = [[r.key, r.layer, r.state, r.category, r.scope, list(r.paths), list(r.command), r.enabled, sorted(r.tools), sorted(r.digests)]
                for r in ((result.closest,) if result.closest else ()) + result.leads]
-    return digest([
+    evidence = [
         finding.title, finding.observation, sorted(finding.forms), finding.target, list(finding.command), finding.enabled,
         sorted(finding.tools), finding.content, finding.platform, sorted(finding.paths), sorted(finding.apps),
         [[e.kind, e.path, e.digest, e.lines, e.verified] for e in finding.evidence], sorted(finding.contrary),
         dict(finding.authority or {}), finding.owner, sorted(finding.references), sorted(finding.disputed), finding.notes,
         result.kind, result.layer, result.action, result.status == DEFERRED, closest,
-        [[c.first, c.second, c.reason] for c in result.conflicts]])
+        [[c.first, c.second, c.reason] for c in result.conflicts]]
+    if finding.dependency_fingerprint:
+        evidence.append(finding.dependency_fingerprint)
+    return digest(evidence)
 
 
 # ------------------------------------------------------------ all findings

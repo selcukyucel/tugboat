@@ -191,17 +191,19 @@ def source(repo: Path, blob: str) -> tuple[str, str]:
     return text, ""
 
 
-def local_context(repo: Path) -> dict:
+def local_context(repo: Path, *, allow_layered: bool = False) -> dict:
     """Validate installed inputs before deciding that no shared policy applies."""
     from tugboat import apprepo, layers, layersync, resolution, syncgate
 
     incomplete = syncgate.problem(repo)
     if incomplete:
         raise DataError(f"{incomplete['reason']} Run tug sync before Bootstrap.")
+    layered = False
     if apprepo.has_layered_config(repo):
         result, _ = layersync.active(repo)
-        if result.document["sources"]:
-            raise DataError("Shared layers apply. Use the approved chat discovery workflow; private mode cannot bypass shared policy.")
+        layered = bool(result.document["sources"])
+        if layered and not allow_layered:
+            raise DataError("Shared layers apply. Use tug bootstrap refresh for local comparisons of locked inputs.")
         snapshot = result.snapshot
         configuration = result.document
     else:
@@ -216,8 +218,11 @@ def local_context(repo: Path) -> dict:
     for definition in snapshot.effective:
         item = definition.item
         if item.kind == "rule" and item.status == "adopted":
-            text = item.content if definition.role == layers.Role.CORE else parse_json(item.content)[1]
-            guide["rules"].append(dict(id=item.id, text=text, mode=item.mode))
+            fields, text = ({}, item.content) if definition.role == layers.Role.CORE else parse_json(item.content)
+            rule = dict(id=item.id, text=text, mode=item.mode)
+            if "paths" in fields:
+                rule["paths"] = fields["paths"]
+            guide["rules"].append(rule)
         elif item.kind in ("knowledge", "decision"):
             fields, body = parse_json(item.content)
             validate = formats.validate_note if item.kind == "knowledge" else formats.validate_decision
@@ -225,14 +230,19 @@ def local_context(repo: Path) -> dict:
             if item.kind == "knowledge" or value["status"] == "accepted":
                 guide["notes" if item.kind == "knowledge" else "decisions"].append(value)
     checkout = str(repo.resolve())
-    return dict(local=True, checkout=checkout, team="private", app=repo.name, actor=f"local-{os.getuid()}",
-                account=None, revision=digest(configuration), current=True, guide=guide)
+    ctx = dict(local=True, checkout=checkout, team="private", app=repo.name, actor=f"local-{os.getuid()}",
+               account=None, revision=digest(configuration), current=True, guide=guide)
+    if layered:
+        from tugboat.bootstrap_refresh import layered_dependencies
+
+        ctx.update(layered=True, native_dependencies=layered_dependencies(snapshot))
+    return ctx
 
 
-def context(repo: Path) -> dict:
+def context(repo: Path, *, allow_layered: bool = False) -> dict:
     from tugboat import apprepo
     if apprepo.has_layered_config(repo):
-        return local_context(repo)
+        return local_context(repo, allow_layered=allow_layered)
     state = teamcopy.read_state(repo)
     if not state:
         return local_context(repo)
@@ -248,7 +258,7 @@ def context(repo: Path) -> dict:
         raise DataError("Bootstrap requires a registered app and a supported Tugboat version.")
     return dict(team=address.host + "/" + address.slug.lower(), app=remote.slug.lower(),
                 platform=entry["platform"], revision=team, clone=clone, address=address,
-                current=state["revision"] == team, contract=profile.contract(clone))
+                current=state["revision"] == team, contract=profile.contract(clone), checkout=str(repo.resolve()))
 
 
 def guidance(ctx: dict, *, include_notes: bool = True) -> dict:

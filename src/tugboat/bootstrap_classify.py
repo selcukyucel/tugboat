@@ -30,6 +30,7 @@ from tugboat import (
     teamcopy,
 )
 from tugboat import bootstrap_findings as findings
+from tugboat import bootstrap_refresh as refresh
 from tugboat import bootstrap_review as review
 from tugboat import bootstrap_source as source
 from tugboat import finding_routes as routes
@@ -252,7 +253,8 @@ def scanned(plan: dict, run: dict, files: list[dict], history: dict, guide: dict
             key=note.key, title=note.title, observation=observation, forms=("practice",) if variants else ("behaviour",),
             paths=(note.path,), apps=(app,), contrary=tuple(contrary), disputed=disputed,
             evidence=(routes.Evidence("code", note.path, plan["commit"], file["blob"], lines, verified=True),),
-            references=tuple(references), notes=(note.blocked,) if note.blocked else (), resource=f"bootstrap/{note.key}"))
+            references=tuple(references), notes=(note.blocked,) if note.blocked else (), resource=f"bootstrap/{note.key}",
+            dependency_fingerprint=refresh.binding(plan, note.key, note.path)))
     return result
 
 
@@ -429,7 +431,7 @@ def gather(repo: Path, args: argparse.Namespace) -> Gathered:
     ctx, problems = context(repo)
     found, scan = [], None
     if args.id:
-        session = bootstrap.identify(repo)
+        session = bootstrap.identify(repo, allow_layered=True)
         if not session["current"]:
             raise DataError("Run tug sync before analysing against a changed team revision.")
         private = bootstrap.private_folder(repo, session, create=False)

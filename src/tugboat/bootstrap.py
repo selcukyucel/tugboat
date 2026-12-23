@@ -8,6 +8,7 @@ import fcntl
 import os
 import re
 import secrets
+import shlex
 import tempfile
 from collections import Counter
 from datetime import UTC, datetime
@@ -96,11 +97,36 @@ def prior(folder: Path) -> list[dict]:
     return sorted((load(file) for file in folder.glob("run-*.json")), key=lambda r: r["started"], reverse=True)
 
 
+def private_records(folder: Path) -> list[dict]:
+    return sorted((load(path) for path in folder.glob("accepted-*.json")), key=lambda row: row["accepted"])
+
+
+def comparison(folder: Path, scope: str, rows: list[dict]) -> tuple[dict | None, dict]:
+    baseline = next((row for row in reversed(rows) if row["scope"] == scope), None)
+    earlier = {}
+    if baseline:
+        try:
+            run = load(folder / f"run-{identifier(baseline['run'])}.json")
+            if run["id"] == baseline["run"] and run["state"] == "previewable":
+                candidate = read_plan(folder, run["plan"])
+                if candidate["commit"] == baseline["commit"] and candidate["scope"] == scope:
+                    earlier = candidate
+        except DataError:
+            pass  # Another Team checkout might have accepted it.
+    return baseline, earlier
+
+
 def status(folder: Path, ctx: dict, detail: bool = False) -> None:
     print(f"App {ctx['app']} · {'local configuration' if ctx.get('local') else 'fetched team revision'} {ctx['revision'][:12]}.")
     records = ledger.records(ctx)
     accepted = {r["run"] for r in records}
     ledger.show(ctx, records, detail=detail)
+    if ctx.get("local"):
+        local = private_records(folder)
+        latest = {row["scope"]: row for row in local}
+        for row in local if detail else latest.values():
+            print(f"Accepted privately {row['run']} · {row['scope'] or 'whole app'} · {row['accepted']}")
+            print(f"  Recover the comparison with tug bootstrap preview {row['run']}.")
     print("Private attempts on this machine, newest first. Other private attempts are unknown.")
     for path in sorted(folder.glob("plan-*.json")) if not detail else ():
         item = load(path)
@@ -121,6 +147,32 @@ def status(folder: Path, ctx: dict, detail: bool = False) -> None:
             print("  Scan record merged. Check the individual note comparisons above.")
         elif run["revision"] != ctx["revision"]:
             print("  Configuration changed. Plan again before using this draft.")
+
+
+def reminders(repo: Path, folder: Path, ctx: dict) -> None:
+    rows = private_records(folder) if ctx.get("local") else ledger.records(ctx)
+    today = datetime.now(UTC).date().isoformat()
+    latest = {row["scope"]: row for row in rows}
+    for scope, row in latest.items():
+        _, earlier = comparison(folder, scope, rows)
+        path = earlier.get("input_file")
+        native = ctx.get("native_dependencies")
+        if not path and native is None:
+            if "input_schema" in row:
+                print(f"Dependency records unavailable for {scope or 'whole app'}.")
+            continue
+        before = earlier.get("dependencies")
+        commit = source.revision(repo, "HEAD") if path else None
+        declared = refresh.tracked_dependencies(repo, commit, Path(path)) if path else None
+        after = refresh.combine_dependencies(declared, native)
+        if before != after or refresh.unverified(after, today) or (path and declared is None):
+            print(f"Dependency review needed for {scope or 'whole app'}.")
+            command = ["tug", "bootstrap", "refresh", "--history", str(row["history"])]
+            if scope:
+                command.extend(("--path", scope))
+            if earlier["model"]:
+                command.extend(("--model", earlier["model"]["id"]))
+            print(f"  Run {shlex.join(command)}.")
 
 
 @contextlib.contextmanager
@@ -149,7 +201,17 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
     guide = source.guidance(ctx)
     if args.model and not ctx["account"]:
         raise DataError("Optional models require a registered Team account and model approval. Use the default scan without --model.")
-    host = model.resolve(guide, args.model) if args.model else None
+    rows = private_records(folder) if ctx.get("local") else ledger.records(ctx)
+    prior_row, earlier = comparison(folder, scope, rows)
+    host = None
+    if args.model:
+        accepted_host = earlier.get("model")
+        if (getattr(args, "action", "") == "refresh" and accepted_host
+                and accepted_host["id"] == args.model
+                and accepted_host["name"] == model.approved_name(guide, args.model)):
+            host = accepted_host
+        else:
+            host = model.resolve(guide, args.model)
     plan = dict(commit=commit, scope=scope, history=args.history, app=ctx["app"], team=ctx["team"], count=len(files),
                 revision=ctx["revision"], actor=ctx["actor"], model=host, prompt=model.PROMPT_HASH,
                 version=VERSION, tug=str(installed_version()), tree=source.digest([files, skipped]),
@@ -157,7 +219,22 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
     if ctx.get("local"):
         plan.update(local=True, checkout=ctx["checkout"], commit_input=args.commit,
                     exclusions=source.exclusions(repo, commit, scope))
-    delta = plan["refresh"] = refresh.compare(repo, ctx, plan, files, guide)
+    if not ctx.get("local"):
+        plan["sequence"] = len(rows) + 1
+    chosen = getattr(args, "inputs", None) or earlier.get("input_file")
+    native = ctx.get("native_dependencies")
+    declared = None
+    if chosen:
+        input_file = Path(chosen).absolute()
+        plan["input_file"] = str(input_file)
+        declared = refresh.tracked_dependencies(repo, commit, input_file)
+        if declared is None:
+            plan["input_unreadable"] = True
+    if ctx.get("layered"):
+        plan.update(layered=True, declared_dependencies=declared)
+    if chosen or native is not None:
+        plan["dependencies"] = refresh.combine_dependencies(declared, native)
+    delta = plan["refresh"] = refresh.compare(repo, ctx, plan, files, guide, prior_row, earlier.get("dependencies"))
     selected = set(delta["modules"])
     count = sum(f["module"] in selected for f in files)
     key = source.digest(plan)[:16]
@@ -173,8 +250,16 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
     if count < len(files):
         for name in delta["modules"]:
             print(f"  Reassess {name}")
-    for path in delta["removed"]:
-        print(f"  Removed {path}. Review earlier notes with the team.")
+    show_changes(plan)
+    if plan.get("baseline"):
+        if (folder / f"run-{plan['baseline']}.json").is_file():
+            print(f"Recover the accepted comparison with tug bootstrap preview {plan['baseline']}.")
+        else:
+            print("This machine has only the shared status. Run tug bootstrap history.")
+    if delta.get("blocked"):
+        print("Restore or update the dependency inputs before starting this plan.")
+    elif not count and not delta["duplicate"]:
+        print("Review the changed findings and consumers before requesting a fresh scan.")
     if ctx.get("local"):
         print(f"Private storage: {folder}. Drafts and evidence stay on this machine.")
         print("No network, tracker, signing account, shared claims or publication. Connecting a Team never uploads this draft.")
@@ -190,11 +275,29 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
         if run["plan"] == key:
             print(f"Previous attempt {run['id']} · {run['state']}. Check tug bootstrap status.")
     if args.preview:
-        print("Preview only. No plan or storage was created. Run the same command without --preview to save the plan.")
-    elif delta["duplicate"]:
+        mode = "with --save" if args.action == "refresh" else "without --preview"
+        print(f"Preview only. No plan or storage was created. Run the same command {mode} to save the plan.")
+    elif not delta.get("blocked") and delta["duplicate"]:
         print(f"Use the accepted result. To repeat the entire scope, run tug bootstrap start {key} --repeat.")
-    else:
-        print(f"Run tug bootstrap start {key} in Terminal.")
+    elif not delta.get("blocked"):
+        print(f"Run tug bootstrap start {key} in Terminal." if count else
+              f"For a fresh scan, run tug bootstrap start {key} --repeat in Terminal.")
+
+
+def show_changes(plan: dict) -> None:
+    delta = plan.get("refresh", {})
+    moved = {old for old, new in delta.get("moved", [])}
+    for old, new in delta.get("moved", []):
+        print(f"  Moved {old} to {new}. Review earlier citations.")
+    for path in delta.get("removed", []):
+        if path not in moved:
+            print(f"  Removed {path}. Review earlier citations.")
+    for item in delta.get("impacts", []):
+        print(f"  Finding {item['finding']} · {' / '.join(item['reasons'])}")
+        for consumer in item["consumers"]:
+            print(f"    Review {consumer}")
+    if "input_file" in plan and (plan.get("dependencies") is None or plan.get("input_unreadable")):
+        print("The private dependency file is missing, unreadable or invalid.")
 
 
 def cancelled(folder: Path, run: dict) -> bool:
@@ -215,23 +318,23 @@ def packet_path(folder: Path, run: dict, i: int) -> Path:
 
 
 def verify(ctx: dict, plan: dict, *, completed: bool = False) -> None:
+    repo = Path(ctx["checkout"])
     if plan.get("local") or ctx.get("local"):
-        repo = Path(ctx["checkout"]) if ctx.get("local") else None
-        if not repo or not plan.get("local"):
+        if not ctx.get("local") or not plan.get("local"):
             raise DataError("Private and shared runs are separate. Create a new plan.")
-        current = source.context(repo)
+        current = source.context(repo, allow_layered=bool(plan.get("layered")))
         if (not current.get("local") or any(plan.get(k) != current.get(k)
-                for k in ("checkout", "revision", "actor"))
+                for k in ("checkout", "revision", "actor", "layered"))
                 or plan["exclusions"] != source.exclusions(repo, plan["commit"], plan["scope"])
                 or plan["version"] != VERSION or plan["prompt"] != model.PROMPT_HASH
                 or plan["tug"] != str(installed_version())
                 or source.revision(repo, plan["commit_input"]) != plan["commit"]):
-            raise DataError("Checkout, revision, configuration or analyser inputs changed. Run tug bootstrap plan again.")
-        return
-    if (plan["revision"] != teamcopy.approved_revision(ctx["clone"]) or plan["version"] != VERSION
+            raise DataError("Checkout, revision, configuration or analyser inputs changed. Run tug bootstrap refresh again.")
+    elif (plan["revision"] != teamcopy.approved_revision(ctx["clone"]) or plan["version"] != VERSION
             or plan["prompt"] != model.PROMPT_HASH or (not completed and plan["tug"] != str(installed_version()))
             or any(plan[k] != ctx[k] for k in ("team", "app", "actor"))):
         raise DataError("Team, account or analyser inputs changed. Create a new plan.")
+    refresh.verify_dependencies(repo, plan)
 
 
 def inspect_packet(repo: Path, ctx: dict, plan: dict, files: list[dict], guide: dict) -> list[dict]:
@@ -319,6 +422,11 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
     plan = read_plan(folder, key)
     verify(ctx, plan)
     delta = plan.get("refresh")
+    rows = private_records(folder) if ctx.get("local") else ledger.records(ctx)
+    baseline = next((row["run"] for row in reversed(rows) if row["scope"] == plan["scope"]), None)
+    if delta and (baseline != plan.get("baseline")
+                  or (not ctx.get("local") and plan.get("sequence") != len(rows) + 1)):
+        raise DataError("The accepted baseline changed. Run tug bootstrap refresh again.")
     repeat = run.get("repeat", False) if run else args.repeat
     if delta and delta["duplicate"] and not repeat:
         print(f"Accepted run {plan['baseline']} covers these inputs. To repeat, run tug bootstrap start {key} --repeat.")
@@ -338,6 +446,9 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
     if plan.get("window") and ledger.window(repo, plan) != plan["window"]:
         raise DataError("Source history changed. Make a new plan.")
     selected = set(delta["modules"]) if delta and not repeat else set(refresh.modules(files))
+    if not selected:
+        print("No affected source modules to scan. Review the listed consumers or use --repeat for a fresh scan.")
+        return
     print(f"Reassess {sum(f['module'] in selected for f in files)} files across {len(selected)} modules.")
     print(f"Inspect {ctx['app']} · {plan['commit']} · {plan['scope'] or 'whole app'} · "
           f"{len(files)} files · up to {args.limit or len(batches)} packets · {plan['history']} history commits.")
@@ -520,9 +631,12 @@ def show_group(group: dict, answer: dict | None) -> None:
 def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
     plan = read_plan(folder, run["plan"])
     stale = plan["revision"] != ctx["revision"]
-    if ctx.get("local"):
+    if ctx.get("local") or "input_file" in plan:
         try:
             verify(ctx, plan, completed=True)
+            if not ctx.get("local"):
+                repo = Path(ctx["checkout"])
+                refresh.verify_dependencies(repo, plan, revision=source.revision(repo, "HEAD"))
         except TugError:
             stale = True
     if ask and (stale or cancelled(folder, run)):
@@ -558,7 +672,13 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
     print(f"Analysed {analysed} files. Excluded {sum(reasons.values())} {dict(reasons)}.")
     print(f"Files awaiting a result: {remaining}. Failed packets {failed}. Unprocessed packets {run['total']-run['done']-failed}.")
     print(f"History: {history['commits']} commits · {history['reason']}. Dates and frequency do not select policy.")
+    show_changes(plan)
     if plan["model"]:
+        usage = Counter()
+        for file in files:
+            usage.update(file.get("audit", {}).get("usage", {}))
+        if usage:
+            print(f"Recorded model tokens · {usage['prompt_eval_count']} input · {usage['eval_count']} output.")
         print(f"Local model {plan['model']['name']} · {sum('audit' in f for f in files)} reviewed files · "
               f"{sum(bool(f.get('model_skipped')) for f in files)} outside packet limits.")
     print("\nModule map and evidence (directory groups are estimates)")
@@ -596,9 +716,9 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
         print(f"Run tug bootstrap review {run['id']} --list to see candidate notes.")
 
 
-def identify(repo: Path) -> dict:
+def identify(repo: Path, *, allow_layered: bool = False) -> dict:
     """The approved inputs and the account that owns private runs here."""
-    ctx = source.context(repo)
+    ctx = source.context(repo, allow_layered=allow_layered)
     if not ctx.get("local"):
         ctx["account"] = brief.signing_account(ctx["address"])
         ctx["actor"] = ctx["account"] or f"local-{os.getuid()}"
@@ -620,6 +740,25 @@ def completed(repo: Path, ctx: dict, folder: Path, key: str) -> tuple[dict, dict
     return plan, attempt, files, load(folder / (key + ".history"))
 
 
+def accept_private(repo: Path, ctx: dict, folder: Path, key: str) -> None:
+    plan, attempt, files, _ = completed(repo, ctx, folder, key)
+    current = folder / f"accepted-{attempt['id']}.json"
+    if current.is_file():
+        print(f"Run {key} is already accepted privately.")
+        return
+    previous, _ = comparison(folder, plan["scope"], private_records(folder))
+    if (previous["run"] if previous else None) != plan.get("baseline"):
+        raise DataError("The accepted baseline changed. Make a new refresh plan.")
+    if not prompts.interactive() or not prompts.confirm(f"Use {key} as the private comparison for this scope?"):
+        raise DataError("Confirm the private baseline in Terminal.")
+    verify(ctx, plan, completed=True)
+    review.verify_sources(repo, plan, files)
+    guide = source.guidance(ctx)
+    coverage = {file["path"]: source.digest(refresh.coverage(guide, file["path"])) for file in files}
+    save(current, ledger.private_record(repo, plan, attempt, files, coverage, now()))
+    print(f"Accepted privately {key}. Run tug bootstrap refresh to check for changes.")
+
+
 def run(args: argparse.Namespace) -> int:
     action = args.action
     repo = apprepo.find_app_repo(".")
@@ -635,17 +774,21 @@ def run(args: argparse.Namespace) -> int:
     if action == "apply-review":
         from tugboat import assessment_review
         return assessment_review.run(repo, args)
-    ctx = identify(repo)
+    ctx = identify(repo, allow_layered=action != "plan")
     if ctx.get("local") and (action in ("review", "propose", "export") or (action == "history" and args.remote)):
         raise DataError("Private drafts cannot use Team review, export, remote history or publication. Inspect them with tug bootstrap preview.")
-    folder = private_folder(repo, ctx, create=action != "plan")
-    if not ctx["current"] and action in ("plan", "start", "resume", "clarify", "review", "propose", "export"):
+    if action == "accept" and not ctx.get("local"):
+        raise DataError("Use tug bootstrap propose RUN --baseline-only for Team acceptance.")
+    folder = private_folder(repo, ctx, create=action not in ("plan", "refresh"))
+    if not ctx["current"] and action in ("plan", "refresh", "start", "resume", "clarify", "review", "propose", "export"):
         raise DataError("Run tug sync before analysing against a changed team revision.")
     if action in ("status", "history"):
         status(folder, ctx, action == "history")
+        if getattr(args, "reminders", False):
+            reminders(repo, folder, ctx)
         if action == "history" and args.remote:
             coordination.show_reviews(ctx)
-    elif action == "plan":
+    elif action in ("plan", "refresh"):
         plan_scan(repo, folder, ctx, args)
     elif action == "export":
         from tugboat import bootstrap_proposals
@@ -670,6 +813,8 @@ def run(args: argparse.Namespace) -> int:
                 raise DataError("A local bootstrap is active. Check tug bootstrap status.")
             if action in ("start", "resume"):
                 execute(repo, ctx, folder, args)
+            elif action == "accept":
+                accept_private(repo, ctx, folder, args.id)
             else:
                 key = identifier(args.id)
                 path = folder / f"run-{key}.json"
@@ -688,6 +833,8 @@ def run(args: argparse.Namespace) -> int:
                                    lambda: checkpoint(folder, attempt, "previewable"))
                 elif action == "clarify":
                     preview(folder, ctx, attempt, True)
+                elif action == "discard" and (folder / f"accepted-{key}.json").exists():
+                    raise DataError("Keep this accepted run for future comparisons.")
                 elif action == "discard" and prompts.interactive() and prompts.confirm(f"Delete local attempt {key}?"):
                     for packet in folder.glob(key+"-*.packet"):
                         packet.unlink()

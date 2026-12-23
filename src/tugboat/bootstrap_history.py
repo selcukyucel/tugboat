@@ -17,6 +17,8 @@ from tugboat.version import parse_version
 
 ROOT = "bootstrap-history"
 SCHEMA = "tug.bootstrap-history/1"
+DEPENDENCY_SCHEMA = "tug.bootstrap-history/2"
+INPUT_SCHEMA = "tug.bootstrap-inputs/1"
 MAX_BYTES = 512 * 1024
 FIELDS = frozenset("schema app run previous commit scope requester tool analyser settings tree team_revision "
                    "history window events eligible analysed carried excluded notes".split())
@@ -35,8 +37,13 @@ def location(app: str, sequence: int) -> str:
 
 def check(value: object, name: str) -> dict:
     row = require_object(value, "bootstrap history")
-    require_exact_fields(row, required=FIELDS, label="bootstrap history")
-    if row["schema"] != SCHEMA:
+    if row.get("schema") == DEPENDENCY_SCHEMA:
+        require_exact_fields(row, required=FIELDS | {"input_schema"}, label="bootstrap history")
+        if row["input_schema"] != INPUT_SCHEMA:
+            raise DataError("Unsupported bootstrap input schema.")
+    elif row.get("schema") == SCHEMA:
+        require_exact_fields(row, required=FIELDS, label="bootstrap history")
+    else:
         raise DataError("Unsupported bootstrap history schema. Update Tugboat.")
     app = validate_repo_ref(row["app"], "app").lower()
     if app != row["app"] or not re.fullmatch(re.escape(folder(app)) + r"/[0-9]{8}\.json", name):
@@ -97,7 +104,10 @@ def check_chain(records: list[tuple[str, dict]]) -> None:
 
 
 def settings(plan: dict) -> str:
-    return source.digest([plan[k] for k in ("team", "app", "version", "prompt", "model", "history", "tug")])
+    values = [plan[k] for k in ("team", "app", "version", "prompt", "model", "history", "tug")]
+    if plan.get("layered"):
+        values.append("layered")
+    return source.digest(values)
 
 
 def window(repo: Path, plan: dict) -> str:
@@ -182,5 +192,18 @@ def proposal(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], ke
                analysed=sum(not f["reason"] for f in files), carried=sum(bool(f.get("carried")) for f in files),
                excluded=sum(run["skipped"].values()) + sum(bool(f["reason"]) and not f.get("carried") for f in files),
                notes=keys)
+    if plan.get("dependencies"):
+        row.update(schema=DEPENDENCY_SCHEMA, input_schema=plan["dependencies"]["schema"])
     check(row, name)
     return name, pretty_json(row).encode()
+
+
+def private_record(repo: Path, plan: dict, run: dict, files: list[dict], coverage: dict, accepted: str) -> dict:
+    """Keep the local comparison independent of the Team acceptance chain."""
+    row = dict(run=run["id"], scope=plan["scope"], commit=plan["commit"], accepted=accepted,
+               settings=settings(plan), history=plan["history"], tree=plan["tree"], window=window(repo, plan),
+               eligible=len(files), analysed=sum(not f["reason"] for f in files),
+               carried=sum(bool(f.get("carried")) for f in files), coverage=coverage)
+    if plan.get("dependencies"):
+        row["input_schema"] = INPUT_SCHEMA
+    return row
