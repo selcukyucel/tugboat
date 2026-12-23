@@ -2399,6 +2399,17 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
 
     actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
     bootstrap_import.configure(actions.add_parser("import", help="review selected existing guidance and documents offline"))
+
+    team = actions.add_parser("team", help="compare a feature across local repositories for a new layered Team")
+    team.add_argument("spec", type=Path, metavar="FILE", help="private tug.team-bootstrap/1 comparison")
+    team.add_argument("--confirm", metavar="PLAN", help="authorise the exact offline workload shown by the preview")
+    team.add_argument("--limit", type=int, help="pause after this many new repositories")
+    choice = team.add_mutually_exclusive_group()
+    choice.add_argument("--resolve", metavar="FINDING=VARIANT", help="record a private resolution")
+    choice.add_argument("--delegate", metavar="FINDING=OWNER", help="leave a conflict open for an owner")
+    team.add_argument("--reason", help="why you resolved or delegated a conflict")
+    team.add_argument("--propose", action="append", metavar="TOKEN", default=[], help="save one reviewed local proposal, repeatable")
+
     export = actions.add_parser('export', help='export one finding as an unverified private proposal')
     export.add_argument('id', metavar='RUN')
     export.add_argument('--finding', required=True)
@@ -2444,17 +2455,24 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     apply.add_argument("--confirm", metavar="DIGEST", help="save the previewed choices")
 
     plan = actions.add_parser("plan", help="inspect the committed tree and save a local plan")
-    plan.add_argument("--commit", default="HEAD", help="HEAD or a local Git commit hash")
-    plan.add_argument("--path", default="", help="one tracked directory or file")
-    plan.add_argument("--history", default=20, type=int, help="first-parent commits to compare, 0–100")
-    plan.add_argument("--model", help="optional team-approved local Ollama model ID")
+    refresh = actions.add_parser("refresh", help="preview changes since the last accepted assessment")
+    for command in (plan, refresh):
+        command.add_argument("--commit", default="HEAD", help="HEAD or a local Git commit hash")
+        command.add_argument("--path", default="", help="one tracked directory or file")
+        command.add_argument("--history", default=20, type=int, help="first-parent commits to compare, 0–100")
+        command.add_argument("--model", help="optional team-approved local Ollama model ID")
+        command.add_argument("--inputs", type=Path, help="local JSON with versioned evidence dependencies")
     plan.add_argument("--preview", action="store_true", help="show the scan plan without writing files")
+    refresh.add_argument("--save", dest="preview", action="store_false", help="save a resumable plan after previewing changes")
+    accept = actions.add_parser("accept", help="confirm a completed private scan as a local baseline")
+    accept.add_argument("id", metavar="RUN")
     from tugboat import interview
 
     interview.configure(actions.add_parser(
         "interview", help="start without code: plan an app, product or organisation", allow_abbrev=False,
         description="Start without code. Answers stay private and nothing becomes active guidance."))
-    actions.add_parser("status", help="show accepted team baselines and local progress")
+    status = actions.add_parser("status", help="show accepted baselines and local progress")
+    status.add_argument("--reminders", action="store_true", help="check accepted dependency records for changes and review dates")
     history = actions.add_parser("history", help="show merged bootstrap records and private attempt events")
     history.add_argument("--remote", action="store_true", help="also check recent review outcomes using GitHub CLI")
     for action, help_text in [

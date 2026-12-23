@@ -153,9 +153,12 @@ def candidates(plan: dict, run: dict, files: list[dict], history: dict, guide: d
 
 
 def verify_sources(repo: Path, plan: dict, files: list[dict]) -> None:
+    from tugboat.bootstrap_refresh import verify_dependencies
+
+    head = source.revision(repo, "HEAD")
+    verify_dependencies(repo, plan, revision=head)
     if plan.get("window") and ledger.window(repo, plan) != plan["window"]:
         raise DataError("History changed since the scan. Plan again.")
-    head = source.revision(repo, "HEAD")
     items, excluded = source.inventory(repo, plan["commit"], plan["scope"])
     if (source.digest([items, excluded]) != plan["tree"] or len(items) != len(files)
             or (head != plan["commit"] and source.inventory(repo, head, plan["scope"])[0] != items)):
