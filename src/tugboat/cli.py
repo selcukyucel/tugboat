@@ -2400,6 +2400,18 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
     bootstrap_import.configure(actions.add_parser("import", help="review selected existing guidance and documents offline"))
 
+    organisation = actions.add_parser(
+        "organisation", allow_abbrev=False, help="assess existing standards and propose reviewed Organisation guidance",
+        description="Read only the selected sources, group what they show and preview small changes to an "
+        "Organisation layer. Reading needs --confirm. Submitting needs --submit and opens a pull request.")
+    organisation.add_argument("spec", type=Path, help="private tug.organisation-bootstrap/1 JSON file")
+    organisation.add_argument("--confirm", metavar="TOKEN", help="authorise reading the previewed snapshots")
+    organisation.add_argument("--limit", type=int, help="pause after this many new applications")
+    outcome = organisation.add_mutually_exclusive_group()
+    outcome.add_argument("--propose", metavar="TOKEN", help="save one reviewed proposal as a local patch")
+    outcome.add_argument("--submit", metavar="TOKEN", help="push one reviewed proposal and open a pull request")
+    outcome.add_argument("--status", action="store_true", help="show proposed, merged, trusted and pinned versions")
+
     team = actions.add_parser("team", help="compare a feature across local repositories for a new layered Team")
     team.add_argument("spec", type=Path, metavar="FILE", help="private tug.team-bootstrap/1 comparison")
     team.add_argument("--confirm", metavar="PLAN", help="authorise the exact offline workload shown by the preview")

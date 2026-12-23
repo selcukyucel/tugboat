@@ -200,7 +200,7 @@ def _guidance(item):
     item.protected = wanted.compiled
 
 
-def _inventory(item):
+def _inventory(item, guidance=None):
     root, row = item.root, item.selection
     if not root.is_dir():
         item.excluded["missing checkout"] += 1
@@ -209,7 +209,7 @@ def _inventory(item):
     if apprepo.find_app_repo(root).resolve() != root or not address or address.slug.lower() != item.repo:
         raise DataError(f"Check the Git root and remote identity for {item.repo}.")
     row["host"] = address.host
-    _guidance(item)
+    (guidance or _guidance)(item)
     try:
         item.revision = source.revision(root, "HEAD")
         if item.brief:

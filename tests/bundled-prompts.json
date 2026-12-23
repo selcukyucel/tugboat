@@ -79,7 +79,7 @@
         "assets/review.html": "83f9b1d32ef4474d7b430295f6afecfcc8ff056a1ea95b4fd3a727cf72f65bc9",
         "authoring.md": "202b973bece8e4d26a17ac6118a4439475eff9e1b6d8296dc55ed294e619fde3",
         "discovery.md": "8a8d000857b5a43f2539059e1dd8da9501cbbac72ed214007bd6f6bfe51c5879",
-        "organisation.md": "6cf278951d36c3714699f0c0b87ddf55ecda8a03f0e69811e0a12d0f31d3f0e7",
+        "organisation.md": "8d8ffe6f4257c9293d40e84589a852f4b64506fa6513aa2e6ab30aa9ed7b323a",
         "project.md": "8ab645f9284019deea9f5a7a7781e9ddb6455e4319ba18caa51894a427b02232",
         "proposals.md": "4413617f602b6e63abcc9ee52c5f9d6f725c0e1da6b2d9fce90bb73c0c23ead2",
         "rendering.md": "76f3229cc73c52dada0a6be6845f93bbcf012a4f38a843493922b24a025a39ca",
@@ -87,8 +87,8 @@
       },
       "contract": {
         "handoffs": [],
-        "sha256": "089a42d07f093143609a2d410215e3d4ac43cd1ebf868207ef1b2f0165e716e4",
-        "version": 6
+        "sha256": "8950942e988b6966beb5e1dffe913ad3233f162ba44a80fa3e6709ab74b05185",
+        "version": 7
       },
       "kind": "skill",
       "sha256": "8fb85bcde31732339f91433b82bf7f56483cc1929a5ef10d40154ae32b63f46e",

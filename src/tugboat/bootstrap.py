@@ -767,6 +767,9 @@ def run(args: argparse.Namespace) -> int:
     if action == "team":
         from tugboat import bootstrap_team
         return bootstrap_team.run(args)
+    if action == "organisation":
+        from tugboat import organisation_bootstrap
+        return organisation_bootstrap.run(args)
     repo = apprepo.find_app_repo(".")
     if action == "import":
         from tugboat import bootstrap_import
