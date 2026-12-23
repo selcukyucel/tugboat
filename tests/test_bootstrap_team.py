@@ -10,6 +10,7 @@ from test_layerinit import InitFixture
 
 from tugboat import (
     apprepo,
+    bootstrap_literals,
     bootstrap_source,
     configlock,
     guidance,
@@ -162,14 +163,17 @@ class TeamBootstrap(InitFixture):
             config = {"schema": "tug.config/1"}
             for role, root in sources.items():
                 url = f"https://github.com/acme/{root.name}"
-                config[role] = url
+                # When a Team declares a parent, resolve it through the proposed manifest.
+                if role != "organisation" or "team" not in sources:
+                    config[role] = url
                 trust["sources"][role] = {"url": url, "cache": str(root), "commit": git("rev-parse", "HEAD", cwd=root)}
             write(apprepo.trust_file(app), trust)
             write(app / apprepo.CONFIG, config)
-            configlock.run(app, "create", platform=row["platform"], application=row["repo"], say=lambda _: None)
+            action = "update" if (app / apprepo.LOCK).exists() else "create"
+            configlock.run(app, action, platform=row["platform"], application=row["repo"], say=lambda _: None)
             layersync.sync(app, online=False)
 
-    def test_approved_organisation_mandatory_exception_and_expiry(self):
+    def install_parent(self):
         org = self.repo("standards", "organisation")
         manifest = org / layers.MANIFEST
         write(
@@ -183,6 +187,10 @@ class TeamBootstrap(InitFixture):
         commit(org)
         self.install(organisation=org)
         self.spec["parent_owner"] = "governance"
+        return org
+
+    def test_approved_organisation_mandatory_exception_and_expiry(self):
+        self.install_parent()
         self.spec["topics"].append(
             topic("exception", "requirement:security-review", "server.total", "Skip security review.")
         )
@@ -197,6 +205,13 @@ class TeamBootstrap(InitFixture):
         self.assertIn("expired", self.cmd(scan, False))
 
     def test_independent_retry_and_effective_guidance(self):
+        self.check_retry()
+
+    def test_retry_with_mandatory_parent(self):
+        self.check_retry(organisation=self.install_parent())
+
+    def check_retry(self, **parents):
+        locks = {app: (app / apprepo.LOCK).read_bytes() for app in self.apps if (app / apprepo.LOCK).exists()}
         for kind in ("agent", "skill"):
             self.spec["topics"].append(
                 topic(kind, f"{kind}:checkout-{kind}", "server.total", "The server owns pricing.")
@@ -228,7 +243,11 @@ class TeamBootstrap(InitFixture):
         self.assertNotIn("Detail.", data)
         self.assertNotIn("server.total", data)
         for app in self.apps:
-            self.assertFalse((app / apprepo.LOCK).exists())
+            if app in locks:
+                self.assertEqual((app / apprepo.LOCK).read_bytes(), locks[app])
+            else:
+                self.assertFalse((app / apprepo.LOCK).exists())
+        for app in [*self.apps, *parents.values(), self.brief]:
             self.assertEqual(git("branch", "--list", cwd=app), "* main")
         # A separate administrator approves all hosts and installs the combined Team in the fixtures.
         write(
@@ -241,10 +260,15 @@ class TeamBootstrap(InitFixture):
             },
         )
         commit(team)
-        self.install(team=team)
+        self.install(team=team, **parents)
         for app in self.apps:
             for host in observed.SURFACES:
                 active, wanted = layersync.active(app, host)
+                if parents:
+                    required = active.document["resolved"]["requirement:security-review"]
+                    self.assertEqual(required["category"], "mandatory")
+                    self.assertTrue(required["enabled"])
+                    self.assertIn("security-review", wanted.files[hostfiles.RULES_FILE].decode())
                 notes = [d.item.scope for d in active.snapshot.effective if d.item.kind == "knowledge"]
                 self.assertEqual(notes, [f"acme/{app.name}"])
                 self.assertIn(
@@ -257,6 +281,7 @@ class TeamBootstrap(InitFixture):
                 codex = host == observed.CODEX
                 skills = hostfiles.CODEX_SKILLS if codex else hostfiles.SKILLS_FOLDER
                 self.assertIn(f"{skills}/checkout-skill/SKILL.md", wanted.files)
+                self.assertNotIn(f"{skills}/cart-screen/SKILL.md", wanted.files)
                 self.assertIn(
                     ".codex/agents/checkout-agent.toml" if codex else ".claude/agents/checkout-agent.md", wanted.files
                 )
@@ -350,3 +375,106 @@ class TeamBootstrap(InitFixture):
         self.assertIn("protected", out)
         self.assertIn("partial coverage", out)
         self.assertNotIn("--propose", out)
+
+    def test_unrelated_commit_keeps_decisions_and_reviewed_diffs(self):
+        self.spec["apps"][2]["shared"] = True
+        scan = self.plan()
+        conflict = re.search(r"Open conflict (\w+)", self.cmd(scan))[1]
+        resolved = self.cmd(f"{scan} --resolve {conflict}=current --reason confirmed")
+        tokens = re.findall(r"--propose (\w+)", resolved)
+        self.assertEqual(len(tokens), 3)
+        selection = "".join(f" --propose {token}" for token in tokens)
+        self.cmd(scan + selection)
+        before = {p: p.stat().st_ino for p in self.proposals()}
+        for repo in (self.apps[2], self.brief):
+            write(repo / "README.md", "Unrelated change.")
+            commit(repo)
+        self.assertIn("Inputs changed", self.cmd(scan, False))
+        with patch("tugboat.bootstrap_team.date") as clock:
+            clock.today.return_value.isoformat.return_value = "2099-01-01"
+            scan = self.plan()
+            refreshed = self.cmd(scan)
+            self.assertIn("Resolved as current", refreshed)
+            self.assertEqual(re.findall(r"--propose (\w+)", refreshed), tokens)
+            self.cmd(scan + selection)
+        self.assertEqual(before, {p: p.stat().st_ino for p in self.proposals()})
+
+    def test_only_changed_evidence_reopens_conflict(self):
+        self.spec["topics"].append(
+            {
+                "key": "zone",
+                "target": "knowledge:zone",
+                "title": "Delivery time zone",
+                "variants": {
+                    "utc": {"match": ["UTC_ZONE"], "content": "Use UTC."},
+                    "local": {"match": ["LOCAL_ZONE"], "content": "Use local time."},
+                },
+            }
+        )
+        for i, repo in enumerate(self.apps):
+            write(repo / "Sources/Cart/Time.ts", "LOCAL_ZONE" if i else "UTC_ZONE")
+            commit(repo)
+        scan = self.plan()
+        cutoff, zone = re.findall(r"Open conflict (\w+)", self.cmd(scan))
+        self.cmd(f"{scan} --delegate {zone}=timekeeper --reason pending")
+        out = self.cmd(f"{scan} --resolve {cutoff}=current --reason contract")
+        self.assertIn("Resolved as current", out)
+        self.assertIn("Delegated privately to timekeeper", out)
+        self.assertNotIn("knowledge/zone", out)
+        write(self.apps[2] / "Sources/Cart/Time.ts", "UTC_ZONE")
+        commit(self.apps[2])
+        out = self.cmd(self.plan())
+        self.assertIn("Resolved as current", out)
+        self.assertNotIn("Delegated privately", out)
+        self.assertEqual(out.count("Open conflict"), 1)
+
+    def test_comments_cannot_support_team_pricing(self):
+        web = self.apps[2]
+        write(
+            web / "Sources/Cart/Detail.ts",
+            "// Removed server.total migration\nconst price = 5; /* server.total */\n"
+            "/* old price\nserver.total\n*/\nconst cutoff = 17; // cutoff = 16\n",
+        )
+        commit(web)
+        out = self.cmd(self.plan())
+        self.assertIn("price · knowledge:pricing · observed in 2/3 apps", out)
+        self.assertNotIn("team · owner lead · price", out)
+        self.assertNotIn("Observed · current · acme/shop-web", out)
+        self.assertIn("Detail.ts L6", out)
+
+    def test_lexical_comments_preserve_literals_and_line_numbers(self):
+        for ext, comment in [
+            ("swift", "/* outer /* inner */ excluded */"),
+            ("kt", "/* outer /* inner */ excluded */"),
+            ("ts", "// excluded"),
+            ("tsx", "{/* excluded */}"),
+            ("vue", "<!-- excluded -->"),
+            ("sql", "-- excluded"),
+            ("py", "# excluded"),
+            ("sh", "# excluded"),
+        ]:
+            with self.subTest(extension=ext):
+                value = '"https://product.test/prices#item"'
+                text = f"endpoint = {value} {comment}\n{comment}\nprice = server.total"
+                found = bootstrap_literals.searchable(f"checkout.{ext}", text)
+                self.assertNotIn("excluded", found)
+                self.assertIn(value, found)
+                self.assertEqual(found.splitlines()[2], "price = server.total")
+        code = bootstrap_literals.searchable("Cart.kt", "server./* old */total; /* ignored */ current")
+        self.assertNotIn("server.total", code)
+        self.assertIn("current", code)
+        self.assertIn("total", bootstrap_literals.searchable("price.py", "price = amount // total"))
+
+    def test_changed_history_replaces_unreachable_links(self):
+        scan = self.plan()
+        out = self.cmd(scan)
+        price = re.findall(r"--propose (\w+)", out)[-1]
+        previous = git("rev-parse", "HEAD", cwd=self.brief)
+        # Create a separate history with the identical brief, without rewriting a live checkout.
+        git("checkout", "--orphan", "alternate", cwd=self.brief)
+        write(self.brief / "README.md", "Another history.")
+        current = commit(self.brief)
+        out = self.cmd(self.plan())
+        self.assertIn(f"/blob/{current}/Checkout.md", out)
+        self.assertNotIn(f"/blob/{previous}/Checkout.md", out)
+        self.assertNotIn(price, out)

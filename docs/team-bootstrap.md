@@ -90,7 +90,10 @@ Keep restricted paths out of these fields, titles, owners and proposed text.
 
 Use separate topics for terminology, API contracts, pricing, time zones, dependencies, incident lessons, architecture decisions, ownership and tests.
 For example, match an endpoint name, a dependency import or a regression test name.
-Tugboat records the first literal match per variant and file, including matches in comments.
+Tugboat records the first literal match per variant and file.
+The scanner skips common line and block comments in application code.
+It retains quoted strings, including API paths. It searches the product brief as text.
+Language-specific syntax can affect these checks.
 A match cannot establish runtime behaviour, intentional differences or defects. Review each cited line.
 Only the brief supplies product intent. Omit `brief` and `intent` for an observation-only comparison.
 
@@ -108,7 +111,11 @@ Set `max_bytes` to reduce the total. Use a narrower scope if the preview exceeds
 
 Add `--limit 1` to pause after one new repository. Repeat the confirmed command to resume.
 Tugboat saves private checkpoints under `TUG_HOME/bootstrap/`.
-Changed commits, guidance or exclusions require a fresh preview. Unchanged verified files can reuse their results.
+Changed commits, guidance or exclusions require a fresh preview.
+A new commit keeps decisions for unchanged evidence, guidance and coverage.
+A change to a cited file reopens the affected findings.
+An unchanged file can retain its original citation while that commit remains in the selected history.
+If the citation changes, review the new diff before saving the proposal.
 A missing source leaves partial coverage. Tugboat withholds proposals that depend on incomplete evidence.
 
 The following options extend the confirmed command. Replace `FINDING` with the value beside an open conflict.

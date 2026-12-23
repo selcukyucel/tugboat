@@ -11,12 +11,14 @@ from pathlib import Path
 from tugboat import (
     apprepo,
     bootstrap,
+    bootstrap_literals,
     detect,
     formats,
     gitrun,
     layerauthor,
     layers,
     layersync,
+    locksource,
     paths,
     permissions,
     syncgate,
@@ -42,6 +44,7 @@ from tugboat.validate import (
 from tugboat.version import installed_version
 
 SCHEMA = "tug.team-bootstrap/1"
+ANALYSER = 2  # Invalidate plans and file caches that counted comments as evidence.
 MAX_BYTES = 16 * 1024 * 1024
 MAX_FILES = 2000
 MAX_TERMS = 128
@@ -148,6 +151,7 @@ class Input:
     parent: dict | None = None
     inherited: tuple = ()
     protected: permissions.Compiled | None = None
+    citations: dict[str, str] = field(default_factory=dict)
 
     @property
     def repo(self):
@@ -251,7 +255,7 @@ def _plan(spec):
     size = sum(f["size"] for i in items for f in i.files)
     if count > MAX_FILES or size > spec["max_bytes"]:
         raise DataError(f"{count} files and {size} bytes exceed the budget. Narrow the scope or modules.")
-    token = source.digest([SCHEMA, str(installed_version()), spec, [i.pin() for i in items]])[:24]
+    token = source.digest([SCHEMA, ANALYSER, str(installed_version()), spec, [i.pin() for i in items]])[:24]
     return items, token
 
 
@@ -278,15 +282,31 @@ def _show(items):
     print("Offline only. No model calls. No host permissions, hook trust or signed publishing granted.")
 
 
-def _search(root, file, terms):
-    text, reason = source.source(root, file["blob"])
+def _search(item, file, terms):
+    text, reason = source.source(item.root, file["blob"])
     hits = []
     if not reason:
+        if not item.brief:
+            text = bootstrap_literals.searchable(file["path"], text)
         for key, variant, literals in terms:
             offsets = [pos for term in literals if (pos := text.find(term)) >= 0]
             if offsets:
                 hits.append([key, variant, text.count("\n", 0, min(offsets)) + 1])
     return {"reason": reason, "hits": hits}
+
+
+def _citation_revision(item, previous, ancestors):
+    """Keep a verified link to the same file blob while its commit remains in the selected history."""
+    locksource.revision(previous)
+    if previous == item.revision:
+        return previous
+    if previous not in ancestors:
+        try:
+            source.read(item.root, "merge-base", "--is-ancestor", previous, item.revision, limit=128)
+            ancestors[previous] = previous
+        except (TugError, OSError):
+            ancestors[previous] = item.revision
+    return ancestors[previous]
 
 
 def _scan(folder, items, topics, limit):
@@ -302,10 +322,11 @@ def _scan(folder, items, topics, limit):
                 if item.brief and "intent" not in variant:
                     continue
                 terms.append((topic["key"], name, [variant["intent"]] if item.brief else variant["match"]))
-        query = source.digest([SCHEMA, str(installed_version()), item.selection, terms])
+        query = source.digest([SCHEMA, ANALYSER, str(installed_version()), item.selection, terms])
         skipped = Counter()
         reused = 0
         scanning = False
+        ancestors = {}
         hits = []
         for file in item.files:
             key = source.digest([query, file])
@@ -323,7 +344,7 @@ def _scan(folder, items, topics, limit):
                     started += 1
                     scanning = True
                 try:
-                    record = dict(_search(item.root, file, terms), key=key)
+                    record = dict(_search(item, file, terms), key=key, revision=item.revision)
                 except (TugError, OSError):
                     # A missing local Git object can become available on retry.
                     skipped["unavailable blob"] += 1
@@ -331,6 +352,8 @@ def _scan(folder, items, topics, limit):
                 bootstrap.save(path, record)
             if record["reason"]:
                 skipped[record["reason"]] += 1
+            if record["hits"]:
+                item.citations[file["path"]] = _citation_revision(item, record["revision"], ancestors)
             for topic, variant, line in record["hits"]:
                 if len(hits) >= 1000:
                     raise DataError("Too many matches in one source. Narrow the scope or search terms.")
@@ -384,9 +407,9 @@ def _compare(folder, spec, items, results, choice, verified):
             if hits and not item.brief:
                 matched.append(item)
             complete &= result["complete"]
-            dependencies.append(
-                [item.selection, item.guidance, item.revision if hits else None, hits, result["complete"]]
-            )
+            # The plan pins HEAD. Decisions depend on the cited paths, blobs and
+            # matches, plus guidance and coverage. Unrelated commits can reuse them.
+            dependencies.append([item.selection, item.guidance, hits, result["complete"]])
             for hit in hits:
                 (intent if item.brief else observations).add(hit["variant"])
                 evidence.append((item, hit))
@@ -432,7 +455,15 @@ def _compare(folder, spec, items, results, choice, verified):
             print("  No evidence in some apps. Review scope before sharing.")
             continue
         try:
-            candidate = team_candidates.build(spec, topic, matched, evidence, selected, intent, key, decision, verified)
+            # A change elsewhere must not silently refresh a note's verification date.
+            stamp = folder / f"{key}.verified"
+            note = topic["target"].startswith("knowledge:")
+            first_verified = bootstrap.load(stamp)["date"] if note and stamp.exists() else verified
+            candidate = team_candidates.build(
+                spec, topic, matched, evidence, selected, intent, key, decision, first_verified
+            )
+            if note and not stamp.exists():
+                bootstrap.save(stamp, {"date": first_verified})
             candidates.append(candidate)
         except DataError as error:
             print(f"  Blocked · {error}")

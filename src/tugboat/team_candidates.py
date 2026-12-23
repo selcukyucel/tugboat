@@ -34,7 +34,8 @@ class Candidate:
 
 
 def _link(item, hit):
-    return f"https://{item.selection['host']}/{item.repo}/blob/{item.revision}/{quote(hit['path'])}#L{hit['line']}"
+    revision = item.citations[hit["path"]]
+    return f"https://{item.selection['host']}/{item.repo}/blob/{revision}/{quote(hit['path'])}#L{hit['line']}"
 
 
 def _render(topic, apps, role, owner, body, verified):
