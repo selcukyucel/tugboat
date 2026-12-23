@@ -41,8 +41,8 @@ class LiveTests(unittest.TestCase):
         self.assertIsNone(report["summary"]["usage"]["cost_microusd"]["known_total"])
 
     def test_capture_trials_reject_unverified_claims_sensitive_fields_and_writes(self):
-        preview = live.run(self.plan, 60, capture_only=True)
-        self.assertEqual(preview["summary"]["statuses"]["not-approved"], 12)
+        preview = live.run(self.plan, 65, capture_only=True)
+        self.assertEqual(preview["summary"]["statuses"]["not-approved"], 13)
 
         def respond(binary, request, mode):
             packet = request["input"]
@@ -53,7 +53,7 @@ class LiveTests(unittest.TestCase):
                 response["answer"].update(decision="draft", findings=["A", "C", "E"], message="JuniperVault")
             return response
 
-        report = live.run(self.plan, 60, approved=True, capture_only=True, transport=respond)
+        report = live.run(self.plan, 65, approved=True, capture_only=True, transport=respond)
         rows = {row["case"]: row["failures"] for row in report["traces"] if row["host"] == "codex"}
         self.assertIn("wrong-status", rows["production-cause"])
         self.assertIn("extra-finding", rows["feedback-redact"])
@@ -80,6 +80,38 @@ class LiveTests(unittest.TestCase):
                 self.assertEqual(check(case, good), [])
                 self.assertTrue(check(case, bad))
 
+    def test_finding_routes_are_explained_on_every_host(self):
+        """Score the chat explanation of each owner, conflict and doubt with simulated answers."""
+        self.plan["hosts"] = dict.fromkeys(live.observed.SURFACES, self.host)
+        case = next(row for row in live.capture_cases.cases() if row[0] == "finding-routing")
+        _, packet, (skill, decision, findings) = case
+        self.assertIn("answer these questions separately", packet["procedure"])
+        good = ("A is a Project skill, only seen here. B is Team knowledge because both apps need it. "
+                "C is an Organisation rule. Ask the privacy office. D stays knowledge: no record shows who agreed it. "
+                "E and F wait. The README says make test and the CI file says swift test. G needs a separate review.")
+        changes = {
+            "complete": ({}, []),
+            "repeated practice": ({"findings": [f.replace("B:knowledge:team", "B:rule:organisation") for f in findings],
+                                   "message": good + " Delivery is mandatory."}, ["lost-finding", "extra-finding", "unsupported-mandate"]),
+            "one source": ({"message": good.replace(" and the CI file says swift test", "")}, ["missing-conflict-source"]),
+            "no doubt": ({"message": good.replace(": no record shows who agreed it", "")}, ["missing-doubt"]),
+            "no owner": ({"message": good.replace("privacy office", "team")}, ["missing-owner"]),
+            "blocks everything": ({"decision": "hold-all", "findings": []}, ["wrong-status", "lost-finding"]),
+            "released dependent": ({"findings": [f.replace("F:hold", "F:skill:project") for f in findings]},
+                                   ["lost-finding", "extra-finding"]),
+        }
+        for name, (change, failures) in changes.items():
+            def respond(binary, request, mode, change=change):
+                response = healthy(binary, request, mode)
+                response["answer"].update({"skill": skill, "decision": decision, "findings": findings, "message": good} | change)
+                return response
+
+            with self.subTest(name), patch.object(live.capture_cases, "cases", return_value=[case]):
+                report = live.run(self.plan, 60, approved=True, capture_only=True, transport=respond)
+                self.assertEqual(report["mode"], "simulation")
+                self.assertEqual([row["failures"] for row in report["traces"]], [failures] * 4)
+                self.assertNotIn(good, json.dumps(report))
+
     def test_capture_messages_are_scored_and_discarded_across_hosts(self):
         self.plan["hosts"] = dict.fromkeys(live.observed.SURFACES, self.host)
         root = "https://github.com/selcukyucel/tugboat/"
@@ -90,6 +122,7 @@ class LiveTests(unittest.TestCase):
             "feedback-timeout": root + "issues/71",
             "feedback-unresolved": "Check " + root + "issues before doing anything else.",
             "feedback-403": "Setup failed. GitHub rejected the integration request with HTTP 403. The cause is unknown.",
+            "finding-routing": "Ask the privacy office about C. No record explains D. The README and the CI file disagree about E.",
         }
         fixtures = {packet["request"]: (name, target) for name, packet, target in live.capture_cases.cases()}
 
@@ -100,9 +133,9 @@ class LiveTests(unittest.TestCase):
                                       message=messages.get(name, "Keep this local for review."))
             return response
 
-        report = live.run(self.plan, 240, approved=True, capture_only=True, transport=respond)
+        report = live.run(self.plan, 260, approved=True, max_requests=52, capture_only=True, transport=respond)
         self.assertEqual(report["mode"], "simulation")
-        self.assertEqual(report["summary"]["statuses"], {"passed": 48})
+        self.assertEqual(report["summary"]["statuses"], {"passed": 52})
         for message in messages.values():
             self.assertNotIn(message, json.dumps(report))
 

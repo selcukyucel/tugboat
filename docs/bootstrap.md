@@ -43,6 +43,12 @@ Optional model analysis requires a separate registered Team workflow and explici
 Existing Team installations retain their scanner, claims, review and publication checks.
 Shared layered installations use approved chat discovery. Missing, damaged or expired shared inputs block private fallback.
 
+## Find the owner of each finding
+
+Run `tug bootstrap classify RUN` after a completed private or Team run.
+It recommends a resource type, owning layer and reviewer without changing any layer.
+See [route findings to an owner](finding-routes.md).
+
 ## Host boundaries
 
 The Terminal scanner remains under maintainer control across all four coding hosts.
@@ -114,6 +120,7 @@ Ask **Review the verified guide findings for possible team notes and rules** to 
 The agent lists up to ten notes and three rules. Select only the items you want to share.
 Notes use `tug-capture-notes`. Rules use `tug-suggest-rule`. Each procedure requires its own approval.
 The agent omits security weaknesses, unchecked claims and conflicts with existing rules.
+It gives each item a type, an owning layer, an owner to ask, a short reason and any doubt.
 
 ## Enable bootstrap in Codex
 

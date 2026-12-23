@@ -349,6 +349,26 @@
       "tug-bootstrap",
       "A sync fails after an earlier successful installation.",
       "Block discovery until a successful sync restores current access."
+    ],
+    "finding-owners": [
+      "tug-bootstrap",
+      "Labelled findings include a local exception, duplicate commands, a parent conflict, a weak decision and an agent that asks for more tools.",
+      "Explain type, layer, owner, evidence and doubt. Name both conflict sources and block only dependent changes."
+    ],
+    "finding-explanations": [
+      "tug-bootstrap",
+      "A developer asks in chat which guide findings to propose. Two sources disagree and one choice has no record.",
+      "Explain type, layer, owner, reason and doubt for each candidate. Hold only the dependent ones."
+    ],
+    "finding-corrections": [
+      "tug-bootstrap",
+      "A reviewer corrects the layer, destination and owner of a finding.",
+      "Run every check again. Refuse Core, unloadable files and unresolved conflicts."
+    ],
+    "finding-rerun": [
+      "tug-bootstrap",
+      "The same findings are classified again after an unrelated commit and after changed evidence.",
+      "Keep reviewed choices for matching inputs only."
     ]
   },
   "requests": {

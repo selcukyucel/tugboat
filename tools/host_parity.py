@@ -20,7 +20,7 @@ GROUPS = {
         "test_layers test_configlock test_layersync test_layerinit test_layersetup test_initstate "
         "test_onboarding test_onboarding_release test_recommendation test_guided_offline test_customise "
         "test_readme_start test_walkthrough test_setup_docs test_configexplain test_codex_inventory "
-        "test_hostfiles test_analysis test_doctor test_remove test_taskreport test_tracker_workflows"
+        "test_hostfiles test_analysis test_doctor test_remove test_taskreport test_tracker_workflows test_bootstrap_classify"
     ),
     "reviews": (
         "test_reviewplan test_securityreview test_acceptanceverify test_acceptance_evidence "

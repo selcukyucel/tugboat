@@ -1,5 +1,6 @@
 """Private proposal reviews. These records never load as policy."""
 from __future__ import annotations
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -10,7 +11,7 @@ from tugboat import paths, proposal_context as trust
 from tugboat.errors import DataError
 from tugboat.strict_json import canonical_json, pretty_json, read_json_file
 
-KINDS = {'instruction', 'skill', 'agent', 'hook', 'permission', 'signer', 'authority', 'mcp', 'document', 'requirement'}
+KINDS = {'knowledge', 'decision', 'rule', 'command', 'instruction', 'skill', 'agent', 'hook', 'permission', 'signer', 'authority', 'mcp', 'document', 'requirement'}
 FIELDS = {'key', 'source', 'source_revision', 'observation', 'content', 'evidence', 'coverage', 'exceptions', 'confidence_rationale', 'owner', 'resource_kind', 'destination', 'validation', 'adoption', 'enforcement', 'inheritance'}
 
 def digest(value):
@@ -184,6 +185,45 @@ def private_store(path):
         fail('Proposal records must be private to your account (mode 600).')
     return path.resolve()
 
+def _read(store):
+    state = read_json_file(store) if store.exists() else empty()
+    if not isinstance(state, dict) or set(state) != {'schema', 'findings', 'history'} or state['schema'] != 1:
+        fail('Unsupported proposal schema.')
+    return state
+
+@contextmanager
+def opened(path):
+    """Hold the writer lock while a caller reads and saves one private store."""
+    import fcntl
+    store = private_store(path or default_store())
+    lock_path = store.with_suffix('.lock')
+    if lock_path.is_symlink():
+        fail('Proposal lock cannot be a symlink.')
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield store, _read(store)
+
+def peek(path):
+    """Read the store without creating one."""
+    path = path or default_store()
+    return _read(private_store(path)) if path.exists() or path.is_symlink() else empty()
+
+def revise(path, source, key, changes):
+    """Correct an exported finding. Returns its ID and whether an approval was dropped, or None if nothing changed."""
+    path = path or default_store()
+    if not changes or not path.exists():
+        return None
+    with opened(path) as (store, state):
+        identifier = digest([source, key])[:24]
+        item = state['findings'].get(identifier)
+        if not item or all(item['proposal'][name] == value for name, value in changes.items()):
+            return None
+        approved = item['approval'] is not None
+        put(state, validate({**item['proposal'], **changes, 'validation': 'unverified'}))
+        save(store, state)
+        return identifier, approved
+
 def publish_record(state, key, stage, revision, reference, actor, authority, root, token):
     item = state['findings'][key]
     p = validate(item['proposal'])
@@ -235,17 +275,7 @@ def configure(parser):
             command.add_argument('--reference', required=True)
 
 def run(args):
-    import fcntl
-    store = private_store(args.store or default_store())
-    lock_path = store.with_suffix('.lock')
-    if lock_path.is_symlink():
-        fail('Proposal lock cannot be a symlink.')
-    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(descriptor, 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        state = read_json_file(store) if store.exists() else empty()
-        if not isinstance(state, dict) or set(state) != {'schema', 'findings', 'history'} or state['schema'] != 1:
-            fail('Unsupported proposal schema.')
+    with opened(args.store) as (store, state):
         original_digest = digest(state)
         if args.action == 'import':
             print(put(state, read_json_file(args.file)))
