@@ -27,6 +27,7 @@ def _sources():
     print("Set schema to tug.layer/1. Include id, version and role (team or organisation).")
     print("Ask your administrator to approve its address and commit in tugboat-trust.json.")
     print("Setup does not create or push repositories.")
+    print("To create the files of a new source from a preview, run tug layer new.")
     print("Source format — " + recommendation.SOURCE_GUIDE)
     print("All setup choices — " + recommendation.GUIDE + "#choose-a-mode")
     for selected in recommendation.INITIAL.values():

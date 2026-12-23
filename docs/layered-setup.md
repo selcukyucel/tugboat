@@ -91,7 +91,7 @@ A local Project lets you choose a platform.
 
 Type `5` in Advanced setup for instructions about connecting or preparing a shared repository.
 Team guidance supplies shared content. An existing Team installation uses a separate connection for Team services.
-Tugboat does not create or push a repository during this process.
+Setup does not create or push a repository. To create the files of a new source, see [Create a new source](#create-a-new-source).
 
 An account check can refresh a local cache before installation. Cancellation leaves application files unchanged.
 Type `:back` or `:cancel` at a text prompt. At a menu, select **Back** or **Cancel**.
@@ -247,6 +247,49 @@ See [configuration evidence and troubleshooting](configuration-evidence.md) to r
 Use `tug task report --local` to read local history after migration.
 Use `--local` with task start, release or resume to keep work local on an existing Team installation.
 Local events never enter the Team publication queue. Removing a worktree can remove its local history.
+
+## Create a new source
+
+Run `tug layer new` in a terminal to create an Organisation, Team or Project source from a preview.
+Tugboat asks for the source, folder, identifier, version and any parent Organisation.
+It lists the files and waits for your answer. Core is read-only.
+
+```sh
+tug layer new organisation ../standards --id standards --preview
+tug layer new team ../product --id product --format layered --parent https://github.com/acme/standards
+tug layer new team ../product-team --format traditional
+tug layer new project --id shop
+```
+
+Choose an empty folder or a fresh clone for a shared source. A Project stays inside its application.
+Add `--yes` to write local files without a question.
+
+| Team format | What it provides |
+| --- | --- |
+| `layered` | Locked guidance with an optional parent Organisation. No signed task records, claims, handover or shared approvals. |
+| `traditional` | The same starter files as `tug team new`, with the existing signed Team services. It has no identifier or parent. |
+
+Examples in the new files are inactive. Tugboat does not commit, push, approve or connect the source.
+A second run makes no changes. If a requested value differs from an existing file, Tugboat shows a diff and writes nothing.
+An interrupted run can leave some files. Run the same command again to finish.
+An application with an existing Team installation must [migrate](#migrate-an-existing-team-installation) before it adds Project guidance.
+Tugboat refuses if a worktree, a Team CI workflow or a local Team clone shows that installation.
+A fresh clone on another machine can show none of these. Read the warning before you confirm or add `--yes`.
+
+For `--parent`, give a local clone of the Organisation to check its role and address offline.
+With an address only, Tugboat checks its form. A folder without an `origin` cannot detect that it names itself.
+In both cases, connection checks the parent again.
+
+### Use a GitHub repository
+
+```sh
+tug layer new organisation ../standards --id standards --github acme/standards --visibility private
+```
+
+This needs a terminal and GitHub CLI. Tugboat shows the owner, name, visibility and destination, then asks.
+It creates the repository only if it does not exist, clones it and writes the files. You commit and push them.
+It changes no settings or permissions of an existing repository. `--yes` does not answer the GitHub question.
+If the clone fails, run the same command again. With `--preview`, Tugboat does not contact GitHub.
 
 ## Add Project guidance
 
