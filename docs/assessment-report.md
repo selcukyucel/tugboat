@@ -28,7 +28,7 @@ It replaces the folders of your machine with placeholders.
 | `proposed` | Every other finding |
 | `undecided` | The `blocked` and `proposed` findings without accept, decline or defer |
 
-Press a count to list its finding IDs. The filters change the counts. Pressing a count does not.
+Press a count to list its finding IDs. A link to a hidden finding clears the filters. The filters change the counts. Pressing a count does not.
 The coverage banner says what the assessment did not read.
 
 ## Make choices
@@ -49,8 +49,9 @@ Browsers can share this storage between local pages. Forget the choices on a sha
 You can edit proposed text for a knowledge note, decision, rule, skill or agent from a findings file.
 Change commands, requirements and tools in the findings file.
 
-The **Shareable summary** holds counts, IDs, titles and states. It holds no evidence, paths, owners or proposed text.
-Read the titles before you share it.
+The **Shareable summary** holds counts, IDs, titles and states. It holds no evidence, owners or proposed text.
+A title that holds a path, a web address or a secret shows as `[redacted]`.
+Read the other titles before you share it.
 
 ## Save the choices
 
@@ -65,6 +66,8 @@ A file for another application is refused as a whole.
 Choices stay private, as with [`classify`](finding-routes.md). They grant no approval and publish nothing.
 Edited text goes into your findings file, which must be outside the checkout.
 A correction or edit also updates an exported [private proposal](proposals.md) and removes its approval.
+The preview names each proposal that will change and each approval that will be removed.
+A change to one of those proposals after the preview needs a new preview.
 
 ## Apply Project guidance
 

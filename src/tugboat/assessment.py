@@ -19,7 +19,7 @@ from pathlib import Path
 from tugboat import bootstrap_classify as classify
 from tugboat import bootstrap_source as source
 from tugboat import finding_routes as routes
-from tugboat import apprepo, layersync, paths, reportpage as page, secretscan
+from tugboat import apprepo, configexplain, layersync, paths, reportpage as page, secretscan
 from tugboat.errors import EXIT_OK, DataError, TugError
 from tugboat.strict_json import pretty_json
 
@@ -132,7 +132,8 @@ def _item(result: routes.Recommendation, state: str, saved: dict, inputs: str,
         return dict(id=item.key, layer=item.layer, state=item.state, source=item.source)
 
     return dict(
-        key=finding.key, title=finding.title, observation=finding.observation, origin="scan" if is_scanned(finding) else "file",
+        key=finding.key, title=finding.title, shared_title=configexplain.safe_text(finding.title),
+        observation=finding.observation, origin="scan" if is_scanned(finding) else "file",
         status=result.status, group=group(result), type=result.kind, alternatives=list(result.alternatives),
         layer=result.layer, action=result.action, owner=result.owner, reviewer=result.reviewer,
         destination=result.destination, inheritance=result.inheritance, adoption=result.adoption,

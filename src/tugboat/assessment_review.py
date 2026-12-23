@@ -153,8 +153,29 @@ def _edited_document(path: Path, repo: Path, changes: dict[str, Change]) -> byte
     return raw
 
 
+class Revision(NamedTuple):
+    """One exported private proposal that saving a choice would also change."""
+
+    values: dict[str, str]
+    identifier: str
+    approved: bool
+
+
+def _revisions(store: Path | None, app: str, changes: dict[str, Change], judged: dict) -> dict[str, Revision]:
+    found = {}
+    for key, change in changes.items():
+        values = dict(resource_kind=change.correction.get("kind"), owner=change.correction.get("owner"),
+                      destination=change.correction.get("destination")
+                      or (judged[key].destination if {"kind", "layer"} & change.correction.keys() else None),
+                      content=change.finding.content if change.edited else None)
+        values = {name: value for name, value in values.items() if value}
+        if planned := proposal_review.planned_revision(store, app, key, values):
+            found[key] = Revision(values, *planned)
+    return found
+
+
 def _show(changes: dict[str, Change], refused: dict[str, str], unchanged: list[str], judged: dict,
-          gathered: classify.Gathered, saved: dict) -> None:
+          gathered: classify.Gathered, saved: dict, revisions: dict[str, Revision]) -> None:
     current, _ = classify.judge(gathered.findings, gathered.context, saved, gathered.proposals)
     earlier = {result.finding.key: result for result in current}
     for key, change in changes.items():
@@ -167,6 +188,9 @@ def _show(changes: dict[str, Change], refused: dict[str, str], unchanged: list[s
                                 ("Destination", before.destination, result.destination)):
             print(f"  {label} · {old} → {new}" if old != new else f"  {label} · {new}")
         print(f"  Rationale · {change.rationale}")
+        if revision := revisions.get(key):
+            print(f"  Private proposal · {revision.identifier} will change and need validation and review again."
+                  + (" Its earlier approval will be removed." if revision.approved else ""))
         if change.edited:
             print("  Proposed text")
             print(layerauthor._diff(key, change.before.content.rstrip("\n") + "\n", change.finding.content.rstrip("\n") + "\n"), end="")
@@ -194,18 +218,22 @@ def _apply(repo: Path, args: argparse.Namespace, gathered: classify.Gathered, ro
     document = None
     if any(change.edited for change in changes.values()):
         document = _edited_document(args.findings, repo, changes)
+    revisions = _revisions(args.store, gathered.context.app, changes, judged)
     print(f"Review of {len(rows)} exported choices for {gathered.context.app}")
-    _show(changes, refused, unchanged, judged, gathered, saved)
+    _show(changes, refused, unchanged, judged, gathered, saved, revisions)
     code = EXIT_ERROR if refused else EXIT_OK
     if not changes:
         print("\nNothing to save.")
         return code
     token = routes.digest([
         sorted((key, _saved_form(c), c.finding.content) for key, c in changes.items()), sorted(refused), saved,
-        args.findings.read_bytes().hex() if document else None])
+        args.findings.read_bytes().hex() if document else None, sorted(revisions.items())])
     if args.confirm is None:
         if document:
             print(f"\nThe edited text would also replace the text in {args.findings.name}.")
+        if revisions:
+            print(f"\nSaving also changes private proposals: {len(revisions)}. "
+                  f"Approvals removed: {sum(r.approved for r in revisions.values())}.")
         print(f"\nPreview only. Nothing was saved. To save {len(changes)}, repeat with --confirm {token}")
         return code
     if args.confirm != token:
@@ -216,19 +244,14 @@ def _apply(repo: Path, args: argparse.Namespace, gathered: classify.Gathered, ro
     saved = saved | {classify._identity(c.finding): dict(_saved_form(c), at=now) for c in changes.values()}
     bootstrap.save(folder / classify.FILE, dict(choices=saved))
     print(f"\nSaved {len(changes)} choices privately. No guidance, repository or permission changed.")
-    _follow_up(args, gathered.context.app, changes, judged)
+    _follow_up(args, gathered.context.app, changes, judged, revisions)
     return code
 
 
-def _follow_up(args: argparse.Namespace, app: str, changes: dict[str, Change], judged: dict) -> None:
-    for key, change in changes.items():
-        result = judged[key]
-        values = dict(resource_kind=change.correction.get("kind"), owner=change.correction.get("owner"),
-                      destination=change.correction.get("destination")
-                      or (result.destination if {"kind", "layer"} & change.correction.keys() else None),
-                      content=change.finding.content if change.edited else None)
-        outcome = proposal_review.revise(args.store, app, key, {name: value for name, value in values.items() if value})
-        if outcome:
+def _follow_up(args: argparse.Namespace, app: str, changes: dict[str, Change], judged: dict,
+               revisions: dict[str, Revision]) -> None:
+    for key, revision in revisions.items():
+        if outcome := proposal_review.revise(args.store, app, key, revision.values):
             print(f"Updated private proposal {outcome[0]}. It needs validation and review again."
                   + (" The earlier approval no longer applies." if outcome[1] else ""))
     project = [key for key, change in changes.items()
