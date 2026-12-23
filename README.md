@@ -91,6 +91,7 @@ For Project, also review `.tugboat/config.yaml` and any files under `.tugboat/pr
 Keep generated files and unsigned [local task records](docs/layered-setup.md#work-offline) on this machine.
 
 See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
+Run the [offline release demonstration](docs/configuration-evidence.md#reproduce-the-rollout-offline) to check all four scenarios.
 
 To write your own standards, run `tug author` to [plan the guidance](docs/layered-setup.md#plan-your-guidance).
 
@@ -3453,7 +3454,13 @@ For each change to the story workflow, test both Jira and GitHub Issues.
 The shared tests in `tests/test_tracker_workflows.py` use temporary repositories and local tracker examples.
 They cover story selection, task history, acceptance criteria, QA handoff and pull request records.
 
-Run the tests. uv picks a suitable Python and sets up the project in `.venv` the first time:
+Run the tests for the module you changed. uv picks a suitable Python and sets up the project in `.venv` the first time:
+
+```sh
+uv run python -m unittest discover -s tests -p test_layers.py
+```
+
+The full suite is slow, so you do not need it for every change. Run it once after a change to code that many modules share. The release script also runs it:
 
 ```sh
 uv run python -m unittest discover -s tests
@@ -3467,9 +3474,9 @@ uv run tug version
 
 ### Release
 
-Use the offline release suite only. It disables installed host tests even when the shell enables them.
+Use the offline release suite only. The release script in step 3 runs it, so do not run the full suite separately first.
+It disables installed host tests even when the shell enables them.
 Do not start VS Code or run separate live host checks for a release.
-Never access the macOS Keychain during a release.
 The [offline adapter tests](docs/review-delegation.md#offline-checks-for-all-four-adapters) cover all four hosts with local fixtures.
 
 1. Raise `__version__` in `src/tugboat/__init__.py`. A version is three numbers, such as `0.2.0`.

@@ -8,7 +8,8 @@ from test_formats import DECISION, DECISION_BODY
 from test_layerinit import InitFixture
 from test_taskstart import KEY, TEAM, StartCase
 from tugboat import apprepo, configevidence, frontmatter, layers, layersync, localtasks, observed
-from tugboat import paths, records, reviewplan, taskreport, teamcopy
+from tugboat import hostfiles, paths, records, reviewplan, taskreport, teamcopy
+from tugboat.gitrun import git
 
 
 class EvidenceTests(InitFixture):
@@ -31,6 +32,52 @@ class EvidenceTests(InitFixture):
         write(self.config, data)
         self.approve(organisation=self.org, team=self.team)
         self.cmd("init --layered --team-repo https://github.com/acme/product --organisation https://github.com/acme/standards --yes")
+
+    def test_restore_committed_lock_then_require_new_policy(self):
+        org = self.repo("standards", "organisation")
+        manifest = org / layers.MANIFEST
+        data = json.loads(manifest.read_text())
+        data["commands"] = {"test": ["make", "test-old"]}
+        write(manifest, data)
+        commit(org)
+        self.approve(organisation=org)
+        self.cmd("init --organisation https://github.com/acme/standards --yes")
+        original = commit(self.app)
+        lock = self.lock.read_bytes()
+        snapshot = json.loads(self.cmd("explain --json"))["locked"]
+        self.cmd("task start HIST-1")
+        run = localtasks._events(self.app)[0]["id"]
+
+        # A new default must not change a checkout of the original application commit.
+        data["commands"]["test"] = ["make", "test-new"]
+        write(manifest, data)
+        commit(org)
+        self.approve(organisation=org)
+        self.cmd("init --layered --yes")
+        commit(self.app)
+        rules = self.app / hostfiles.RULES_FILE
+        self.assertIn("test-new", rules.read_text())
+        git("switch", "--detach", original, cwd=self.app)
+        self.cmd("sync --offline")
+        self.assertEqual(json.loads(self.cmd("explain --json"))["locked"], snapshot)
+        self.assertIn("test-old", rules.read_text())
+        self.assertNotIn("test-new", rules.read_text())
+        installed = rules.read_bytes()
+
+        # The same commit must fail activation after a mandatory change.
+        data.update(requirements={"audit": True}, categories={"requirement:audit": "mandatory"})
+        write(manifest, data)
+        revision = commit(org)
+        self.approve(organisation=org)
+        for command in ("lock frozen", "sync --offline", "task start HIST-2"):
+            self.assertIn("current mandatory", self.cmd(command, False))
+        history = json.loads(self.cmd(f"explain --task HIST-1 --run {run} --json"))
+        self.assertEqual(history["recorded"], snapshot)
+        self.assertEqual(history["current"]["revisions"]["organisation"], revision)
+        self.assertTrue(history["current"]["items"]["requirement:audit"]["value"])
+        self.assertEqual(self.lock.read_bytes(), lock)
+        self.assertEqual(rules.read_bytes(), installed)
+        self.assertEqual([event["id"] for event in localtasks._events(self.app)], [run])
 
     def test_payment_history(self):
         self.payments()
@@ -130,6 +177,11 @@ class EvidenceTests(InitFixture):
         data["project"].update(requirements={"security-review": False},
                                categories={"requirement:security-review": "mandatory"})
         write(self.config, data)
+        rules = self.app / hostfiles.RULES_FILE
+        before = self.lock.read_bytes(), rules.read_bytes()
+        self.cmd("init --layered --yes", False)
+        self.cmd("sync --offline", False)
+        self.assertEqual((self.lock.read_bytes(), rules.read_bytes()), before)
         rejection = json.loads(self.cmd("explain requirement:security-review --json", False))
         self.assertIn("standards/", rejection["conflict"]["inherited"])
         self.assertIn("shop/", rejection["conflict"]["rejected"])

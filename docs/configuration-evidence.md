@@ -68,12 +68,28 @@ GitHub Copilot CLI and GitHub Copilot in VS Code need independent trust checks. 
 
 ## Reproduce the rollout offline
 
-Run these commands from the Tugboat repository. Each test creates disposable Git repositories and uses synthetic data.
+Run `uv run python tests/configuration_release.py` from the Tugboat repository.
+The demonstration uses temporary Git repositories and synthetic data.
+Five tests cover the four release scenarios in [issue 68](https://github.com/selcukyucel/tugboat/issues/68).
+The local Host parity runner includes these tests in its `files` group.
+
+| Scenario | What the tests verify |
+| --- | --- |
+| Adopt shared sources | A local task keeps its original evidence when the developer adds Team, then Organisation. The developer can pause and resume the task. |
+| Share a reviewer | Two applications use the same Organisation reviewer with different test commands and private Team guidance. A separate payment example rejects a weaker Project rule. |
+| Restore a committed lock | An earlier checkout restores its original test command. A new mandatory audit blocks frozen validation, sync and task start. The CLI still shows recorded and current policy separately. |
+| Migrate and roll back | The [migration procedure](layered-setup.md#migrate-an-existing-team-installation) preserves signed records. Rollback restores the previous host files and keeps local task history. |
+
+For the payment example, Organisation requires security review.
+Project tries to disable that requirement.
+`tug explain requirement:security-review --json` identifies both sources and the correction.
+Remove the conflicting Project definition before you repeat setup.
+Failed setup and sync leave the previous lock and generated rules intact.
+
+For additional checks, run the following commands from the Tugboat repository.
 
 1. Run `cd tests`.
-2. Run `uv run python -m unittest test_configexplain` for clean setup, all eight layer combinations and the payment examples.
-3. Run `uv run python -m unittest test_layerinit.InitTests.test_incremental_adoption_and_governed_detach` to add Team and Organisation in stages.
-4. Run `uv run python -m unittest test_layerinit.ExistingTeamTests.test_actual_legacy_host_files_survive_round_trip` to verify migration and rollback.
-5. Run `uv run python -m unittest test_configlock.LockTests.test_drift_and_incompatible_versions test_layersync.LayerSync.test_process_exit_during_update_restores_previous_install_before_validation` to verify recovery.
+2. Run `uv run python -m unittest test_configexplain` for all eight layer combinations and the payment examples.
+3. Run `uv run python -m unittest test_configlock.LockTests.test_drift_and_incompatible_versions test_layersync.LayerSync.test_process_exit_during_update_restores_previous_install_before_validation` to verify recovery.
 
 The [host evaluation](prompt-evaluation.md) uses scripted workers. It cannot establish live host support.
