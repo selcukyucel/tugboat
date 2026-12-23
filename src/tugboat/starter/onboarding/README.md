@@ -177,6 +177,11 @@ Start from what you have. Every step previews first, and nothing becomes active 
 | A standards document for many teams | Run `tug bootstrap organisation FILE` | [Organisation guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/organisation-bootstrap.md) |
 | Instructions that coding tools already read | Run `tug bootstrap import --path PATH` | [Import guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/bootstrap.md#import-existing-guidance) |
 
+Before you accept a finding, see who should own it.
+
+- Run `tug bootstrap classify RUN` for [a suggested owner and type](https://github.com/selcukyucel/tugboat/blob/main/docs/finding-routes.md).
+- Run `tug bootstrap report RUN` to [review every finding on one page](https://github.com/selcukyucel/tugboat/blob/main/docs/assessment-report.md).
+
 Then keep it useful.
 
 1. Run `tug bootstrap gaps` to [find missing and stale guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/guidance-gaps.md).

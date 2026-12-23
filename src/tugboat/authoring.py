@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-from tugboat import apprepo, detect, layerauthor, layers, paths, prompts, recommendation, team_repo, teamcopy
+from tugboat import apprepo, detect, interview, layerauthor, layers, paths, prompts, recommendation, team_repo, teamcopy
 from tugboat.errors import DataError, TugError
 from tugboat.gitrun import GitError, git, local_only
 from tugboat.layers import Role
@@ -212,6 +212,28 @@ def _governed(where: Place) -> bool:
     return False
 
 
+def _has_team(where: Place) -> bool:
+    """A Team already serves this application, so a comparison cannot build a new one."""
+    if not where.app:
+        return False
+    if teamcopy.read_state(where.app) or "team" in _lock_sources(where):
+        return True
+    return apprepo.has_layered_config(where.app) and bool(layers.read_application(where.app).team)
+
+
+def _interview_command(scope: str) -> str:
+    """Continue an interview of this kind, or pick a name that does not belong to another kind."""
+    for name in ("default", scope):
+        try:
+            record = interview.load(name)
+        except DataError:
+            continue  # A damaged record keeps its name until the person discards it.
+        if not record or record["scope"] == scope:
+            option = "" if name == "default" else f"--name {name} "
+            return f"tug bootstrap interview {option}--scope {scope}"
+    return f"tug bootstrap interview --name NAME --scope {scope}"
+
+
 def _gather(choices: Choices, where: Place) -> list[Step]:
     steps = []
     wide = "project" not in choices.sources
@@ -225,10 +247,6 @@ def _gather(choices: Choices, where: Place) -> list[Step]:
         if organisation and material in ("code", "documents"):
             needs, procedure = ("Create and push the Organisation layer. Then run tug bootstrap organisation FILE with "
                                 "the applications and documents you choose."), PROCEDURES["organisation"]
-        elif team and material == "code":
-            needs, procedure = ("Run in Terminal with two or more application checkouts and a private input file."
-                                ), PROCEDURES["team"]
-            command = "tug bootstrap team FILE"
         elif material == "code":
             procedure = "discovery.md"
             if _governed(where):
@@ -236,13 +254,16 @@ def _gather(choices: Choices, where: Place) -> list[Step]:
             else:
                 needs = "Run in Terminal, or ask your coding tool to bootstrap the module."
                 command = "tug bootstrap plan --path MODULE --preview"
+            if team and not _has_team(where):
+                needs += (" That reads one application. With two or more applications of the product, compare them "
+                          "with tug bootstrap team FILE.")
         elif material == "documents":
             needs = "Name the files you want to review. Run the command in Terminal from the application checkout."
             if where.app:
                 command = "tug bootstrap import --path PATH"
         else:
             needs = "Say how you work. Mark what nobody has decided yet."
-            command = f"tug bootstrap interview --scope {scope}"
+            command = _interview_command(scope)
         steps.append(Step(f"gather-{material}", f"Collect from {MATERIALS[material].lower()}",
                           command=command, needs=needs, procedure=procedure))
     return steps

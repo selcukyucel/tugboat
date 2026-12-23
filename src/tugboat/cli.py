@@ -259,7 +259,11 @@ def _configure_lock(parser: argparse.ArgumentParser) -> None:
 def _lock(args: argparse.Namespace) -> int:
     from tugboat import apprepo, configlock
 
-    configlock.run(apprepo.find_app_repo("."), args.action, platform=args.platform, application=args.repo,
+    from tugboat import layerauthor
+
+    repo = apprepo.find_app_repo(".")
+    layerauthor.refuse_lock_over_team(repo)
+    configlock.run(repo, args.action, platform=args.platform, application=args.repo,
                    only=tuple(args.only or ()), online=args.action != "frozen")
     return EXIT_OK
 

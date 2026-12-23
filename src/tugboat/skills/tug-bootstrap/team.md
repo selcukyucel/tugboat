@@ -19,6 +19,7 @@ Use this when two or more applications of the product already exist.
 3. Ask the maintainer to run `tug bootstrap team FILE` in Terminal and to confirm the preview.
 4. Help read the observations, conflicts and destinations. A shared practice is not a decision.
 5. The maintainer saves each reviewed proposal with `--propose` and submits it as its own pull request.
+   A proposed rule applies nowhere until its owner changes `status: example` to `adopted`.
 6. Before applications connect, the Team needs an adopted AI use policy and its approved coding tools.
 
 The maintainer runs every `tug bootstrap` command. Never run one.

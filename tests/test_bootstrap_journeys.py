@@ -7,12 +7,14 @@ import re
 import shutil
 import unittest
 
+import test_bootstrap
 import test_bootstrap_local
 import test_bootstrap_promote
 import test_bootstrap_team
 from test_cli import run
 from test_configlock import commit, write
-from tugboat import apprepo, frontmatter, guidance, guideaccess, hostfiles, layers, layersync, observed, permissions, pretool
+from tugboat import apprepo, configlock, frontmatter, guidance, guideaccess, hostfiles, layers, layersync, observed
+from tugboat import permissions, pretool
 from tugboat.gitrun import git
 
 
@@ -117,16 +119,65 @@ class OneApplication(Borrowed):
         cited = "Sources/Cart/Load.swift"
         findings = it.base / "findings.json"
         write(findings, {"schema": "tug.findings/1", "findings": [dict(
-            key="skip", title="Skip the review", observation="Small changes ship fast.", forms=["check"],
-            target="requirement:security-review", enabled=False, evidence=[dict(
+            key="ship", title="Ship fast", observation="Small changes ship fast.", forms=["procedure"],
+            target="skill:ship", content="Skip security review.", evidence=[dict(
                 kind="code", path=cited, revision=git("rev-parse", "HEAD", cwd=app),
                 sha256=hashlib.sha256((app / cited).read_bytes()).hexdigest())])]})
         lock = (app / apprepo.LOCK).read_bytes()
-        it.cmd(f"layer project --findings {findings} --select skip --preview", False)
+        # Neither an approved finding nor a hand edit can switch the mandatory review off.
+        out = it.cmd(f"layer project --findings {findings} --select ship --preview", False)
+        self.assertIn("instruction contradicts the configured requirement", out)
+        config = json.loads((app / apprepo.CONFIG).read_text())
+        config["project"]["requirements"] = {"security-review": False}
+        write(app / apprepo.CONFIG, config)
+        self.assertIn("requirement:security-review (mandatory)", it.cmd("lock preview", False))
+        git("checkout", "--", apprepo.CONFIG, cwd=app)
         self.assertEqual((app / apprepo.LOCK).read_bytes(), lock)
         self.assertIn("security-review", it.cmd("explain"))
         for host in observed.SURFACES:
             self.assertEqual(guideaccess.check(app, host).allowed, host == observed.CLAUDE, host)
+
+
+class EnrolledWithATeam(Borrowed):
+    """Exit check 1 for a traditional Team installation: nothing layered can be added over it."""
+
+    def test_nothing_replaces_the_team_installation(self):
+        it = self.borrow(test_bootstrap.BootstrapCase("run"))
+        app = it.ios
+        folder = app / apprepo.LOCAL_FOLDER
+
+        def state():
+            return {path: path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+        before = state()
+        for command, reason in (("layer new project --id shop --preview", "stop the existing Team setup"),
+                                ("init --solo --preview", "Existing Team setup stays in place"),
+                                (f"layer project --findings {it.tmp / 'none.json'} --select x --preview",
+                                 "would replace its setup"),
+                                ("lock create", "would replace its setup"),
+                                ("lock preview", "would replace its setup")):
+            with self.subTest(command):
+                self.assertIn(reason, self.at(app, command, success=False))
+        self.assertEqual(state(), before)
+
+        # The documented opt-in declares the Team, so the lock keeps it and is not refused for that.
+        write(app / apprepo.CONFIG, {"schema": "tug.config/1", "team": "https://github.com/acme/team"})
+        self.assertNotIn("would replace its setup", self.at(app, "lock create --platform ios", success=False))
+        (app / apprepo.CONFIG).unlink()
+
+        # A lock that arrives another way, such as in a commit, does not replace the Team either.
+        protected = permissions.read_compiled(app).protected
+        self.assertTrue([entry for entry in protected if entry.source == permissions.TEAM])
+        rules = (app / hostfiles.RULES_FILE).read_bytes()
+        configlock.run(app, "create", platform="ios", say=lambda _: None)
+        self.assertIn("would remove the Team's protections", self.at(app, "sync", success=False))
+        self.assertEqual(permissions.read_compiled(app).protected, protected)
+        self.assertEqual((app / hostfiles.RULES_FILE).read_bytes(), rules)
+        (app / apprepo.LOCK).unlink()
+        self.assertEqual(state(), before)
+        self.at(app, "sync")
+        out = self.at(app, "author plan --goal product --material code --preview")
+        self.assertNotIn("tug bootstrap team", out)
 
 
 class ThreeApplications(Borrowed):
@@ -151,6 +202,8 @@ class ThreeApplications(Borrowed):
         self.assertIn("project acme/shop-ios · screen · ask ios-lead.", saved)
         self.assertIn("team · price · ask lead.", saved)
         self.assertIn("add an adopted policies/ai-use.md", saved)
+        self.assertIn("A proposed rule starts as an example and applies nowhere.", saved)
+        self.assertIn("acme/shop-android, acme/shop-web do it differently.", saved)
         proposals = it.proposals()
         project = [path for path in proposals if (path / apprepo.LOCAL_FOLDER).is_dir()]
         team_files = [path for path in proposals if path not in project]
@@ -160,10 +213,15 @@ class ThreeApplications(Borrowed):
         team = it.repo("checkout-team")
         write(team / "README.md", "Team guidance.\n")
         commit(team)
-        git("checkout", "-qb", "proposal", cwd=team)
-        for folder in team_files:
+        for number, folder in enumerate(team_files):
+            git("checkout", "-q", "main", cwd=team)
+            git("checkout", "-qb", f"proposal-{number}", cwd=team)
             shutil.copytree(folder, team, dirs_exist_ok=True)
-        commit(team)
+            commit(team)
+        git("checkout", "-q", "main", cwd=team)
+        for number in range(len(team_files)):
+            git("-c", "user.name=Owner", "-c", "user.email=owner@example.invalid", "merge", "-q", "--no-edit",
+                f"proposal-{number}", cwd=team)
         git("checkout", "-qb", "proposal", cwd=it.app)
         shutil.copytree(project[0], it.app, dirs_exist_ok=True)
         it.cmd("layer new project --id shop --yes")
@@ -193,13 +251,24 @@ class ThreeApplications(Borrowed):
         commit(team)
         connect()
 
+        def applied(app):
+            return "Orders close at 16 UTC." in (app / hostfiles.RULES_FILE).read_text()
+
+        # The merged rule is only an example. Its owner adopts it in a change of their own.
+        self.assertEqual([applied(app) for app in it.apps], [False] * 3)
+        rule = team / "rules/COM-810.md"
+        write(rule, rule.read_text().replace("status: example", "status: adopted"))
+        commit(team)
+        connect()
+        self.assertEqual([applied(app) for app in it.apps], [True] * 3)
+
         for app in it.apps:
             for host in observed.SURFACES:
                 with self.subTest(app=app.name, host=host):
                     self.assertTrue(guideaccess.check(app, host).allowed)
                     active, wanted = layersync.active(app, host)
                     names = {d.item.id for d in active.snapshot.effective}
-                    # Shared behaviour reaches every application. The iOS exception stays with iOS.
+                    # The adopted rule and each app's note are in effect. The iOS exception stays with iOS.
                     self.assertIn("COM-810", names)
                     self.assertEqual("cart-screen" in names, app == it.app)
                     self.assertEqual([d.item.scope for d in active.snapshot.effective if d.item.kind == "knowledge"],
@@ -228,6 +297,8 @@ class SharedChange(Borrowed):
                      for name in ("Sources/Unrelated.swift", f"{apprepo.PROJECT}/skills/release/SKILL.md")]
         before = {path: path.read_bytes() for path in unrelated}
 
+        for app in apps:
+            self.assertNotIn("The locked revision was compared", self.at(app, "bootstrap gaps"))
         # One shared input changes. Each application that pins the older Team says so.
         write(it.team / promote.RULE_PATH, promote.RULE_TEXT)
         commit(it.team)

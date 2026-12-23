@@ -100,8 +100,8 @@ class PlanTests(AuthoringFixture):
         cases = {
             "application": ("tug bootstrap plan --path MODULE --preview", "tug bootstrap interview --scope app",
                             "tug bootstrap import --path PATH"),
-            "product": ("tug bootstrap team FILE", "tug bootstrap interview --scope product",
-                        "tug bootstrap import --path PATH"),
+            "product": ("tug bootstrap plan --path MODULE --preview", "compare them with tug bootstrap team FILE",
+                        "tug bootstrap interview --scope product", "tug bootstrap import --path PATH"),
             "organisation": ("run tug bootstrap organisation FILE", "tug bootstrap interview --scope organisation"),
         }
         for goal, commands in cases.items():
@@ -112,6 +112,23 @@ class PlanTests(AuthoringFixture):
                 if goal == "organisation":
                     self.assertNotIn("tug bootstrap plan", out)
                     self.assertNotIn("tug bootstrap import", out)
+
+    def test_the_plan_offers_no_comparison_to_an_application_with_a_team(self):
+        team = self.repo("product", "team")
+        self.approve(team=team)
+        self.cmd("init --layered --project shop --team-repo https://github.com/acme/product --yes")
+        out = self.plan("--goal product --material code --preview")
+        self.assertIn("Ask your coding tool to bootstrap the module.", out)
+        self.assertNotIn("tug bootstrap team", out)
+
+    def test_the_interview_command_does_not_clash_with_an_earlier_interview(self):
+        self.cmd("bootstrap interview --scope app --answer platforms=ios")
+        out = self.plan("--goal product --material interview --preview")
+        command = "tug bootstrap interview --name product --scope product"
+        self.assertIn(command, out)
+        self.cmd(command.removeprefix("tug ") + " --answer platforms=ios")
+        self.assertIn(command, self.plan("--goal product --material interview --preview"))
+        self.assertIn("tug bootstrap interview --scope app", self.plan("--goal application --material interview --preview"))
 
     def test_changed_identity_commit_and_trust_withdraw_confirmation(self):
         self.plan("--goal product --material code --yes")

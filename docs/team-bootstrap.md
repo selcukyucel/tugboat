@@ -151,18 +151,31 @@ Team policy, coding tool approval and local hook trust remain separate.
 
 ## Submit each proposal
 
-Tugboat creates no branch or pull request here. Submit each saved folder yourself.
+Tugboat creates no branch or pull request here. Submit each saved folder as its own pull request.
+
+A proposed rule has `status: example` and applies nowhere. When its owner agrees, set `status: adopted`
+in that pull request. The command names any compared application that does it differently. Check those first.
+Knowledge notes, skills and agents apply as soon as an application locks the merged revision.
+
+### Prepare a new Team repository
+
+1. Create an empty Team repository with a first commit on `main`, then clone it.
+2. On a branch, add `policies/ai-use.md` with `status: adopted` and the headings in the
+   [team contract](team-repo-contract.md).
+3. Add `permissions/ai-tools.json` with the coding tools you approve. Codex needs its own entry.
+4. Commit, push and open a pull request.
+
+Without an adopted AI use policy, coding tools cannot run discovery in connected applications.
 
 ### A Team proposal
 
-1. Create an empty Team repository with a first commit on `main`, then clone it.
-2. Create a branch and copy the files of the Team proposal folders into it. Every folder holds the same manifest.
-3. Add `policies/ai-use.md` with `status: adopted` and the headings in the [team contract](team-repo-contract.md).
-4. Add `permissions/ai-tools.json` with the coding tools you approve.
-5. Commit, push and open a pull request for the owner shown.
+Repeat these steps for each Team proposal folder.
 
-Without an adopted AI use policy, coding tools cannot run discovery in connected applications.
-Codex also needs its own entry in the tool list.
+1. Create a branch from `main`.
+2. Copy the files of that one folder into it.
+3. Commit, push and open a pull request for the owner shown.
+
+Every folder holds the same manifest, so the pull requests can merge in any order.
 
 ### A Project proposal
 

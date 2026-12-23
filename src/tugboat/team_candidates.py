@@ -31,6 +31,7 @@ class Candidate:
     key: str
     files: dict[str, str]
     token: str
+    differs: tuple[str, ...] = ()  # compared applications that do it another way
 
 
 def _link(item, hit):
@@ -191,7 +192,8 @@ def build(spec, topic, apps, evidence, selected, intent, key, decision, verified
         _validate(files, role, apps, formats.rule_ids_named(content))
     destination = str(role) if role != Role.PROJECT else f"project {apps[0].repo}"
     token = source.digest([key, decision, destination, owner, files])[:24]
-    return Candidate(destination, owner, topic["key"], files, token)
+    differs = tuple(sorted({item.repo for item, hit in evidence if not item.brief and hit["variant"] != selected}))
+    return Candidate(destination, owner, topic["key"], files, token, differs)
 
 
 def stored(folder: Path, candidate: Candidate) -> Path | None:
@@ -237,6 +239,11 @@ def _next_steps(ready):
             step = (f"Copy its {apprepo.LOCAL_FOLDER} folder into a branch of that application. Without a Project there, "
                     "also run tug layer new project --id NAME --preview, then --yes.")
         print(f"  {candidate.destination} · {candidate.key} · ask {candidate.owner}. {step}")
+        if candidate.differs:
+            print(f"    {', '.join(candidate.differs)} do it differently. Check that the change fits them first.")
+    if any("rules/" in name for candidate in ready for name in candidate.files):
+        print("A proposed rule starts as an example and applies nowhere. To apply it, its owner sets "
+              "status: adopted in the pull request.")
     if any(candidate.destination == str(Role.TEAM) for candidate in ready):
         print("Before applications connect the Team, add an adopted policies/ai-use.md and approve coding tools in "
               "permissions/ai-tools.json. Without them, coding tools cannot run discovery.")
