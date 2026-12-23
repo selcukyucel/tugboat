@@ -764,6 +764,9 @@ def run(args: argparse.Namespace) -> int:
     if action == "interview":  # works before there is a checkout
         from tugboat import interview
         return interview.run(args)
+    if action == "promote":
+        from tugboat import bootstrap_promote
+        return bootstrap_promote.run(args)
     if action == "team":
         from tugboat import bootstrap_team
         return bootstrap_team.run(args)

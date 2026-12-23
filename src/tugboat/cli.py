@@ -2410,6 +2410,14 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     team.add_argument("--reason", help="why you resolved or delegated a conflict")
     team.add_argument("--propose", action="append", metavar="TOKEN", default=[], help="save one reviewed local proposal, repeatable")
 
+    promote = actions.add_parser("promote", help="compare and stage a resource for Team or Organisation review")
+    promote.add_argument("spec", type=Path, metavar="FILE", help="private tug.promotion/1 selection")
+    decision = promote.add_mutually_exclusive_group()
+    decision.add_argument("--propose", action="append", default=[], metavar="TOKEN",
+                          help="save a reviewed offline patch, repeatable for independent repositories")
+    decision.add_argument("--decline", metavar="TOKEN", help="record a private refusal and keep the original")
+    promote.add_argument("--reason", help="reason for declining the change")
+
     export = actions.add_parser('export', help='export one finding as an unverified private proposal')
     export.add_argument('id', metavar='RUN')
     export.add_argument('--finding', required=True)
