@@ -409,3 +409,14 @@ Check with the team before removing an abandoned reservation. Private scans alre
 Concurrent proposals for an app use the same next history filename.
 If another proposal merges first, refresh the team copy and make a new plan.
 Review the new differences. Never resolve a history conflict by replacing an accepted record.
+
+## Review new policy proposals
+
+A Bootstrap observation does not establish intended policy. Export an unblocked finding with explicit proposed text:
+
+```sh
+tug bootstrap export RUN --finding FINDING --content-file draft.txt --owner OWNER --resource-kind instruction --destination instructions/example.md
+```
+
+The export remains unverified and pending. Use the [shared proposal review procedure](proposals.md) to review it.
+Local approval, publication, and application pinning remain separate records.

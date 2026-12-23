@@ -2364,8 +2364,27 @@ def _guardrails(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_proposal(parser: argparse.ArgumentParser) -> None:
+    from tugboat import proposal_review
+    proposal_review.configure(parser)
+
+
+def _proposal(args: argparse.Namespace) -> int:
+    from tugboat import proposal_review
+    return proposal_review.run(args)
+
+
 def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
+    export = actions.add_parser('export', help='export one finding as an unverified private proposal')
+    export.add_argument('id', metavar='RUN')
+    export.add_argument('--finding', required=True)
+    export.add_argument('--content-file', type=Path, required=True, help='explicit proposed text; observations never become rules automatically')
+    export.add_argument('--owner', required=True)
+    export.add_argument('--resource-kind', required=True, choices=('instruction', 'skill', 'agent', 'hook', 'permission', 'signer', 'authority', 'mcp', 'document', 'requirement'))
+    export.add_argument('--destination', required=True)
+    export.add_argument('--store', type=Path)
+
     plan = actions.add_parser("plan", help="inspect the committed tree and save a local plan")
     plan.add_argument("--commit", default="HEAD", help="HEAD or a local Git commit hash")
     plan.add_argument("--path", default="", help="one tracked directory or file")
@@ -3025,6 +3044,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("qa-pack", "Make the QA handoff pack of the task's candidate: `tug qa-pack prepare`, `record`", _qa_pack, _configure_qa_pack),
     Command("pr", "Link the developer's own pull request to the task and record its check results: `tug pr record`, `show`", _pr, _configure_pr),
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
+    Command("proposal", "Review private proposals without changing active policy", _proposal, _configure_proposal),
     Command("bootstrap", "Inspect a committed app snapshot and review findings for team notes", _bootstrap, _configure_bootstrap),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
     Command("store", "What a change does to what the App Store and Google Play see: `tug store check`", _store, _configure_store),
