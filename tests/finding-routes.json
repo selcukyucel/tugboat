@@ -1,0 +1,549 @@
+{
+  "schema": "tug.finding-labels/1",
+  "cases": [
+    {
+      "finding": {
+        "key": "generic-analysis",
+        "title": "Generic change analysis",
+        "observation": "Reviews use the bundled analysis procedure.",
+        "target": "skill:tug-analyse-code"
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "skill",
+        "layer": "core",
+        "action": "reuse",
+        "status": "ready",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "swiftui-screens",
+        "title": "SwiftUI screen steps",
+        "observation": "New screens follow four steps in this application.",
+        "forms": [
+          "procedure"
+        ],
+        "paths": [
+          "Sources/**"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "skill",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "ready",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "delivery-eligibility",
+        "title": "Delivery eligibility",
+        "observation": "Both applications refuse delivery outside the service area.",
+        "forms": [
+          "behaviour"
+        ],
+        "apps": [
+          "acme/shop-ios",
+          "acme/shop-android"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "layer": "team",
+        "action": "keep separate",
+        "status": "needs review",
+        "inheritance": "additive"
+      }
+    },
+    {
+      "finding": {
+        "key": "privacy-consent",
+        "title": "Consent before analytics",
+        "observation": "Analytics waits for recorded consent.",
+        "forms": [
+          "constraint"
+        ],
+        "authority": {
+          "scope": "organisation",
+          "owner": "privacy-office",
+          "document": "docs/privacy.md"
+        }
+      },
+      "cites": [
+        [
+          "document",
+          "docs/privacy.md"
+        ],
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "rule",
+        "layer": "organisation",
+        "action": "keep separate",
+        "status": "ready",
+        "inheritance": "mandatory",
+        "owner": "privacy-office"
+      }
+    },
+    {
+      "finding": {
+        "key": "local-exception",
+        "title": "Structured logs",
+        "observation": "Modules write structured logs.",
+        "forms": [
+          "practice"
+        ],
+        "contrary": [
+          "Sources/Legacy/Log.swift prints plain text for an old device"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "needs review",
+        "inheritance": "additive"
+      }
+    },
+    {
+      "finding": {
+        "key": "repeated-everywhere",
+        "title": "Immutable models",
+        "observation": "Every application uses immutable models.",
+        "forms": [
+          "practice",
+          "constraint"
+        ],
+        "apps": [
+          "acme/shop-ios",
+          "acme/shop-android",
+          "acme/shop-web"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ],
+        [
+          "test",
+          "Tests/CartTests.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "layer": "team",
+        "action": "keep separate",
+        "status": "needs review",
+        "inheritance": "additive"
+      }
+    },
+    {
+      "finding": {
+        "key": "local-test",
+        "title": "Application test command",
+        "observation": "The application runs its tests with Swift.",
+        "target": "command:test",
+        "command": [
+          "swift",
+          "test"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Scripts/checks.sh"
+        ]
+      ],
+      "label": {
+        "type": "command",
+        "layer": "project",
+        "action": "extend",
+        "status": "ready",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "local-test-copy",
+        "title": "Test command in the guide",
+        "observation": "The guide names the same test command.",
+        "target": "command:test",
+        "command": [
+          "swift",
+          "test"
+        ]
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "command",
+        "layer": "project",
+        "action": "extend",
+        "status": "duplicate",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "lint-guide",
+        "title": "Lint command in the guide",
+        "observation": "The guide runs the make target.",
+        "target": "command:lint",
+        "command": [
+          "make",
+          "lint"
+        ]
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "command",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "blocked",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "lint-script",
+        "title": "Lint command in the script",
+        "observation": "The script calls the linter directly.",
+        "target": "command:lint",
+        "command": [
+          "swiftlint"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Scripts/checks.sh"
+        ]
+      ],
+      "label": {
+        "type": "command",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "blocked",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "lint-skill",
+        "title": "Lint before review",
+        "observation": "Developers lint before they ask for a review.",
+        "forms": [
+          "procedure"
+        ],
+        "references": [
+          "command:lint"
+        ]
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "skill",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "blocked",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "skip-security",
+        "title": "Security review is skipped",
+        "observation": "The script skips the security review.",
+        "target": "requirement:security-review",
+        "enabled": false
+      },
+      "cites": [
+        [
+          "code",
+          "Scripts/checks.sh"
+        ]
+      ],
+      "label": {
+        "type": "requirement",
+        "layer": "project",
+        "action": "ask an owner",
+        "status": "blocked",
+        "inheritance": "additive"
+      }
+    },
+    {
+      "finding": {
+        "key": "release-steps",
+        "title": "Release steps",
+        "observation": "A release follows the security review.",
+        "forms": [
+          "procedure"
+        ],
+        "references": [
+          "requirement:security-review"
+        ]
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "skill",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "blocked",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "retry-choice",
+        "title": "Three retries",
+        "observation": "Requests retry three times.",
+        "forms": [
+          "choice"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "decision",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "needs review",
+        "inheritance": "additive"
+      }
+    },
+    {
+      "finding": {
+        "key": "reviewer-shell",
+        "title": "Reviewer with a shell",
+        "observation": "A local reviewer definition can run commands.",
+        "target": "agent:reviewer",
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "Bash"
+        ]
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "agent",
+        "layer": "project",
+        "action": "ask an owner",
+        "status": "blocked",
+        "inheritance": "default"
+      }
+    },
+    {
+      "finding": {
+        "key": "signing-files",
+        "title": "Signing files",
+        "observation": "Signing files change without a review.",
+        "forms": [
+          "protected-path"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Scripts/checks.sh"
+        ]
+      ],
+      "label": {
+        "type": "protected-path",
+        "layer": "separate review",
+        "action": "ask an owner",
+        "status": "separate policy",
+        "inheritance": null
+      }
+    },
+    {
+      "finding": {
+        "key": "unlabelled",
+        "title": "Cart rounding",
+        "observation": "The cart rounds each line."
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "layer": "project",
+        "action": "keep separate",
+        "status": "needs review",
+        "inheritance": "additive"
+      }
+    },
+    {
+      "finding": {
+        "key": "other-app-note",
+        "title": "Totals in the Android app",
+        "observation": "The Android cart excludes tax.",
+        "target": "knowledge:cart",
+        "content": "Totals exclude tax.",
+        "apps": [
+          "acme/shop-android"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "status": "blocked",
+        "action": "ask an owner"
+      }
+    },
+    {
+      "finding": {
+        "key": "shared-note",
+        "title": "Totals in both apps",
+        "observation": "Both carts exclude tax.",
+        "target": "knowledge:cart",
+        "content": "Totals exclude tax.",
+        "apps": [
+          "acme/shop-ios",
+          "acme/shop-android"
+        ]
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "layer": "team",
+        "status": "needs review",
+        "action": "update"
+      }
+    },
+    {
+      "finding": {
+        "key": "android-screens",
+        "title": "Compose previews",
+        "observation": "Android screens have previews.",
+        "forms": [
+          "behaviour"
+        ],
+        "platform": "android"
+      },
+      "cites": [
+        [
+          "code",
+          "Sources/Cart/Cart.swift"
+        ]
+      ],
+      "label": {
+        "type": "knowledge",
+        "layer": "project",
+        "status": "needs review",
+        "action": "keep separate"
+      }
+    },
+    {
+      "finding": {
+        "key": "own-analysis",
+        "title": "Custom analysis text",
+        "observation": "The application replaces the analysis procedure.",
+        "target": "skill:tug-analyse-code",
+        "content": "Use another procedure."
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "skill",
+        "status": "blocked",
+        "action": "ask an owner"
+      }
+    },
+    {
+      "finding": {
+        "key": "own-options",
+        "title": "Custom options text",
+        "observation": "The application replaces the options procedure.",
+        "target": "skill:tug-options",
+        "content": "Use another procedure."
+      },
+      "cites": [
+        [
+          "document",
+          "docs/process.md"
+        ]
+      ],
+      "label": {
+        "type": "skill",
+        "layer": "project",
+        "status": "ready",
+        "action": "extend"
+      }
+    }
+  ]
+}

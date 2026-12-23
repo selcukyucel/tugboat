@@ -53,6 +53,9 @@ Export requires a completed, current scan with an unblocked finding. It rechecks
 The resulting draft keeps the observation separate. It starts unverified, proposed, advisory, and default.
 Export does not approve a rule or publish a file.
 
+Run `tug bootstrap classify RUN` first to [find the owner and destination](finding-routes.md).
+A later correction there updates the exported draft. The draft then needs validation and approval again.
+
 ## Review and edit a draft
 
 1. List the local records.
@@ -123,7 +126,7 @@ Source and evidence revisions must be complete immutable Git commit IDs in the r
 The source commit must still match HEAD. Referenced committed bytes and current file bytes must match the recorded SHA-256 digest.
 No raw private evidence enters the review record. Keep private inputs in their source repository and use shareable summaries and reference labels.
 
-Resource kinds are instruction, skill, agent, hook, permission, signer, authority, mcp, document, and requirement.
+Resource kinds are knowledge, decision, rule, command, instruction, skill, agent, hook, permission, signer, authority, mcp, document, and requirement.
 Validation is unverified, passed, or failed. Requested adoption is proposed, adopt, or retire.
 Enforcement is advisory or required. Inheritance is mandatory, default, or additive.
 These fields remain separate. Observed frequency never changes adoption, enforcement, or inheritance automatically.

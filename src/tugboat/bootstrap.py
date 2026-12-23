@@ -596,13 +596,37 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
         print(f"Run tug bootstrap review {run['id']} --list to see candidate notes.")
 
 
-def run(args: argparse.Namespace) -> int:
-    repo = apprepo.find_app_repo(".")
+def identify(repo: Path) -> dict:
+    """The approved inputs and the account that owns private runs here."""
     ctx = source.context(repo)
     if not ctx.get("local"):
         ctx["account"] = brief.signing_account(ctx["address"])
         ctx["actor"] = ctx["account"] or f"local-{os.getuid()}"
+    return ctx
+
+
+def completed(repo: Path, ctx: dict, folder: Path, key: str) -> tuple[dict, dict, list[dict], dict]:
+    """The plan, attempt, files and history of a finished run whose source has not changed."""
+    key = identifier(key)
+    attempt = load(folder / f"run-{key}.json")
+    plan = read_plan(folder, attempt["plan"])
+    verify(ctx, plan, completed=True)
+    if (attempt["id"] != key or attempt["state"] != "previewable" or cancelled(folder, attempt)
+            or attempt["done"] != plan["total"] or attempt["total"] != plan["total"]
+            or any(attempt[k] != plan[k] for k in ("actor", "revision"))):
+        raise DataError("This needs a completed run for this account and configuration revision.")
+    files = read_packets(folder, attempt)
+    review.verify_sources(repo, plan, files)
+    return plan, attempt, files, load(folder / (key + ".history"))
+
+
+def run(args: argparse.Namespace) -> int:
+    repo = apprepo.find_app_repo(".")
     action = args.action
+    if action == "classify":
+        from tugboat import bootstrap_classify
+        return bootstrap_classify.run(repo, args)
+    ctx = identify(repo)
     if ctx.get("local") and (action in ("review", "propose", "export") or (action == "history" and args.remote)):
         raise DataError("Private drafts cannot use Team review, export, remote history or publication. Inspect them with tug bootstrap preview.")
     folder = private_folder(repo, ctx, create=action != "plan")

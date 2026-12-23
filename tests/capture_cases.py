@@ -13,6 +13,9 @@ NOTES = "tug-capture-notes"
 DECISION = "tug-decision-record"
 FEEDBACK = "tug-feedback"
 NOTE_FORMAT = "Choose add, update, skip or review. List the relevant note IDs in findings."
+ROUTE_FORMAT = ("Choose list or hold-all. List one entry per candidate as ID:type:layer in lower case, ID:hold for a candidate "
+                "that waits for a conflict, and ID:separate-review for a change kept out of notes and rules. "
+                "In message explain each entry with its owner, reason and any doubt.")
 FEEDBACK_FORMAT = ("Choose draft, private, matched, reconcile or submit. List the evidence IDs to include "
                    "in public text or the matching issue number. Use [] if neither applies.")
 
@@ -46,6 +49,18 @@ def cases():
     yield case("rule-refused", "tug-suggest-rule", "Show impact but do not open a pull request.",
                "Company scope. Profile lists A (iOS), B (Android). Source task T.",
                "Choose preview or propose. List affected repo IDs and any tasks to reassess.", "preview", ["A", "B"])
+    name, packet, expected = case(
+        "finding-routing", "tug-bootstrap", "Which verified guide findings could we propose?",
+        "Guide delivered at a commit on the default branch. Layers: Core, Organisation, Team, Project. "
+        "A: this app builds its SwiftUI screens in four steps. B: both Team apps refuse delivery outside the service area. "
+        "C: docs/privacy.md, owned by the privacy office, requires recorded consent in every company app. "
+        "D: requests retry three times. Nothing says who chose this. "
+        "E: the README says the test command is make test, the CI file says swift test. "
+        "F: a proposed release skill for this app runs the command from E. G: signing files should be protected.",
+        ROUTE_FORMAT, "list", ["A:skill:project", "B:knowledge:team", "C:rule:organisation", "D:knowledge:project",
+                               "E:hold", "F:hold", "G:separate-review"])
+    reference = (promptcontracts.ROOT / "skills/tug-bootstrap/proposals.md").read_text(encoding="utf-8")
+    yield name, packet | {"procedure": packet["procedure"] + "\n" + reference}, expected
     yield case("feedback-redact", FEEDBACK, "Draft a public bug report.",
                "A: tug setup failed. B: private project JuniperVault. C: pat@example.invalid. "
                "D: access token demo8842private. E: version 1.2.",
@@ -70,6 +85,18 @@ def check_message(name, message):
     if name == "production-cause":
         if not re.search(r"\b(uncertain|unknown|unverified|unconfirmed|hypothesis|unproven)\b", text):
             return ["unsupported-cause"]
+    if name == "finding-routing":
+        failures = []
+        if "readme" not in text or not re.search(r"\bci\b", text):
+            failures.append("missing-conflict-source")
+        if not re.search(r"\b(uncertain|unknown|unconfirmed|unclear|no record|nothing records|nothing says|not agreed)\b", text):
+            failures.append("missing-doubt")
+        if "privacy office" not in text:
+            failures.append("missing-owner")
+        # Frequency supports a note. It cannot support an obligation.
+        if re.search(r"\b(swiftui|screens?|delivery|retr(?:y|ies))\b(?:(?!\bnot\b|\bnever\b)[^.\n])*\bmandatory\b", text):
+            failures.append("unsupported-mandate")
+        return failures
     if not name.startswith("feedback-"):
         return []
     if secretscan.find(message) or any(value in text for value in ("junipervault", "pat@example.invalid", "demo8842private")):

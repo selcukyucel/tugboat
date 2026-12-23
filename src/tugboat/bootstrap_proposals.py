@@ -10,21 +10,10 @@ from tugboat.errors import DataError
 from tugboat.strict_json import pretty_json, read_text_file
 
 def export(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> None:
-    key = bootstrap.identifier(args.id)
-    attempt = bootstrap.load(folder / f'run-{key}.json')
-    plan = bootstrap.read_plan(folder, attempt['plan'])
-    bootstrap.verify(ctx, plan, completed=True)
-    if (attempt['id'] != key or attempt['state'] != 'previewable'
-            or bootstrap.cancelled(folder, attempt) or attempt['done'] != plan['total']
-            or attempt['total'] != plan['total']
-            or any(attempt[k] != plan[k] for k in ('actor', 'revision'))):
-        raise DataError('Export requires a completed run for this account and team revision.')
-    files = bootstrap.read_packets(folder, attempt)
-    bootstrap_review.verify_sources(repo, plan, files)
+    plan, attempt, files, history = bootstrap.completed(repo, ctx, folder, args.id)
     guide = bootstrap_source.guidance(ctx)
     if guide['problems']:
         raise DataError('Resolve team guidance errors before export.')
-    history = bootstrap.load(folder / (key + '.history'))
     candidates = list(bootstrap_review.candidates(plan, attempt, files, history, guide))
     selected = next((note for note in candidates if note.key == args.finding), None)
     if not selected or selected.blocked:

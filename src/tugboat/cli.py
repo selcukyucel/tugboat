@@ -2401,9 +2401,26 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     export.add_argument('--finding', required=True)
     export.add_argument('--content-file', type=Path, required=True, help='explicit proposed text; observations never become rules automatically')
     export.add_argument('--owner', required=True)
-    export.add_argument('--resource-kind', required=True, choices=('instruction', 'skill', 'agent', 'hook', 'permission', 'signer', 'authority', 'mcp', 'document', 'requirement'))
+    export.add_argument('--resource-kind', required=True, choices=('knowledge', 'decision', 'rule', 'command', 'instruction', 'skill', 'agent', 'hook', 'permission', 'signer', 'authority', 'mcp', 'document', 'requirement'))
     export.add_argument('--destination', required=True)
     export.add_argument('--store', type=Path)
+
+    classify = actions.add_parser(
+        "classify", help="recommend a type, owning layer and reviewer for each finding",
+        description="Compare each finding with approved, pending and declined guidance. Nothing is written to a layer. "
+        "A choice stays private and applies only while its inputs match.")
+    classify.add_argument("id", metavar="RUN", nargs="?", help="a completed run")
+    classify.add_argument("--findings", type=Path, metavar="FILE", help="findings as tug.findings/1 JSON")
+    classify.add_argument("--finding", metavar="KEY", help="show or choose one finding")
+    classify.add_argument("--json", action="store_true", help="print the recommendations as JSON")
+    classify.add_argument("--choice", choices=("accept", "decline", "defer"), help="save a private choice for --finding")
+    classify.add_argument("--rationale", help="why, for the saved choice")
+    classify.add_argument("--type", choices=("knowledge", "decision", "rule", "requirement", "command", "agent", "skill"),
+                          help="correct the resource type")
+    classify.add_argument("--layer", choices=("organisation", "team", "project"), help="correct the owning layer. Core is read-only")
+    classify.add_argument("--owner", help="correct the accountable owner")
+    classify.add_argument("--destination", help="correct the file an accepted change would edit")
+    classify.add_argument("--store", type=Path, help="private proposal record file, if not the default")
 
     plan = actions.add_parser("plan", help="inspect the committed tree and save a local plan")
     plan.add_argument("--commit", default="HEAD", help="HEAD or a local Git commit hash")

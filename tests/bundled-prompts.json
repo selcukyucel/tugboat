@@ -81,14 +81,14 @@
         "discovery.md": "8a8d000857b5a43f2539059e1dd8da9501cbbac72ed214007bd6f6bfe51c5879",
         "organisation.md": "6cf278951d36c3714699f0c0b87ddf55ecda8a03f0e69811e0a12d0f31d3f0e7",
         "project.md": "b41b9346bf53dda7aa54aa4ef04b9bc1890f87035926697822fc853927cb80aa",
-        "proposals.md": "c393acc769d5f6f2ed6996ed407d26833b51694e59823cb50e09e38f710dbc29",
+        "proposals.md": "4413617f602b6e63abcc9ee52c5f9d6f725c0e1da6b2d9fce90bb73c0c23ead2",
         "rendering.md": "76f3229cc73c52dada0a6be6845f93bbcf012a4f38a843493922b24a025a39ca",
         "team.md": "40fbb9482f142efbd03a53977d12d1f0b57d306569fde39177f6eb24dad813a6"
       },
       "contract": {
         "handoffs": [],
-        "sha256": "7db4b77dd2aded938745ae8891671001bf3df939959cb4d5ea70ef04eb7ea274",
-        "version": 4
+        "sha256": "9f1353c4a3c82c4664b626f06bb396ee61d81240931b72c1acb060eaf320acad",
+        "version": 5
       },
       "kind": "skill",
       "sha256": "01ec653c051eba0cd323e536032b2f1376498cdc33d1eaf057eae809fc0be280",

@@ -73,12 +73,14 @@ Each attempt must match the installed skill and reviewer for its host.
 The interrupted attempt must show its own prompt path without inheriting the earlier charge.
 The test exercises team policy and signatures. It cannot establish local hook trust or independent model execution.
 
-## Offline baseline for issue #74
+## Offline baseline for issue #107
 
 The [saved report](prompt-baseline.json) contains one trial per case.
-All 42 routing cases, 47 workflow cases, four signed review cases and four history replays passed.
-The [previous baseline](https://github.com/selcukyucel/tugboat/blob/4f74654/docs/prompt-baseline.json) contains 91 trials.
-Six new [configuration scenarios](configuration-evidence.md) cover payment history, conflicting overrides, optional layers, migration and rollback, stale locks and interrupted sync.
+All 42 routing cases, 56 workflow cases, four signed review cases and four history replays passed.
+The [previous baseline](https://github.com/selcukyucel/tugboat/blob/19b06f4/docs/prompt-baseline.json) contains 97 trials.
+Four new cases check [finding routes](finding-routes.md): labelled recommendations, chat explanations, corrections and reruns.
+Three cases from issue #101 check Bootstrap access. Two from issue #105 check authoring requests.
+Six earlier [configuration scenarios](configuration-evidence.md) cover payment history, conflicting overrides, optional layers, migration and rollback, stale locks and interrupted sync.
 The fixture digest changed. Use the updated baseline for comparisons.
 The three evidence checks passed. Both mock posting cases stayed within the allowed write count.
 All six host pairs agreed in each scenario.
@@ -89,9 +91,11 @@ Keep the baseline unchanged during prompt edits. Review any change to the fixtur
 
 ## Evaluate capture and feedback
 
-Use `uv run python tests/prompt_live.py PLAN.json --capture-only` to preview twelve synthetic scenarios per host.
+Use `uv run python tests/prompt_live.py PLAN.json --capture-only` to preview thirteen synthetic scenarios per host.
+A run on all four hosts needs `--max-requests 52`.
 Use the plan format and approval procedure below. A preview makes no model calls.
 The [scenarios](../tests/capture_cases.py) cover causal uncertainty, replacement history, refusals, contradictions and alternatives that lack agreement.
+One case checks how chat explains the type, layer, owner, conflict and doubt of [proposal candidates](finding-routes.md).
 They also check which feedback fields the agent selects, private routing, duplicate reconciliation and unknown HTTP 403 causes.
 For these trials the answer must include a `message` string with the user-facing draft or recovery instructions.
 The evaluator checks selected identifiers, intended writes, uncertainty language, seeded private values and reporting links.

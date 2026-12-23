@@ -275,6 +275,9 @@ Run `PYTHONPATH=src:tests python -m unittest test_pullrequest test_storyreport t
 
 ## Scoped investigation contracts
 
+Version 5 of `tug-bootstrap` gives each proposal candidate a type, layer, owner, reason and any doubt.
+It uses the same answers as [`tug bootstrap classify`](finding-routes.md).
+
 Version 2 covers bootstrap, inversion reports and options.
 The host checks access, verifies source references and looks for evidence against each material claim.
 The CLI validates the supplied data. It cannot verify that the agent read a source or identified every module.

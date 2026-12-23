@@ -729,6 +729,12 @@ When a choice remains unclear, run `tug bootstrap clarify RUN`. Replace `RUN` wi
 You can limit a recommendation to new work, specify a migration trigger, keep both approaches, identify an experiment or leave it undecided.
 A local answer cannot override an accepted team decision.
 
+### Find the right owner for each finding
+
+Run `tug bootstrap classify RUN` to see a suggested resource type, owning layer and reviewer for each finding.
+The command shows contrary evidence, the closest existing resource and any doubt. It changes no layer.
+See [route findings to an owner](docs/finding-routes.md) for corrections, conflicts and findings from documents.
+
 ### Team review
 
 Use Tugboat 0.75.0 or later to share selected findings after preview.

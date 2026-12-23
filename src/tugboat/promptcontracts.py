@@ -30,6 +30,8 @@ REQUIRED_HANDOFFS = {
     "tug-analyse-code": ["reviewer", "security-reviewer"],
     "tug-acceptance-report": ["acceptance-verifier"],
 }
+# Teams extend these skills with adopted rule references only. Replacement text never loads.
+PROTECTED = frozenset({*REQUIRED_HANDOFFS, "tug-checkpoint", "tug-post-comment"})
 VALIDATORS = {"tug-analyse-code": "analysis-record", "tug-acceptance-report": "acceptance-record"}
 
 
@@ -167,7 +169,7 @@ def override(fields: dict, body: str, *, adopted: set[str] | None = None) -> byt
     """Versioned team extensions may add rule references only."""
     name = formats.validate_skill_header(fields)["name"]
     if "contract_version" not in fields:
-        if name in REQUIRED_HANDOFFS or name in {"tug-checkpoint", "tug-post-comment"}:
+        if name in PROTECTED:
             version = _contracts(ROOT, _inventory(ROOT))[name]["version"]
             raise DataError(f"protected skill: use contract_version: {version} with rule IDs or remove the override")
         return None
