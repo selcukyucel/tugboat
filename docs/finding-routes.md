@@ -14,9 +14,11 @@ It works offline and uses no model. It never writes guidance, creates a reposito
 tug bootstrap classify RUN --finding KEY --choice accept --rationale 'Checked with the cart owner.'
 ~~~
 
-Use `accept`, `decline` or `defer`. Choices stay in private storage under `TUG_HOME/bootstrap/`.
+Use `accept`, `decline`, `defer` or `investigate`. Choices stay in private storage under `TUG_HOME/bootstrap/`.
 An accepted choice records your view only. Use [proposal review](proposals.md) for approval.
 Add `--json` for `tug.finding-routes/1` output.
+
+To decide many findings at once, use the [review page](assessment-report.md).
 
 ## Read a recommendation
 
@@ -54,7 +56,7 @@ Build commands stay in the application's `tugboat-checks.json`.
 
 ## Correct a recommendation
 
-Add `--type`, `--layer`, `--owner` or `--destination` to an `accept` or `defer` choice.
+Add `--type`, `--layer`, `--owner` or `--destination` to an `accept`, `defer` or `investigate` choice.
 
 ~~~sh
 tug bootstrap classify RUN --finding KEY --choice accept --rationale 'Shared by both apps.' --layer team --owner OWNER

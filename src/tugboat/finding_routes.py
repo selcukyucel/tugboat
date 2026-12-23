@@ -130,6 +130,7 @@ class Resource:
     digests: frozenset[str] = field(default=frozenset(), repr=False)
     file: str | None = None  # where the approved resource is edited
     scope: str = "all"  # the one application that a note or decision covers
+    body: str = field(default="", repr=False)  # shown beside a proposed change, never compared
 
     @property
     def key(self) -> str:
