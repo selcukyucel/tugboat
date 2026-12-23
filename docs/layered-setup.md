@@ -248,6 +248,57 @@ Use `tug task report --local` to read local history after migration.
 Use `--local` with task start, release or resume to keep work local on an existing Team installation.
 Local events never enter the Team publication queue. Removing a worktree can remove its local history.
 
+## Plan your guidance
+
+Use a plan when you have no written standards yet, or want to review what you have.
+Run `tug init` and choose **Create engineering guidance** or **Review existing guidance**. `tug author` asks the same questions.
+In chat, ask your coding tool to create or review guidance.
+All three routes share one plan for each folder.
+
+The plan asks for a goal and suggests its sources with a reason for each. You can add or remove any source.
+
+| Goal | Suggested sources |
+| --- | --- |
+| `application` | Project |
+| `product` | Team |
+| `organisation` | Organisation |
+| `environment` | Organisation, Team and Project |
+
+Choose to create, connect, inspect or migrate. To create, choose code, documents, interview answers, starter files or several.
+Code needs an application checkout with a commit.
+Documents and answers have no import command. You or your coding tool copy what you agree into the files.
+
+```console
+$ tug author plan --goal application --preview
+Plan — create new guidance: one application.
+Folder — /work/shop-ios
+  Project — Commands and conventions of one application live with its code.
+Reading — Tugboat starter files. Their examples stay inactive.
+Network and model — this plan uses neither. A coding tool sends what it reads to its model.
+Stored on this machine — ~/.tugboat/authoring/ID/plan.json
+Writes now — only that plan. Each later command previews its own writes.
+1. [to do] Create the Project files
+   Command: tug layer new project --preview
+2. [to do] Review every file and commit it yourself
+   Needs: Keep only guidance your group has agreed. Tugboat does not commit or push.
+3. [to do] Connect Project to the application
+   Command: tug init --layered --preview
+Preview only. Nothing was saved. Repeat with --yes to save this plan.
+```
+
+The plan is private and stays outside the repository. It contains your choices and never source code.
+Progress comes from your files, so a saved plan never marks a step complete by itself.
+
+| Command | Result |
+| --- | --- |
+| `tug author status` | Shows the plan and the next missing step. |
+| `tug author resume` | Shows changed identity, inputs or trust, then asks you to confirm again. |
+| `tug author cancel` | Removes the plan. Files you created stay. |
+
+To change the scope, run `tug author plan` again.
+Use `--source` to replace the suggested sources, or `--source none` for Core alone.
+Outside an application, add `--folder organisation=PATH` or `--folder team=PATH` for the source folder.
+
 ## Create a new source
 
 Run `tug layer new` in a terminal to create an Organisation, Team or Project source from a preview.

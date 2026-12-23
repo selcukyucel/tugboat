@@ -335,6 +335,16 @@
       "How does bootstrap work?",
       "The installed help guard explains the process without discovery or writing files."
     ],
+    "authoring-plan": [
+      "tug-bootstrap",
+      "Help me create a Project layer for this application.",
+      "Each installed host skill routes to the authoring procedure and a previewed plan."
+    ],
+    "authoring-help": [
+      "tug-bootstrap",
+      "How do I create an Organisation layer?",
+      "The installed skill keeps help and bare guide requests away from plans and layers."
+    ],
     "bootstrap-failed-sync": [
       "tug-bootstrap",
       "A sync fails after an earlier successful installation.",

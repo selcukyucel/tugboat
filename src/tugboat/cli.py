@@ -2374,6 +2374,16 @@ def _layer(args: argparse.Namespace) -> int:
     return layerauthor.run(args)
 
 
+def _configure_author(parser: argparse.ArgumentParser) -> None:
+    from tugboat import authoring
+    authoring.configure(parser)
+
+
+def _author(args: argparse.Namespace) -> int:
+    from tugboat import authoring
+    return authoring.run(args)
+
+
 def _configure_proposal(parser: argparse.ArgumentParser) -> None:
     from tugboat import proposal_review
     proposal_review.configure(parser)
@@ -3056,6 +3066,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("analysis", "Set up and record the automatic code analysis: `tug analysis prepare`, `record`", _analysis, _configure_analysis),
     Command("layer", "Create an Organisation, Team or Project source from a preview: `tug layer new`", _layer, _configure_layer),
     Command("proposal", "Review private proposals without changing active policy", _proposal, _configure_proposal),
+    Command("author", "Plan, resume and check guidance authoring: `tug author`", _author, _configure_author),
     Command("bootstrap", "Inspect a committed app snapshot and review findings for team notes", _bootstrap, _configure_bootstrap),
     Command("radar", "The team's tech radar: `tug radar show`, and `tug radar check` for what a change adds", _radar, _configure_radar),
     Command("store", "What a change does to what the App Store and Google Play see: `tug store check`", _store, _configure_store),

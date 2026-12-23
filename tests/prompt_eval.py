@@ -29,6 +29,8 @@ CHECKS = {
     "bootstrap-approved-guide": "test_guideaccess.AccessTests.test_approved_guide_request",
     "bootstrap-help": "test_guideaccess.AccessTests.test_bootstrap_help_request",
     "bootstrap-failed-sync": "test_guideaccess.AccessTests.test_failed_sync_blocks_previous_files_until_success",
+    "authoring-plan": "test_authoring.PromptTests.test_explicit_authoring_reaches_a_reviewable_plan",
+    "authoring-help": "test_authoring.PromptTests.test_help_and_guide_requests_save_no_plan",
     "payment-history": "test_configexplain.EvidenceTests.test_payment_history",
     "payment-conflict": "test_configexplain.EvidenceTests.test_rejected_override",
     "optional-layers": "test_configexplain.EvidenceTests.test_optional_layers",

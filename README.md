@@ -92,6 +92,8 @@ Keep generated files and unsigned [local task records](docs/layered-setup.md#wor
 
 See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
 
+To write your own standards, run `tug author` to [plan the guidance](docs/layered-setup.md#plan-your-guidance).
+
 Already using Core? Run `tug setup layers` to [add guidance to this checkout](docs/layered-setup.md#change-guidance-in-an-existing-checkout).
 Run `tug setup layers --check` for an offline check without changes.
 
@@ -600,6 +602,7 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 | `tug team check [folder]` | Checks every file Tugboat reads in a team repo, against the contract version that `tugboat.json` names | Works. Reads contract versions 1 and 2. |
 | `tug team propose` | Proposes a change to the team repo as a pull request | Works |
 | `tug init` | Sets up the app repo it is run in | Works. Of the optional CI checks, the secret scan and the dependency verification are built. |
+| `tug author` | [Plans, resumes and checks guidance authoring](docs/layered-setup.md#plan-your-guidance). It saves a private plan only. | Works |
 | `tug init --check` and `tug init --resume` | [Check or resume onboarding](#resume-onboarding) for one activity | Available since 0.73.0. |
 | `tug profile show` | Prints the project profile this machine works from | Works |
 | `tug profile set-criteria` | Saves where the project's stories keep their acceptance criteria. Requires separate approval for a team proposal. | Works. Not yet tried with a real tracker. |
