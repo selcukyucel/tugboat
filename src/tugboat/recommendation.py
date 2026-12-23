@@ -90,7 +90,7 @@ def _next_steps(selected: frozenset[Role]) -> None:
     if selected & SHARED:
         section = "#attach-or-change-a-shared-source" if Role.TEAM in selected else "#use-organisation-without-team"
         print("Connect approved sources — " + GUIDE + section)
-        print("Prepare a new shared repository with tugboat-layer.json — " + SOURCE_GUIDE)
+        print("Prepare a new shared repository and its tugboat-layer.json with tug layer new — " + GUIDE + "#create-a-new-source")
         print("Replace each URL placeholder with the approved repository address before running the preview.")
     if Role.PROJECT in selected:
         print("Replace NAME with your project identifier, for example shop.")
