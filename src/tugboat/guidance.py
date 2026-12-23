@@ -186,9 +186,10 @@ def _layered(repo, given, surface, changes, key, intent, role, start, current=No
     if key and not team:
         raise TugError("A task key requires a declared Team. Supply paths or --changes instead.")
     asked, candidate = _scope(repo, given, team, key, changes)
-    project_skills = frozenset(d.item.id for d in result.snapshot.effective
-                               if d.role == layers.Role.PROJECT and d.item.kind == "skill")
-    selected = promptcontracts.route(intent, project_skills=project_skills) if intent else role
+    # An explicit skill selection must survive promotion. Path triggers remain Project-only.
+    layered_skills = frozenset(d.item.id for d in result.snapshot.effective
+                               if d.role != layers.Role.CORE and d.item.kind == "skill")
+    selected = promptcontracts.route(intent, project_skills=layered_skills) if intent else role
     if selected in ("discussion", "implement"):
         raise TugError("Use `tug task route discussion` or `tug task route implement` for general routing.")
     codex = surface == observed.CODEX or installed.hosts == (observed.CODEX,)
@@ -228,13 +229,13 @@ def _layered(repo, given, surface, changes, key, intent, role, start, current=No
             include = selected == item.id
             if include:
                 lines.append(f"Selected {item.id}: {path}")
-            elif item.kind == "skill" and item.id in project_skills and not selected:
+            elif item.kind == "skill" and definition.role == layers.Role.PROJECT and not selected:
                 patterns = parse_json(item.content)[0].get("project_paths", [])
                 include = any(test(pattern, name) for test, name in tested for pattern in patterns)
                 if include:
                     lines.append(f"Available Project skill {item.id}: {path}")
-            if include and item.kind == "skill" and item.id in project_skills:
-                lines.append(f"Project source: {definition.path}")
+            if include and item.kind == "skill" and definition.role != layers.Role.CORE:
+                lines.append(f"{definition.role.title()} source: {definition.path}")
             if item.contract_digest:
                 contracts[item.id] = {"version": item.version, "sha256": item.contract_digest}
         elif item.kind in {"knowledge", "decision"}:

@@ -710,6 +710,12 @@ Stop after preview to cancel. The CLI preserves existing resources and rejects c
 It verifies the frozen configuration offline. After a process interruption, run `tug sync --offline` to recover.
 No Team proposal, commit or push occurs.
 
+### Share an existing resource
+
+Run `tug bootstrap promote ~/promotion.json` to compare Project resources for a Team or Team resources for an Organisation.
+The preview checks existing pins, current restrictions, local exceptions and installed files.
+See [prepare a promotion](docs/promotion.md) for the selection file, owner reviews and rollback procedure.
+
 ### Run the scanner in Terminal
 
 Version 0.76.0 adds shared history to private analysis and team review. Run `tug update` if you have an earlier version.

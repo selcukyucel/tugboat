@@ -194,19 +194,28 @@ def build(spec, topic, apps, evidence, selected, intent, key, decision, verified
     return Candidate(destination, owner, topic["key"], files, token)
 
 
-def _store(folder, candidate):
-    """Publish a complete local folder atomically. Never replace an edited proposal."""
+def stored(folder: Path, candidate: Candidate) -> Path | None:
+    """Return an existing proposal only if all its files still match the review."""
     path = folder / f"proposal-{candidate.token}"
     if path.is_symlink():
         raise DataError("Unsafe proposal folder.")
-    if path.exists():
-        if not path.is_dir() or any(p.is_symlink() for p in path.rglob("*")):
-            raise DataError("Unsafe proposal entry.")
-        if {p.relative_to(path).as_posix() for p in path.rglob("*") if p.is_file()} != candidate.files.keys() or any(
-            (path / name).read_bytes() != value.encode() for name, value in candidate.files.items()
-        ):
-            raise DataError("Keep existing proposal edits. Review the difference separately.")
-        return path
+    if not path.exists():
+        return None
+    if not path.is_dir() or any(p.is_symlink() for p in path.rglob("*")):
+        raise DataError("Unsafe proposal entry.")
+    if {p.relative_to(path).as_posix() for p in path.rglob("*") if p.is_file()} != candidate.files.keys() or any(
+        (path / name).read_bytes() != value.encode() for name, value in candidate.files.items()
+    ):
+        raise DataError("Keep existing proposal edits. Review the difference separately.")
+    return path
+
+
+def _store(folder, candidate):
+    """Publish a complete local folder atomically. Never replace an edited proposal."""
+    existing = stored(folder, candidate)
+    if existing is not None:
+        return existing
+    path = folder / f"proposal-{candidate.token}"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         staged = Path(tmp) / "proposal"
         _write(staged, candidate.files)
