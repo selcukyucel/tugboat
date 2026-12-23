@@ -41,7 +41,8 @@ Connecting a Team never uploads private evidence or converts it into shared hist
 Private runs cannot create claims, review Team notes, publish proposals or use remote history.
 Optional model analysis requires a separate registered Team workflow and explicit model approval.
 Existing Team installations retain their scanner, claims, review and publication checks.
-Shared layered installations use approved chat discovery. Missing, damaged or expired shared inputs block private fallback.
+Shared layered installations use approved chat discovery and can compare locked inputs with `tug bootstrap refresh`.
+Missing, damaged or expired shared inputs block Terminal comparisons.
 
 ## Find the owner of each finding
 
@@ -375,22 +376,86 @@ Pauses and retries stay private until you submit the completed run. A cancelled 
 
 ### Reassess a change
 
-1. Run `tug sync`.
-2. Run `tug bootstrap status` to compare accepted results with local attempts.
-3. Run `tug bootstrap plan` with the same scope and analysis settings.
-4. Check the listed modules, removed files and reasons for reassessment.
-5. Start the proposed scan if the scope is correct.
-6. Run `tug bootstrap review RUN --list` to inspect the new findings.
+1. Run `tug bootstrap refresh` with the scope and analysis settings of the accepted scan.
+2. Check the affected findings, consumers and reasons.
+3. Run the same command with `--save` to save the plan.
+4. Run `tug bootstrap start PLAN --limit 1` to check up to one packet.
+5. Run `tug bootstrap resume RUN` to continue.
+6. Run `tug bootstrap preview RUN` to check the new evidence.
 
-An unchanged result skips analysis. To repeat the whole scope, run `tug bootstrap start PLAN --repeat`.
-The new attempt gets its own ID and start time. A failed, cancelled or rejected attempt leaves the existing baseline intact.
-Run `tug bootstrap history --remote` to include recent review outcomes from GitHub CLI.
-The remote view checks the latest 100 team pull requests. A remote status cannot establish a local baseline.
+For a Team checkout with shared scan history, run `tug sync` to get the latest accepted Team baseline.
+For a private or layered checkout, run `tug bootstrap accept RUN` after you review the completed scan.
+This records a comparison for the exact scope on this machine.
+A layered checkout uses its verified lock to find inherited requirements and the resources that declare them.
+If a source revision changes, review and update the lock before you refresh.
+Layered Terminal refresh uses local Git reads and deterministic checks. It uses no model.
+An unchanged assessment skips the scan. To request a fresh scan of the same scope, run `tug bootstrap start PLAN --repeat`.
+A failed, cancelled or rejected attempt leaves the previous baseline available.
+Run `tug bootstrap history` to find the accepted run.
+Run `tug bootstrap preview RUN` to recover its private comparison.
 
-Changes to source, recent history or applicable notes, rules and decisions trigger checks in affected modules.
-The planner compares committed files and directory groups. It cannot resolve every dependency between modules.
-Changed dependency manifests, permissions, tool settings or missing evidence can require another scan of the entire scope.
-For changes across module boundaries, use `--repeat` to check all callers together.
+Changes to committed files, scoped lockfiles or applicable guidance can trigger checks in affected modules.
+Refresh reports exact file moves and moves that Git can recognise after edits.
+A change to permissions or analysis settings can require a full scan.
+A saved plan reports the maximum number of model calls when a model is selected.
+The preview reports recorded token usage when the model provides it.
+
+#### Supply private dependency records
+
+Run `tug bootstrap refresh --inputs FILE` to compare findings that depend on other inputs.
+Add `--save` to save the plan.
+Use the same file for later revisions.
+Tugboat uses the last accepted file path when it is available on this machine.
+
+Use the following JSON structure.
+Give each input and finding a stable ID.
+Use repository-relative path patterns to link findings to source modules.
+Identify each resource that consumes a finding by layer and resource name.
+
+```json
+{
+  "schema": "tug.bootstrap-inputs/1",
+  "inputs": {
+    "pricing-contract": {
+      "kind": "contract",
+      "state": "current",
+      "location": "contracts/pricing-api.json",
+      "owner": "Checkout",
+      "review_by": "2027-04-01"
+    },
+    "approval-policy": {
+      "kind": "requirement",
+      "state": "current",
+      "revision": "policy-7",
+      "scope": "Organisation"
+    }
+  },
+  "findings": {
+    "checkout-prices": {
+      "inputs": ["pricing-contract", "approval-policy"],
+      "paths": ["Sources/Checkout/**"],
+      "consumers": ["team/pricing", "project/ios/checkout", "organisation/approval-policy"]
+    }
+  }
+}
+```
+
+Use `code`, `contract`, `document`, `interview`, `decision`, `requirement`, `policy`, `lock` or `prompt` for the input kind.
+Use `missing`, `inaccessible`, `revoked` or `contradictory` when you cannot verify an input.
+Use `location` for a tracked path in this checkout. Tugboat records its Git object ID at the selected commit.
+For inputs outside this checkout, supply an authorised `revision` and update it when the source changes.
+Use `verified` to record the verification date.
+Keep an accepted dependency in the file when it becomes unavailable. Set its state to show what changed.
+Refresh blocks acceptance when an earlier finding loses a dependency.
+A finding can reference a locked requirement such as `organisation/requirement/approval` by its ID in the `inputs` list.
+Tugboat obtains that requirement from the active lock.
+Run `tug bootstrap status --reminders` to check the accepted file for changes or review dates.
+Tugboat checks for reminders on request.
+
+Private input records stay outside shared history.
+A Team history entry records that dependency tracking was used.
+On a different machine, supply the dependency file and make a fresh plan if the previous private comparison is unavailable.
+Use independent evidence for signed proposals that depend on private inputs.
 
 The preview separates checked files from unchanged files carried forward.
 The same account can reuse earlier local approach markers from unchanged files.

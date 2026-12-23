@@ -5,7 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 import tempfile
-from tugboat import bootstrap, bootstrap_review, bootstrap_source, proposal_review
+from tugboat import bootstrap, bootstrap_refresh, bootstrap_review, bootstrap_source, proposal_review
 from tugboat.errors import DataError
 from tugboat.strict_json import pretty_json, read_text_file
 
@@ -18,6 +18,8 @@ def export(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> Non
     selected = next((note for note in candidates if note.key == args.finding), None)
     if not selected or selected.blocked:
         raise DataError('Select an unblocked finding from tug bootstrap review with --list.')
+    if bootstrap_refresh.binding(plan, selected.key, selected.path):
+        raise DataError("Export needs independent evidence for this finding's private dependencies.")
     content = read_text_file(args.content_file, max_bytes=19_000)
     if not content.strip() or bootstrap_source.sensitive(content):
         raise DataError('Use explicit shareable proposed text without sensitive source inputs.')

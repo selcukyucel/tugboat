@@ -48,13 +48,18 @@ def request(endpoint: str, payload: dict | None = None) -> dict:
         connection.close()
 
 
-def resolve(guide: dict, model: str) -> dict:
+def approved_name(guide: dict, model: str) -> str:
     register = guide["register"]
     if not guide["policy"] or TOOL not in {t["id"] for t in register.get("agent_tools", [])}:
         raise DataError("Local AI needs an adopted AI policy and the ollama tool on the team list.")
     name = next((m["name"] for m in register["models"] if m["id"] == model), "")
     if not re.fullmatch(r"[a-zA-Z0-9_.-]+:[a-zA-Z0-9_.-]+", name) or "cloud" in name.lower():
         raise DataError("Select an approved local model ID with an explicit local name:tag.")
+    return name
+
+
+def resolve(guide: dict, model: str) -> dict:
+    name = approved_name(guide, model)
     installed = request("tags").get("models")
     if not isinstance(installed, list):
         raise DataError("Cannot check the local model list.")
