@@ -765,6 +765,8 @@ See [route findings to an owner](docs/finding-routes.md) for corrections, confli
 Add `--findings ../findings.json` to both commands for findings from a file. The page works offline and changes no layer.
 See [review findings on one page](docs/assessment-report.md) for counts, edits and refused choices.
 
+Run `tug bootstrap gaps` to [find missing and stale guidance](docs/guidance-gaps.md) without changing anything.
+
 ### Team review
 
 Use Tugboat 0.75.0 or later to share selected findings after preview.
