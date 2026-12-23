@@ -4,6 +4,33 @@ This comparison uses the shared [signed review fixture](../tests/worker_flow.py)
 The fixture creates a disposable repository and signing keys. It runs the same change through code, security and acceptance review.
 It checks proof binding, evidence, host separation and refusal of unapproved receipts.
 
+## Run Host parity locally
+
+The Host parity GitHub Actions workflow is removed. Pull requests do not start its hosted jobs.
+Run `uv run python tools/host_parity.py` from the repository root for the former workflow checks.
+The command runs offline tests and saves evaluation reports in a new temporary directory.
+It prints the report location. Python 3.11 or later and Node.js are required for the complete set.
+
+Select groups to limit runtime:
+
+| Group | Checks |
+| --- | --- |
+| `contracts` | Bundled prompt contracts, routing and team skill diagnostics |
+| `files` | Configuration, installation, onboarding, host files, task history and tracker workflows |
+| `reviews` | Scripted review workers, evidence and signed receipts for all four host adapters |
+| `evaluation` | Evaluation gates, context comparison and offline prompt reports |
+
+Run `uv run python tools/host_parity.py --group contracts` for a shorter check.
+Repeat `--group` to select more groups. Use `--list` to inspect the selections without running tests.
+Use `--output PATH` to select the report directory.
+Baseline comparison is optional. Use `--baseline PATH` only with a report for the same fixture cases.
+
+The runner disables installed-host test options, including options inherited from the shell.
+It does not launch Codex CLI, Claude Code CLI, Copilot CLI or VS Code.
+Scripted fixtures check all four adapters. They cannot prove local hook trust, team approval or live model behavior.
+The runner does not install hooks, change permissions or access Keychain credentials.
+It stops at the first failed command. Remaining groups stay untested.
+
 ## Host comparison for issue #52
 
 On 21 December 2026, all five [discovery checks](../tests/test_host_discovery.py) passed on the installed hosts.

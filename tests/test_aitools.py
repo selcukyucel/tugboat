@@ -72,6 +72,21 @@ class FormatTests(unittest.TestCase):
         self.assertIn("A group with entries is the whole list", readme)
 
 
+class EligibilityTests(unittest.TestCase):
+    def test_conflicting_and_unknown_registers_never_grant_access(self):
+        approved = aitools.Register(changed(agent_tools=[{"id": "codex", "name": "Codex"}]))
+        excluded = aitools.Register(changed())
+        for registers in ({"team": approved, "organisation": excluded},
+                          {"organisation": excluded, "team": approved}):
+            result = aitools.eligibility(registers, observed.CODEX)
+            self.assertEqual(result.status, "denied")
+            self.assertEqual(result.source, "organisation")
+        self.assertEqual(aitools.eligibility({"team": aitools.Register(None, "Unreadable policy")}, observed.CLAUDE).status,
+                         "unknown")
+        self.assertFalse(aitools.eligibility({}, observed.CODEX).allowed)
+        self.assertTrue(aitools.eligibility({}, observed.CODEX, shared=False).allowed)
+
+
 class MatchTests(unittest.TestCase):
     def match(self, **options):
         found = aitools.match_server(REGISTER, **options)
@@ -106,6 +121,63 @@ class MatchTests(unittest.TestCase):
 
 
 class RegisterInTheSessionTests(RuleCase):
+    def test_existing_team_guide_access_and_changed_approval(self):
+        from tugboat import guideaccess
+        register = changed(agent_tools=[{"id": h, "name": h} for h in observed.SURFACES])
+        from test_aiuse import page
+        self.adopt(page())
+        self.merge_register(register)
+        self.instructions(self.ios)
+        for host in observed.SURFACES:
+            with self.subTest(host=host):
+                access = guideaccess.check(self.ios, host, mcp=())
+                self.assertTrue(access.allowed, access)
+        from unittest.mock import patch
+        with patch("tugboat.sync.read_state", return_value={"last_success_at": "previous", "last_error": "offline"}):
+            self.assertEqual(guideaccess.check(self.ios, observed.CLAUDE).status, "unknown")
+        self.merge_register(changed())
+        self.instructions(self.ios)
+        self.assertEqual(guideaccess.check(self.ios, observed.CODEX).status, "denied")
+
+    def test_failed_legacy_install_blocks_access_until_success(self):
+        from unittest.mock import patch
+        from tugboat import appsync, guideaccess, syncgate, teamcopy
+        from tugboat.address import parse_team_repo_address
+        from test_aiuse import page
+        self.adopt(page())
+        self.merge_register(changed(agent_tools=[{"id": h, "name": h} for h in observed.SURFACES]))
+        self.instructions(self.ios)
+        address = parse_team_repo_address(teamcopy.read_state(self.ios)["team_repo"])
+        with patch("tugboat.appsync._run", side_effect=DataError("Team update failed")):
+            with self.assertRaises(DataError):
+                appsync.run(self.ios, address)
+        for host in observed.SURFACES:
+            result = guideaccess.check(self.ios, host, mcp=())
+            self.assertEqual(result.status, "unknown")
+            self.assertEqual(result.reason, "Team update failed")
+            self.assertEqual(result.source, address.url)
+        self.instructions(self.ios)
+        self.assertIsNone(syncgate.problem(self.ios))
+        self.assertTrue(guideaccess.check(self.ios, observed.CODEX, mcp=()).allowed)
+
+    def test_legacy_policy_copy_is_verified_against_approved_commit(self):
+        from tugboat import aiuse, guideaccess, teamcopy
+        from test_aiuse import page
+        self.adopt(page())
+        self.merge_register(changed(agent_tools=[{"id": h, "name": h} for h in observed.SURFACES]))
+        self.instructions(self.ios)
+        for name in (aiuse.FILE, aitools.FILE):
+            file = teamcopy.copy_path(self.ios) / name
+            original = file.read_bytes()
+            file.chmod(0o600)
+            file.write_bytes(original + b"\n")
+            for host in observed.SURFACES:
+                access = guideaccess.check(self.ios, host, mcp=())
+                self.assertEqual(access.status, "unknown")
+                self.assertTrue(access.source.endswith(name), access)
+            file.write_bytes(original)
+        self.assertTrue(guideaccess.check(self.ios, observed.CODEX, mcp=()).allowed)
+
     def merge_register(self, register):
         return self.adopt(("permissions/ai-tools.json", json.dumps(register, indent=2) + "\n"))
 

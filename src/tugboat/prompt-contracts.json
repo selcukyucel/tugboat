@@ -63,11 +63,11 @@
     },
     {
       "id": "tug-bootstrap",
-      "version": 2,
+      "version": 3,
       "intent": "explain-project",
       "trigger": "Explain an existing app or module",
       "exclude": "Bootstrap questions, project creation or dependency installation",
-      "preconditions": "Confirm the requested scope and applicable permissions.",
+      "preconditions": "Require current tug guide-access JSON eligibility for the host before reading source. Check source, model and MCP policy separately.",
       "inputs": "App checkout and requested scope",
       "procedure": "Pin scope and revision. Trace success and failure. Render one inventory.",
       "delegation": "No independent role required by this skill.",

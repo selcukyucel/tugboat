@@ -156,7 +156,11 @@ class ReadyTests(DoctorCase):
         session = out[out.index("== Observed in a session") :]
         for name in ("Claude Code", "GitHub Copilot CLI", "GitHub Copilot in VS Code"):
             self.assertIn(f"- {name} has not been checked inside a session in this repo, so whether its hooks really run is not known.", session)
-        self.assertEqual(out.splitlines()[-1], "Nothing failed. 8 things could not be tested, so this is not a full pass.")
+        for surface in (observed.CLAUDE, observed.COPILOT_CLI, observed.COPILOT_VSCODE):
+            self.assertIn(f"Guide access ({surface}): unknown", untested)
+        self.assertIn("Current mcp_servers access is unknown", untested)
+        self.assertIn(".tugboat/team/permissions/ai-tools.json", untested)
+        self.assertEqual(out.splitlines()[-1], "Nothing failed. 11 things could not be tested, so this is not a full pass.")
 
     def test_the_four_results_are_reported_apart_and_a_failure_comes_first(self):
         (self.ios / ".claude/agents/mine.md").write_text("mine\n", encoding="utf-8")

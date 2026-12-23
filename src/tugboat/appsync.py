@@ -65,6 +65,25 @@ def unfinished_setup(address: TeamRepoAddress, repo: Path | None = None) -> tupl
 
 
 def run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: bool = False) -> AppSync:
+    from tugboat import syncgate
+    mutex = apprepo.trust_file(repo).parent / "tugboat-install.lock"
+    with sync._lock(mutex, QUICK_LOCK_WAIT if quick else sync.LOCK_WAIT) as held:
+        if not held:
+            raise TugError("Another installation sync is active. Run tug sync again after it completes.")
+        syncgate.begin(repo, address.url)
+        try:
+            result = _run(repo, address, force=force, quick=quick)
+        except (TugError, OSError) as error:
+            syncgate.fail(repo, str(error))
+            raise
+        if result.rules_synced:
+            syncgate.finish(repo)
+        else:
+            syncgate.fail(repo, result.problem or result.sync.error or "The rules sync did not complete.")
+        return result
+
+
+def _run(repo: Path, address: TeamRepoAddress, *, force: bool = False, quick: bool = False) -> AppSync:
     """Sync everything for one app repo. `quick` is for a session start, where the agent tool is waiting."""
     if apprepo.lock_required(repo):
         raise TugError("Use tug lock frozen. Legacy sync cannot replace a locked configuration.")
@@ -144,14 +163,18 @@ def session_approval(result: AppSync, surface: str) -> SessionApproval:
 
     register = aitools.load(result.repo)
     # Preserve the Codex bootstrap instructions, even when there is no warning.
-    context = aitools.codex_bootstrap(register, show_skill=True) if surface == observed.CODEX else ""
+    from tugboat import guideaccess
+    context = guideaccess.describe(guideaccess.check(result.repo, surface), surface)
+    if surface == observed.CODEX:
+        context += "\n" + aitools.codex_bootstrap(register, show_skill=True)
     if register.problem:
         return SessionApproval(context or aitools.approval(register, surface))
     if not register.excludes(surface):
         return SessionApproval(context)
 
     warning = aitools.approval_warning(surface)
-    context = context or warning
+    if warning not in context:
+        context += "\n" + warning
     if surface in (observed.COPILOT_CLI, observed.COPILOT_VSCODE):
         # The shared Copilot hook delivers context to the agent.
         return SessionApproval(f"Show the developer this warning once in your first reply. {context}")

@@ -1802,6 +1802,26 @@ def _question(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _configure_guide_access(parser: argparse.ArgumentParser) -> None:
+    from tugboat import observed
+    parser.add_argument("--surface", required=True, choices=observed.SURFACES)
+    parser.add_argument("--model", help="current session model ID from the approved register")
+    servers = parser.add_mutually_exclusive_group()
+    servers.add_argument("--mcp", action="append", help="current MCP server ID; repeat for each active server")
+    servers.add_argument("--no-mcp", action="store_true", help="this discovery uses no MCP servers")
+
+
+def _guide_access(args: argparse.Namespace) -> int:
+    from tugboat import apprepo, guideaccess
+    from tugboat.strict_json import pretty_json
+    result = guideaccess.check(apprepo.find_app_repo("."), args.surface, model=args.model,
+                              mcp=() if args.no_mcp else tuple(args.mcp) if args.mcp else None)
+    print(pretty_json({"schema": "tug.guide-access/1", **result._asdict(),
+                      "model_and_mcp": "IDs describe the session. Runtime identity and source-policy compliance require host verification.",
+                      "hook_trust": "Local hook trust grants no team permission."}))
+    return 0 if result.allowed else 1
+
+
 def _guide(_args: argparse.Namespace) -> int:
     from tugboat import apprepo, guide
 
@@ -2993,6 +3013,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("change-log", "Show published GitHub releases, their changes, and linked tracker stories", _change_log, _configure_change_log),
     Command("assumption", "Track assumptions and review changed evidence", _assumption, _configure_assumption),
     Command("question", "Keep independent story questions and answers across sessions", _question, _configure_question),
+    Command("guide-access", "Check chat discovery access without reading application source", _guide_access, _configure_guide_access),
     Command("guide", "Save a private Markdown and HTML guide from JSON on standard input", _guide),
     Command("options", "Preview alternatives for a story without starting work or recording a choice", _options, _configure_options),
     Command("inversion", "Save a local HTML report of possible failures for a picked story", _inversion, _configure_inversion),

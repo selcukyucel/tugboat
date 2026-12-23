@@ -61,6 +61,11 @@ Run `tug task report KEY --run RECORD_ID` to inspect the installed prompt versio
 Team maintainers must migrate overrides for analysis, acceptance, checkpoint and comment drafting before updating.
 See the [migration and rollback instructions](docs/prompt-contracts.md#migrate-a-team-skill).
 
+Host parity checks run locally. They do not run automatically in GitHub Actions.
+Run `uv run python tools/host_parity.py` for the complete offline check set.
+Run `uv run python tools/host_parity.py --group contracts` for a shorter prompt contract check.
+See the [local check groups](docs/prompt-evaluation.md#run-host-parity-locally) for other selections.
+
 Run `uv run python tests/prompt_eval.py --workers` to check prompt behaviour offline.
 Optional [live trials](docs/prompt-evaluation.md#subscription-trials) use Claude, ChatGPT or GitHub Copilot sign-in by default.
 They require explicit approval and can consume subscription allowances.

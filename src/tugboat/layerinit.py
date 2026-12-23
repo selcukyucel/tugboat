@@ -116,6 +116,9 @@ def check(repo, surface=None):
     print(result.report)
     print(f"Ready. Configuration {plan.revision}. Host files verified for {', '.join(plan.hosts)}.")
     print(*plan.gaps, sep="\n")
+    from tugboat import guideaccess
+    for host in (surface,) if surface else plan.hosts:
+        print(guideaccess.describe(guideaccess.layer_access(repo, result, host), host))
     return 0
 
 

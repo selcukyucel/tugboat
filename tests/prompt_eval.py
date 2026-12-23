@@ -26,6 +26,9 @@ OUTCOMES = frozenset({
 FIXTURES = Path(__file__).with_name("prompt-cases.json")
 # Only these repository tests can be invoked. The JSON never supplies executable names.
 CHECKS = {
+    "bootstrap-approved-guide": "test_guideaccess.AccessTests.test_approved_guide_request",
+    "bootstrap-help": "test_guideaccess.AccessTests.test_bootstrap_help_request",
+    "bootstrap-failed-sync": "test_guideaccess.AccessTests.test_failed_sync_blocks_previous_files_until_success",
     "payment-history": "test_configexplain.EvidenceTests.test_payment_history",
     "payment-conflict": "test_configexplain.EvidenceTests.test_rejected_override",
     "optional-layers": "test_configexplain.EvidenceTests.test_optional_layers",
