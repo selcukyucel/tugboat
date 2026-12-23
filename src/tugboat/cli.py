@@ -2395,7 +2395,10 @@ def _proposal(args: argparse.Namespace) -> int:
 
 
 def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
+    from tugboat import bootstrap_import
+
     actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
+    bootstrap_import.configure(actions.add_parser("import", help="review selected existing guidance and documents offline"))
     export = actions.add_parser('export', help='export one finding as an unverified private proposal')
     export.add_argument('id', metavar='RUN')
     export.add_argument('--finding', required=True)

@@ -67,7 +67,7 @@ def _resource(definition: resolution.Definition) -> routes.Resource:
         item.kind, item.id, role, state, definition.path, title=fields.get("title") or fields.get("description", ""),
         category=str(item.category), paths=tuple(fields.get("paths", ())), owner=fields.get("owner"),
         command=item.command, enabled=item.enabled, tools=item.tools, digests=frozenset(digests), file=file,
-        scope=item.scope.lower() if item.kind in ("knowledge", "decision") else "all")
+        scope=item.scope.lower() if item.kind in ("knowledge", "decision") else "all", body=body)
 
 
 def _team_layer(repo: Path, state: dict) -> layers.Layer:
