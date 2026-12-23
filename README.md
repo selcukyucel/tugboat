@@ -690,6 +690,22 @@ You choose each proposal separately. The team reviews each pull request.
 For Codex, check [team approval](docs/bootstrap.md#enable-bootstrap-in-codex) first.
 The starter register lists Claude Code and Copilot. A maintainer can propose Codex through a team repository pull request.
 
+### Create Project guidance from findings
+
+Ask **Bootstrap this repository and help me create its Project layer**.
+The [Project procedure](src/tugboat/skills/tug-bootstrap/project.md) checks access and uses an installed layered Project.
+It keeps the editable findings file outside Git. Discovery never runs detected commands.
+
+1. Select the findings to keep. Edit the private draft before approval.
+2. Preview with `tug layer project --findings ../findings.json --select test --select cart --select screen --preview`.
+3. Review the Project files, lock diff and local installation changes.
+4. To approve, repeat the command in Terminal with the printed `--confirm-lock DIGEST` instead of `--preview`.
+5. Run `tug explain --path Cart/Screen.swift` and `tug context Cart/Screen.swift --manifest` with your path.
+
+Stop after preview to cancel. The CLI preserves existing resources and rejects conflicting commands.
+It verifies the frozen configuration offline. After a process interruption, run `tug sync --offline` to recover.
+No Team proposal, commit or push occurs.
+
 ### Run the scanner in Terminal
 
 Version 0.76.0 adds shared history to private analysis and team review. Run `tug update` if you have an earlier version.

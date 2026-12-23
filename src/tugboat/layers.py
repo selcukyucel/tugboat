@@ -24,7 +24,9 @@ from tugboat.strict_json import parse_json, read_json_file, read_text_file
 from tugboat.validate import (
     require_choice,
     require_exact_fields,
+    require_list,
     require_object,
+    validate_glob,
     validate_slug,
 )
 from tugboat.version import installed_version, parse_version
@@ -369,6 +371,9 @@ def _content(layer: _Source, parents: tuple[Layer, ...]) -> tuple[Item, ...]:
                     raise DataError("agent name must match file name")
             else:
                 name = formats.validate_skill_header(fields)["name"]
+                if layer.role == Role.PROJECT and "project_paths" in fields:
+                    for pattern in require_list(fields["project_paths"], "project_paths", minimum=1, maximum=50):
+                        validate_glob(pattern, "Project skill path")
                 if name != path.parent.name:
                     raise DataError("skill name must match directory")
                 if {"tools", "permissions", "hooks"} & fields.keys():

@@ -177,7 +177,7 @@ def review_guides(paths, diff=""):
 
 
 def _layered(repo, given, surface, changes, key, intent, role, start, current=None):
-    from tugboat import layersync, observed
+    from tugboat import layers, layersync, observed
     from tugboat.strict_json import parse_json
 
     result, installed = current or layersync.active(repo, surface)
@@ -186,7 +186,9 @@ def _layered(repo, given, surface, changes, key, intent, role, start, current=No
     if key and not team:
         raise TugError("A task key requires a declared Team. Supply paths or --changes instead.")
     asked, candidate = _scope(repo, given, team, key, changes)
-    selected = promptcontracts.route(intent) if intent else role
+    project_skills = frozenset(d.item.id for d in result.snapshot.effective
+                               if d.role == layers.Role.PROJECT and d.item.kind == "skill")
+    selected = promptcontracts.route(intent, project_skills=project_skills) if intent else role
     if selected in ("discussion", "implement"):
         raise TugError("Use `tug task route discussion` or `tug task route implement` for general routing.")
     codex = surface == observed.CODEX or installed.hosts == (observed.CODEX,)
@@ -226,6 +228,13 @@ def _layered(repo, given, surface, changes, key, intent, role, start, current=No
             include = selected == item.id
             if include:
                 lines.append(f"Selected {item.id}: {path}")
+            elif item.kind == "skill" and item.id in project_skills and not selected:
+                patterns = parse_json(item.content)[0].get("project_paths", [])
+                include = any(test(pattern, name) for test, name in tested for pattern in patterns)
+                if include:
+                    lines.append(f"Available Project skill {item.id}: {path}")
+            if include and item.kind == "skill" and item.id in project_skills:
+                lines.append(f"Project source: {definition.path}")
             if item.contract_digest:
                 contracts[item.id] = {"version": item.version, "sha256": item.contract_digest}
         elif item.kind in {"knowledge", "decision"}:

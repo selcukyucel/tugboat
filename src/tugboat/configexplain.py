@@ -85,7 +85,7 @@ def _reviews(result, files):
     return reasons
 
 
-def snapshot(result, plan, files=()) -> dict:
+def snapshot(result, plan, files=(), *, show_project_notes=False) -> dict:
     doc = result.document
     contributors = defaultdict(list)
     overridden = defaultdict(list)
@@ -103,15 +103,21 @@ def snapshot(result, plan, files=()) -> dict:
     for definition in result.snapshot.effective:
         item = definition.item
         if item.kind == "knowledge":
-            continue
+            # Local inspection only. Keep all note identifiers out of recorded task evidence.
+            if not show_project_notes or definition.role != layers.Role.PROJECT:
+                continue
+            patterns = parse_json(item.content)[0]["paths"]
+            if files and not any(globmatch.matches(pattern, path) for pattern in patterns for path in files):
+                continue
         if item.kind == "decision":
             fields = parse_json(item.content)[0]
             if fields["status"] != "accepted" or (fields["paths"] and not any(
                     globmatch.matches(pattern, path) for pattern in fields["paths"] for path in files)):
                 continue
-        key = _key(item)
+        key = safe_text(f"knowledge:{item.id}") if item.kind == "knowledge" else _key(item)
+        winner = safe_text(definition.path) if item.kind == "knowledge" else _source(definition)
         digest = doc["resolved"][f"{item.kind}:{item.id}"]["sha256"]
-        items[key] = dict(layer=definition.role, winner=_source(definition), category=item.category, scope=safe_text(item.scope),
+        items[key] = dict(layer=definition.role, winner=winner, category=item.category, scope=safe_text(item.scope),
                           value=_value(item, digest), contributors=contributors[key], overridden=overridden[key])
         if defaults[key]:
             items[key]["previous_values"] = defaults[key]
@@ -220,7 +226,7 @@ def run(args):
                 raise TugError(failure)
             restrictions = current(repo, files)
             result = configlock.run(repo, "frozen", say=lambda _: None)
-            selected = snapshot(result, _controls(repo, result), files)
+            selected = snapshot(result, _controls(repo, result), files, show_project_notes=True)
         if selected:
             if (args.repo and args.repo.lower() != (selected["repo"] or "").lower()
                     or args.platform and args.platform != selected["platform"]):

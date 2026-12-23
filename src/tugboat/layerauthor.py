@@ -498,6 +498,13 @@ def apply(proposal: Proposal) -> None:
 
 def configure(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", metavar="ACTION", required=True)
+    project = actions.add_parser("project", help="preview selected findings and their Project lock update",
+                                 allow_abbrev=False)
+    project.add_argument("--findings", type=Path, required=True, help="private tug.findings/1 JSON file")
+    project.add_argument("--select", action="append", required=True, metavar="KEY", help="repeat for each finding")
+    mode = project.add_mutually_exclusive_group()
+    mode.add_argument("--preview", action="store_true", help="show the exact changes (default)")
+    mode.add_argument("--confirm-lock", metavar="SHA256", help="apply only the matching preview, including its lock")
     new = actions.add_parser(
         "new",
         help="preview and create an Organisation, Team or Project source",
@@ -679,6 +686,9 @@ def _github(args: argparse.Namespace, request: Request) -> Request | None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.action == "project":
+        from tugboat import projectfindings
+        return projectfindings.run(apprepo.find_app_repo("."), args)
     request = _request(args)
     if args.visibility and not args.github:
         raise TugError("--visibility needs --github.")

@@ -34,7 +34,7 @@ Apply these steps before any procedure reads application source.
 8. Stop on excluded IDs. Never switch models or configure servers to bypass policy.
 9. Verify runtime account, model identity and server identity in the current host. Stop if identity remains unknown.
 10. Follow all source-policy limits. The CLI checks IDs and adoption; it cannot interpret policy prose or prove runtime identity.
-11. Continue only for an explicit guide request. Hook trust and task support never grant team approval.
+11. Continue only for an explicit guide request or confirmed code authoring plan. Hook trust and task support never grant team approval.
 
 This check reads configuration only. It changes no policy, task state or shared files.
 Never infer access from presentation headings or a successful sync alone.
