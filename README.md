@@ -61,6 +61,11 @@ Run `tug task report KEY --run RECORD_ID` to inspect the installed prompt versio
 Team maintainers must migrate overrides for analysis, acceptance, checkpoint and comment drafting before updating.
 See the [migration and rollback instructions](docs/prompt-contracts.md#migrate-a-team-skill).
 
+Host parity checks run locally. They do not run automatically in GitHub Actions.
+Run `uv run python tools/host_parity.py` for the complete offline check set.
+Run `uv run python tools/host_parity.py --group contracts` for a shorter prompt contract check.
+See the [local check groups](docs/prompt-evaluation.md#run-host-parity-locally) for other selections.
+
 Run `uv run python tests/prompt_eval.py --workers` to check prompt behaviour offline.
 Optional [live trials](docs/prompt-evaluation.md#subscription-trials) use Claude, ChatGPT or GitHub Copilot sign-in by default.
 They require explicit approval and can consume subscription allowances.
@@ -684,19 +689,30 @@ The starter register lists Claude Code and Copilot. A maintainer can propose Cod
 ### Run the scanner in Terminal
 
 Version 0.76.0 adds shared history to private analysis and team review. Run `tug update` if you have an earlier version.
-Bootstrap reads a committed snapshot of one registered app. It never runs on join, sync, update or session start.
+Bootstrap reads a committed snapshot. Private discovery needs no Team, remote, tracker, signing account or credentials.
+Core alone and Core with Project support this workflow. Bootstrap never runs on join, sync, update or session start.
 The default mode uses local Git and code patterns. It requires no model.
 
-1. Open Terminal in an app checkout with an approved team profile.
-2. Run `tug bootstrap plan`.
-3. Review the commit, file count, exclusions and prior attempts.
-4. Run the `tug bootstrap start` command printed by the plan.
-5. Confirm the scope if you have permission to inspect it.
-6. Run the `tug bootstrap preview` command printed at completion.
+1. Open Terminal in a local Git checkout with committed source files.
+2. Run `tug bootstrap plan --path Sources/Cart --preview` with your module path.
+3. Review the commit, exclusions, private storage location and model requirements.
+4. Run the same command without `--preview` to save the plan.
+5. Run the `tug bootstrap start` command printed by the plan.
+6. Confirm the scope if you have permission to inspect it.
+7. Run the `tug bootstrap preview` command printed at completion.
 
 Use `tug bootstrap plan --commit HEAD --path Sources/Cart` to limit the scan to one directory.
-The plan pins the selected commit. A later edit or commit cannot change that snapshot.
+Omit `--path` to scan all eligible source files. Preview creates no files.
+The plan pins the selected commit. Local edits never replace the committed source.
+Private runs require unchanged checkout, revision, configuration, exclusions and analyser inputs before resume.
+Use `--limit 1` with `start` to pause after one packet. Follow the printed `resume` command to continue.
+Run `tug bootstrap status` to find attempts. Use `cancel RUN` or `discard RUN` after `tug bootstrap` to stop or delete one.
 The preview is private. Bootstrap cannot adopt rules, change app files or approve a task.
+Private evidence stays outside the checkout under `TUG_HOME/bootstrap/`. Connecting a Team never uploads or converts it.
+Inspect citations before separate layer authoring. Private runs cannot create shared claims, Team proposals or accepted history.
+Optional model analysis requires separate Team approval. The default private scan makes no model calls and uses no network.
+Existing Team installations retain their registered scanner and review workflow.
+Shared layered installations use approved chat discovery. Damaged, missing or expired shared inputs never enable private fallback.
 
 ### Mixed coding styles
 

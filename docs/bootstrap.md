@@ -5,6 +5,92 @@ The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current age
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 Ask **How does bootstrap work?** for help without a scan.
 
+## Private discovery before Team setup
+
+The Terminal scanner supports Core alone and Core with Project, including checkouts without an origin remote.
+A checkout without Tugboat setup can also use the installed Core scanner.
+Commit eligible source files before planning. An empty repository cannot supply evidence.
+
+1. Run `tug bootstrap plan --path Sources/Cart --preview` with your module path.
+2. Check the commit, exclusions and private storage location.
+3. Run the same command without `--preview` to save the plan.
+4. Run the printed `tug bootstrap start PLAN` command in Terminal.
+5. Confirm your authority to inspect the snapshot.
+6. Run the printed `tug bootstrap preview RUN` command to inspect citations.
+
+Preview changes no files. The default scan needs no model, network, tracker, signer or Team account.
+Plans, packet checkpoints and drafts remain in private storage outside the checkout under `TUG_HOME/bootstrap/`.
+The plan reports that location before collection. Raw source text does not enter stored evidence.
+Tracked ignored paths, restricted paths, links, generated files and sensitive content remain excluded.
+Content screening follows metadata screening when the scan starts.
+
+Use `--limit 1` with `start` to pause after one packet.
+Run `tug bootstrap resume RUN` to continue unchanged inputs.
+Run `tug bootstrap status` to find the run ID after interruption.
+Run `tug bootstrap cancel RUN` to stop further packets.
+Run `tug bootstrap discard RUN` to delete an attempt after confirmation.
+The scanner writes each checkpoint atomically. A failed write cannot install partial packet evidence.
+
+Private plans bind the checkout, selected revision, scope, configuration, exclusions and analyser.
+A changed input requires a new plan. `HEAD` plans also become stale after a new commit.
+An explicit commit hash remains pinned when other commits appear.
+Completed private drafts remain evidence for inspection. They do not establish policy or accepted shared history.
+Inspect the cited lines before a separate layer-authoring task.
+
+Connecting a Team never uploads private evidence or converts it into shared history.
+Private runs cannot create claims, review Team notes, publish proposals or use remote history.
+Optional model analysis requires a separate registered Team workflow and explicit model approval.
+Existing Team installations retain their scanner, claims, review and publication checks.
+Shared layered installations use approved chat discovery. Missing, damaged or expired shared inputs block private fallback.
+
+## Host boundaries
+
+The Terminal scanner remains under maintainer control across all four coding hosts.
+Codex loads chat skills from `.agents/skills/`. Claude Code and both Copilot hosts use `.claude/skills/`.
+Their instructions direct chat requests to `tug-bootstrap`, independently of private scanner records.
+The shared command guard refuses scanner commands from agent tools when its hooks run.
+Codex command checks require trusted full hooks. Claude Code requires enabled hooks.
+Copilot CLI and Copilot in VS Code require trusted hooks; Claude Code permission rules do not govern them.
+Team policy, tool approval and local hook trust remain separate checks.
+Use the approved chat workflow when Terminal scanning is unavailable.
+Unsafe chat destinations keep guide output in chat, under the existing skill rules.
+
+## Check chat access
+
+Before discovery, the skill runs `tug guide-access --surface HOST`.
+Host IDs are `claude-code`, `codex`, `copilot-cli` and `copilot-vscode`.
+The command returns `tug.guide-access/1` JSON without reading application source or writing task records.
+The check requires an adopted AI use policy for each shared source.
+It returns those policies as `source-policy` requirements. Read them and resolve conflicts before discovery.
+When a register restricts models, supply the current model ID with `--model MODEL_ID`.
+When a register restricts MCP servers, supply each active server with `--mcp SERVER_ID`.
+Use `--no-mcp` when discovery uses local tools only.
+The check intersects all registers. An unknown or excluded ID cannot pass.
+IDs describe the current session. They cannot prove runtime identity, account ownership, retention or policy compliance.
+The host must verify those conditions before source access.
+An `unknown` or `denied` result gives the affected source, reason and repair step.
+
+Layered checks verify frozen inputs, trust expiry and installed file hashes.
+Existing Team checks require a successful sync and matching generated files.
+An incomplete or failed sync blocks discovery, including when older generated files remain valid.
+Only a completed installation or successful sync clears that local failure record.
+Shared sources require explicit Codex approval. Local rules need no shared register.
+Local hook trust cannot grant team permission. Unavailable runtime controls remain unverified.
+Help questions do not run this check or start discovery.
+
+## Offline acceptance checks
+
+Run `PYTHONPATH=src:tests uv run python -m unittest test_guideaccess test_layersync test_aitools` from the Tugboat repository.
+These checks generate all eight optional-layer combinations and an existing Team installation.
+They exercise the four host IDs and the installed `.agents/skills/` and `.claude/skills/` procedures.
+They cover failed sync recovery, expired trust, changed approvals, conflicting registers and missing policy.
+They also check model and MCP restrictions, private guide output, and unchanged policy and task files.
+
+Run `uv run python tests/prompt_eval.py --workers` for the wider offline prompt evaluation.
+The Bootstrap cases replay approved guide output, inspect the installed help guard, and reject previous files after failed sync.
+These fixtures do not start installed coding hosts or measure live model behavior.
+Runtime identity, host trust and policy prose still require checks in the current host.
+
 ## Request a private guide
 
 1. Type **Bootstrap the Checkout module** to limit discovery to Checkout and its direct dependencies.
@@ -97,7 +183,7 @@ The app's `.tugboat/team/` folder is a read-only copy.
 2. Open a new Codex chat in that checkout.
 3. Type **Bootstrap the project**.
 
-If Codex cannot discover the skill, type **Read .claude/skills/tug-bootstrap/SKILL.md and bootstrap the project**.
+If Codex cannot discover the skill, type **Read .agents/skills/tug-bootstrap/SKILL.md and bootstrap the project**.
 Tugboat installs this skill in the app checkout. No global Codex skill or contract upgrade is required for the guide.
 The Terminal scanner has a separate workflow.
 

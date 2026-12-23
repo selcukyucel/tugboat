@@ -38,15 +38,19 @@ def save(path: Path, data: dict) -> None:
     raw = canonical_json(dict(schema=SCHEMA, data=data, digest=source.digest(data)))
     if len(raw) > MAX_RECORD:
         raise DataError("Bootstrap record too large. Plan a narrower path.")
-    fd, temp = tempfile.mkstemp(dir=path.parent)
+    temp = None
     try:
+        fd, temp = tempfile.mkstemp(dir=path.parent)
         with os.fdopen(fd, "w") as stream:
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp, path)
+    except OSError as error:
+        raise DataError("Cannot write the private Bootstrap checkpoint. Check storage permissions and free space, then resume.") from error
     finally:
-        Path(temp).unlink(missing_ok=True)
+        if temp is not None:
+            Path(temp).unlink(missing_ok=True)
 
 
 def load(path: Path) -> dict:
@@ -59,14 +63,16 @@ def load(path: Path) -> dict:
     return record["data"]
 
 
-def private_folder(repo: Path, ctx: dict) -> Path:
-    key = source.digest([ctx["team"], ctx["app"], ctx["actor"]])
+def private_folder(repo: Path, ctx: dict, *, create: bool = True) -> Path:
+    key = source.digest(["private", ctx["checkout"], ctx["actor"]] if ctx.get("local")
+                        else [ctx["team"], ctx["app"], ctx["actor"]])
     base = paths.tug_home()
     for folder in (base / "bootstrap", base / "bootstrap" / key):
         if folder.is_symlink() or folder.resolve().is_relative_to(repo.resolve()):
             raise DataError("Bootstrap needs a private directory outside the checkout.")
-        folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077:
+        if create:
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if folder.exists() and (folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o077):
             raise DataError("Bootstrap storage must be private to your account.")
     return folder
 
@@ -91,7 +97,7 @@ def prior(folder: Path) -> list[dict]:
 
 
 def status(folder: Path, ctx: dict, detail: bool = False) -> None:
-    print(f"App {ctx['app']} · fetched team revision {ctx['revision'][:12]}.")
+    print(f"App {ctx['app']} · {'local configuration' if ctx.get('local') else 'fetched team revision'} {ctx['revision'][:12]}.")
     records = ledger.records(ctx)
     accepted = {r["run"] for r in records}
     ledger.show(ctx, records, detail=detail)
@@ -114,7 +120,7 @@ def status(folder: Path, ctx: dict, detail: bool = False) -> None:
         if run["id"] in accepted:
             print("  Scan record merged. Check the individual note comparisons above.")
         elif run["revision"] != ctx["revision"]:
-            print("  Team revision changed. Plan again before using this draft.")
+            print("  Configuration changed. Plan again before using this draft.")
 
 
 @contextlib.contextmanager
@@ -142,19 +148,24 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
     files, skipped = source.inventory(repo, commit, scope)
     guide = source.guidance(ctx)
     if args.model and not ctx["account"]:
-        raise DataError("A registered team account is required for local AI analysis.")
+        raise DataError("Optional models require a registered Team account and model approval. Use the default scan without --model.")
     host = model.resolve(guide, args.model) if args.model else None
     plan = dict(commit=commit, scope=scope, history=args.history, app=ctx["app"], team=ctx["team"], count=len(files),
                 revision=ctx["revision"], actor=ctx["actor"], model=host, prompt=model.PROMPT_HASH,
                 version=VERSION, tug=str(installed_version()), tree=source.digest([files, skipped]),
                 total=len(packets(files, bool(host))))
+    if ctx.get("local"):
+        plan.update(local=True, checkout=ctx["checkout"], commit_input=args.commit,
+                    exclusions=source.exclusions(repo, commit, scope))
     delta = plan["refresh"] = refresh.compare(repo, ctx, plan, files, guide)
     selected = set(delta["modules"])
     count = sum(f["module"] in selected for f in files)
     key = source.digest(plan)[:16]
     plan["id"] = key
-    save(folder / f"plan-{key}.json", plan)
-    print(f"Plan {key} for {ctx['app']} at {commit} · team {ctx['revision'][:12]}")
+    if not args.preview:
+        folder = private_folder(repo, ctx)
+        save(folder / f"plan-{key}.json", plan)
+    print(f"Plan {key} for {ctx['app']} at {commit} · {'configuration' if ctx.get('local') else 'team'} {ctx['revision'][:12]}")
     print(f"{len(files)} eligible files · {sum(f['size'] for f in files)} bytes · "
           f"{len({f['module'] for f in files})} module groups · {plan['total']} packets · history {args.history}")
     print(f"Excluded by metadata: {sum(skipped.values())} {dict(skipped)}. Content screening happens at start.")
@@ -164,7 +175,13 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
             print(f"  Reassess {name}")
     for path in delta["removed"]:
         print(f"  Removed {path}. Review earlier notes with the team.")
-    print("No source was sent. Confirmed scans check for remote work. Use --claim to reserve this scope.")
+    if ctx.get("local"):
+        print(f"Private storage: {folder}. Drafts and evidence stay on this machine.")
+        print("No network, tracker, signing account, shared claims or publication. Connecting a Team never uploads this draft.")
+        print("Optional models require separate Team approval. The default scan uses no model.")
+        print("Chat discovery is separate. Use tug-bootstrap in an eligible coding host for a chat guide.")
+    else:
+        print("No source was sent. Confirmed scans check for remote work. Use --claim to reserve this scope.")
     if host:
         print(f"Optional local Ollama · {host['name']} at {host['digest'][:12]} · up to {count} calls. Cost unknown.")
     else:
@@ -172,7 +189,9 @@ def plan_scan(repo: Path, folder: Path, ctx: dict, args: argparse.Namespace) -> 
     for run in prior(folder):
         if run["plan"] == key:
             print(f"Previous attempt {run['id']} · {run['state']}. Check tug bootstrap status.")
-    if delta["duplicate"]:
+    if args.preview:
+        print("Preview only. No plan or storage was created. Run the same command without --preview to save the plan.")
+    elif delta["duplicate"]:
         print(f"Use the accepted result. To repeat the entire scope, run tug bootstrap start {key} --repeat.")
     else:
         print(f"Run tug bootstrap start {key} in Terminal.")
@@ -196,6 +215,19 @@ def packet_path(folder: Path, run: dict, i: int) -> Path:
 
 
 def verify(ctx: dict, plan: dict, *, completed: bool = False) -> None:
+    if plan.get("local") or ctx.get("local"):
+        repo = Path(ctx["checkout"]) if ctx.get("local") else None
+        if not repo or not plan.get("local"):
+            raise DataError("Private and shared runs are separate. Create a new plan.")
+        current = source.context(repo)
+        if (not current.get("local") or any(plan.get(k) != current.get(k)
+                for k in ("checkout", "revision", "actor"))
+                or plan["exclusions"] != source.exclusions(repo, plan["commit"], plan["scope"])
+                or plan["version"] != VERSION or plan["prompt"] != model.PROMPT_HASH
+                or plan["tug"] != str(installed_version())
+                or source.revision(repo, plan["commit_input"]) != plan["commit"]):
+            raise DataError("Checkout, revision, configuration or analyser inputs changed. Run tug bootstrap plan again.")
+        return
     if (plan["revision"] != teamcopy.approved_revision(ctx["clone"]) or plan["version"] != VERSION
             or plan["prompt"] != model.PROMPT_HASH or (not completed and plan["tug"] != str(installed_version()))
             or any(plan[k] != ctx[k] for k in ("team", "app", "actor"))):
@@ -273,6 +305,8 @@ def read_plan(folder: Path, key: str) -> dict:
 
 
 def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> None:
+    if ctx.get("local") and args.claim:
+        raise DataError("Private scans cannot create shared claims. Run without --claim.")
     if args.limit is not None and args.limit < 1:
         raise DataError("The packet limit must be positive.")
     key = identifier(args.id)
@@ -315,7 +349,10 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
         print("Confirm only if this service is trusted, isolated and allowed for this source. Cost unknown.")
     else:
         print("Local Git analysis only. No model calls.")
-    print("Tugboat will check team branch names for concurrent scans and proposals.")
+    if ctx.get("local"):
+        print("Evidence stays in private storage. No network or shared claims will be used.")
+    else:
+        print("Tugboat will check team branch names for concurrent scans and proposals.")
     if args.claim:
         print("This creates a temporary team branch with your Git identity and a scope hash. Tugboat removes it on exit.")
     if not prompts.interactive():
@@ -324,7 +361,7 @@ def execute(repo: Path, ctx: dict, folder: Path, args: argparse.Namespace) -> No
         print("No analysis started.")
         return
     verify(ctx, plan)
-    with coordination.coordinate(ctx, plan, args.claim, repeat):
+    with contextlib.nullcontext() if ctx.get("local") else coordination.coordinate(ctx, plan, args.claim, repeat):
         analyse(repo, folder, ctx, plan, run, batches, guide, skipped, selected, repeat, args.limit)
 
 
@@ -353,6 +390,8 @@ def analyse(repo: Path, folder: Path, ctx: dict, plan: dict, run: dict | None, b
                 checkpoint(folder, run, "paused")
                 print(f"Paused. Run tug bootstrap resume {run['id']}.")
                 return
+            if ctx.get("local"):
+                verify(ctx, plan)
             batch = batches[index]
             path = packet_path(folder, run, index)
             if path.exists():
@@ -481,6 +520,11 @@ def show_group(group: dict, answer: dict | None) -> None:
 def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
     plan = read_plan(folder, run["plan"])
     stale = plan["revision"] != ctx["revision"]
+    if ctx.get("local"):
+        try:
+            verify(ctx, plan, completed=True)
+        except TugError:
+            stale = True
     if ask and (stale or cancelled(folder, run)):
         raise DataError("Cannot clarify a cancelled or stale run.")
     files = read_packets(folder, run)
@@ -499,7 +543,7 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
     partial = (run["state"] != "previewable" or bool(plan["scope"]) or bool(reasons)
                or any(f.get("model_skipped") for f in files))
     print(f"Private {'partial ' if partial else ''}draft {run['id']} · {ctx['app']} · {plan['commit']}")
-    print(f"Team {ctx['revision']} · {run['started']} · {run['state']} · private scan")
+    print(f"{'Configuration' if ctx.get('local') else 'Team'} {ctx['revision']} · {run['started']} · {run['state']} · private scan")
     if plan.get("baseline"):
         print(f"Compared with {plan['baseline']} · {carried} files carried forward.")
         if carried:
@@ -507,7 +551,7 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
         for path in plan["refresh"]["removed"]:
             print(f"Removed {path}. Check earlier guidance before retiring the note.")
     if stale:
-        print("Stale draft. The comparison uses newer team guidance. Plan again before review.")
+        print("Stale draft. Inputs changed. Run tug bootstrap plan again before using this evidence.")
     if guide["problems"]:
         print("Some team guidance could not be checked. Resolve team file problems before review.")
     remaining = plan["count"] - len(files)
@@ -546,17 +590,22 @@ def preview(folder: Path, ctx: dict, run: dict, ask: bool) -> None:
             and g["category"] not in ("migration", "new work", "coexistence", "experiment") for g in groups):
         print(f"\nOpen questions remain. Run tug bootstrap clarify {run['id']}.")
     print("Review citations and scope. No team notes, rules or app files were changed.")
-    if run["state"] == "previewable" and not stale:
+    if ctx.get("local"):
+        print("Private evidence only. Inspect citations before separate layer authoring. This draft cannot enter Team publication.")
+    elif run["state"] == "previewable" and not stale:
         print(f"Run tug bootstrap review {run['id']} --list to see candidate notes.")
 
 
 def run(args: argparse.Namespace) -> int:
     repo = apprepo.find_app_repo(".")
     ctx = source.context(repo)
-    ctx["account"] = brief.signing_account(ctx["address"])
-    ctx["actor"] = ctx["account"] or f"local-{os.getuid()}"
-    folder = private_folder(repo, ctx)
+    if not ctx.get("local"):
+        ctx["account"] = brief.signing_account(ctx["address"])
+        ctx["actor"] = ctx["account"] or f"local-{os.getuid()}"
     action = args.action
+    if ctx.get("local") and (action in ("review", "propose", "export") or (action == "history" and args.remote)):
+        raise DataError("Private drafts cannot use Team review, export, remote history or publication. Inspect them with tug bootstrap preview.")
+    folder = private_folder(repo, ctx, create=action != "plan")
     if not ctx["current"] and action in ("plan", "start", "resume", "clarify", "review", "propose", "export"):
         raise DataError("Run tug sync before analysing against a changed team revision.")
     if action in ("status", "history"):

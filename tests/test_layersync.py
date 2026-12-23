@@ -39,11 +39,13 @@ class LayerSync(unittest.TestCase):
         write(root / layers.MANIFEST, {"schema": "tug.layer/1", "role": role, "id": name, "version": "1.0.0"})
         return root
 
-    def app(self, name, **sources):
+    def app(self, name, *, include_project=True, **sources):
         repo = self.repo(name)
         project = {"id": name, "version": "1.0.0", "commands": {"test": ["test", name]},
                    "requirements": {"domain-review": True}}
         data = {"schema": "tug.config/1", "project": project}
+        if not include_project:
+            del data["project"]
         trust = {"schema": "tug.trust/1", "platform": "ios", "repo": f"acme/{name}",
                  "expires": "2099-01-01T00:00:00Z", "sources": {}}
         for role, root in sources.items():
@@ -54,6 +56,48 @@ class LayerSync(unittest.TestCase):
             write(apprepo.trust_file(repo), trust)
         configlock.run(repo, "create", platform="ios", application=trust["repo"], say=lambda _: None)
         return repo
+
+    def test_guide_access_all_layer_combinations_and_hosts(self):
+        from itertools import product
+        from tugboat import aitools, guideaccess
+        sources = {}
+        for role in ("organisation", "team"):
+            root = self.shared(role, role)
+            write(root / aitools.FILE, {"schema": "tug.ai-tools/1",
+                  "agent_tools": [{"id": h, "name": h} for h in observed.SURFACES],
+                  "models": [], "mcp_servers": []})
+            from test_aiuse import page
+            write(root / page()[0], page()[1])
+            commit(root)
+            sources[role] = root
+        for index, combination in enumerate(product((False, True), repeat=3)):
+            repo = self.app(f"guide{index}", include_project=combination[2], **{r: sources[r] for r, enabled in zip(sources, combination[:2]) if enabled})
+            layersync.sync(repo, online=False)
+            before = {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+            for host in observed.SURFACES:
+                with self.subTest(layers=combination, host=host):
+                    self.assertTrue(guideaccess.check(repo, host).allowed)
+                    with contextlib.chdir(repo):
+                        code, out, err = run("guide-access", "--surface", host)
+                    self.assertEqual((code, err), (0, ""), out)
+                    self.assertEqual(json.loads(out)["status"], "eligible")
+            self.assertEqual(before, {p: p.read_bytes() for p in before})
+            (repo / hostfiles.RULES_FILE).chmod(0o600)
+            (repo / hostfiles.RULES_FILE).write_text("Previous approval")
+            for host in observed.SURFACES:
+                self.assertFalse(guideaccess.check(repo, host).allowed)
+
+    def test_guide_access_rejects_expired_trust(self):
+        from tugboat import guideaccess
+        team = self.shared("expiry", "team")
+        commit(team)
+        repo = self.app("expired-guide", team=team)
+        layersync.sync(repo, online=False)
+        trust = json.loads(apprepo.trust_file(repo).read_text())
+        trust["expires"] = "2000-01-01T00:00:00Z"
+        write(apprepo.trust_file(repo), trust)
+        for host in observed.SURFACES:
+            self.assertFalse(guideaccess.check(repo, host).allowed)
 
     def test_offline_idempotence_hooks_and_removal(self):
         repo = self.app("solo")
@@ -266,8 +310,12 @@ layersync.sync(root, online=False)
 
         with patch.object(layersync, "_replace", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
             layersync.sync(repo, online=False)
-        self.assertEqual(before, {p: p.read_bytes() for p in repo.rglob("*") if p.is_file()})
+        from tugboat import syncgate
+        self.assertIsNotNone(syncgate.problem(repo))
+        self.assertEqual(before, {p: p.read_bytes() for p in repo.rglob("*")
+                                  if p.is_file() and p != syncgate.path(repo)})
         layersync.sync(repo, online=False)
+        self.assertIsNone(syncgate.problem(repo))
         self.assertFalse(managed.exists())
         write(managed, "Mine.")
         write(path, frontmatter.render({"name": "local-help", "description": "Help."}, "Changed."))

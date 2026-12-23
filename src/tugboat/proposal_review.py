@@ -318,4 +318,3 @@ def run(args):
                 save(store, state)
                 print('Verified record saved. Active configuration is unchanged.')
     return 0
-

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tugboat import agentdefs, aitools, apprepo, codexhooks, configlock, formats, frontmatter
-from tugboat import hostfiles, observed, permissions, promptcontracts, reviewplan, settingsmerge, team_repo
+from tugboat import hostfiles, observed, permissions, promptcontracts, reviewplan, settingsmerge, syncgate, team_repo
 from tugboat.errors import DataError
 from tugboat.layers import Role
 from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
@@ -51,13 +51,13 @@ def _controls(result):
     allowed = set(observed.SURFACES)
     protected = []
     gaps = []
-    explicit_codex = not result.policies
+    registers = {}
     for role, files in result.policies.items():
         for name, data in files.items():
             if name == aitools.FILE:
                 register = aitools.Register(formats.validate_ai_tools(parse_json(data.decode())))
                 allowed = {host for host in allowed if not register.excludes(host)}
-                explicit_codex |= register.lists_codex()
+                registers[f"{role}/{name}"] = register
                 if register.entries and (register.entries["models"] or register.entries["mcp_servers"]):
                     gaps.append(f"{role}: host model and MCP approvals require separate checks.")
             elif name == reviewplan.FILE:
@@ -68,8 +68,8 @@ def _controls(result):
                         protected.append(permissions.Protected(entry["pattern"], entry["reason"], permissions.TEAM))
             else:
                 gaps.append(f"{role}/{name}: no native control. Check this policy separately.")
-    if not explicit_codex:
-        allowed.discard(observed.CODEX)
+    allowed = {host for host in allowed
+               if aitools.eligibility(registers, host, shared=bool(result.document["sources"])).allowed}
     for host in observed.SURFACES:
         if host not in allowed:
             gaps.append(f"{host}: no tool approval. Do not use this host.")
@@ -334,6 +334,8 @@ def _apply(repo: Path, wanted: Plan, journal: Path, *, inputs: dict[str, bytes] 
     if inspect_changes:
         inspect_changes(records, admin)
     if preview or not changes:
+        if not preview:
+            syncgate.finish(repo)
         return len(changes)
     # Publish the recovery record first and the installation manifest last.
     _replace(journal, canonical_json(records).encode(), 0o600)
@@ -354,14 +356,24 @@ def _apply(repo: Path, wanted: Plan, journal: Path, *, inputs: dict[str, bytes] 
     except BaseException:
         _recover(repo, journal)
         raise
+    syncgate.finish(repo)
     return len(changes)
 
 
 def sync(repo: Path, *, online: bool, surface: str | None = None) -> str:
+    try:
+        return _sync(repo, online=online, surface=surface)
+    except (DataError, OSError) as error:
+        syncgate.fail(repo, str(error))
+        raise
+
+
+def _sync(repo: Path, *, online: bool, surface: str | None = None) -> str:
     # The Git exclude file is shared by worktrees. Snapshot files belong to one checkout.
     common = apprepo.trust_file(repo).parent
     with (common / "tugboat-install.lock").open("a") as mutex:
         fcntl.flock(mutex, fcntl.LOCK_EX)
+        syncgate.begin(repo, apprepo.CONFIG + " and " + apprepo.LOCK)
         journal = _journal(repo)
         _recover(repo, journal)
         result = configlock.run(repo, "frozen", online=online, say=lambda _: None)
@@ -369,7 +381,9 @@ def sync(repo: Path, *, online: bool, surface: str | None = None) -> str:
         if surface and surface not in wanted.hosts:
             raise DataError(f"{surface} is outside the approved host scope.")
         changed = _apply(repo, wanted, journal)
-    return "\n".join([result.report, f"Installed {wanted.revision}. Changed {changed} files.", *wanted.gaps])
+    from tugboat import guideaccess
+    access = [guideaccess.describe(guideaccess.layer_access(repo, result, host), host) for host in wanted.hosts]
+    return "\n".join([result.report, f"Installed {wanted.revision}. Changed {changed} files.", *wanted.gaps, *access])
 
 
 _RESUME = "To restore local tool files and hooks from the lock, run tug init --resume."
