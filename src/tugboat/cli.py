@@ -2466,6 +2466,11 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     refresh.add_argument("--save", dest="preview", action="store_false", help="save a resumable plan after previewing changes")
     accept = actions.add_parser("accept", help="confirm a completed private scan as a local baseline")
     accept.add_argument("id", metavar="RUN")
+    from tugboat import interview
+
+    interview.configure(actions.add_parser(
+        "interview", help="start without code: plan an app, product or organisation", allow_abbrev=False,
+        description="Start without code. Answers stay private and nothing becomes active guidance."))
     status = actions.add_parser("status", help="show accepted baselines and local progress")
     status.add_argument("--reminders", action="store_true", help="check accepted dependency records for changes and review dates")
     history = actions.add_parser("history", help="show merged bootstrap records and private attempt events")

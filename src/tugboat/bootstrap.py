@@ -761,6 +761,9 @@ def accept_private(repo: Path, ctx: dict, folder: Path, key: str) -> None:
 
 def run(args: argparse.Namespace) -> int:
     action = args.action
+    if action == "interview":  # works before there is a checkout
+        from tugboat import interview
+        return interview.run(args)
     if action == "team":
         from tugboat import bootstrap_team
         return bootstrap_team.run(args)
@@ -793,6 +796,9 @@ def run(args: argparse.Namespace) -> int:
             coordination.show_reviews(ctx)
     elif action in ("plan", "refresh"):
         plan_scan(repo, folder, ctx, args)
+        if action == "plan":
+            from tugboat import interview
+            interview.notice(repo)
     elif action == "export":
         from tugboat import bootstrap_proposals
         bootstrap_proposals.export(repo, ctx, folder, args)
