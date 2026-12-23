@@ -621,6 +621,9 @@ def completed(repo: Path, ctx: dict, folder: Path, key: str) -> tuple[dict, dict
 
 
 def run(args: argparse.Namespace) -> int:
+    if args.action == "team":
+        from tugboat import bootstrap_team
+        return bootstrap_team.run(args)
     repo = apprepo.find_app_repo(".")
     action = args.action
     if action == "classify":
