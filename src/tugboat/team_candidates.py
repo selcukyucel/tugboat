@@ -31,6 +31,7 @@ class Candidate:
     key: str
     files: dict[str, str]
     token: str
+    differs: tuple[str, ...] = ()  # compared applications that do it another way
 
 
 def _link(item, hit):
@@ -191,7 +192,8 @@ def build(spec, topic, apps, evidence, selected, intent, key, decision, verified
         _validate(files, role, apps, formats.rule_ids_named(content))
     destination = str(role) if role != Role.PROJECT else f"project {apps[0].repo}"
     token = source.digest([key, decision, destination, owner, files])[:24]
-    return Candidate(destination, owner, topic["key"], files, token)
+    differs = tuple(sorted({item.repo for item, hit in evidence if not item.brief and hit["variant"] != selected}))
+    return Candidate(destination, owner, topic["key"], files, token, differs)
 
 
 def stored(folder: Path, candidate: Candidate) -> Path | None:
@@ -223,11 +225,36 @@ def _store(folder, candidate):
     return path
 
 
+def _next_steps(ready):
+    """Tugboat submits nothing here, so say who receives each proposal and how."""
+    if not ready:
+        return
+    print("\nSubmit each proposal as its own pull request.")
+    for candidate in ready:
+        if candidate.destination == str(Role.TEAM):
+            step = "Copy its files into a branch of your Team repository."
+        elif candidate.destination == str(Role.ORGANISATION):
+            step = "Send its requests file. The parent requirement stays in force."
+        else:
+            step = (f"Copy its {apprepo.LOCAL_FOLDER} folder into a branch of that application. Without a Project there, "
+                    "also run tug layer new project --id NAME --preview, then --yes.")
+        print(f"  {candidate.destination} · {candidate.key} · ask {candidate.owner}. {step}")
+        if candidate.differs:
+            print(f"    {', '.join(candidate.differs)} do it differently. Check that the change fits them first.")
+    if any("rules/" in name for candidate in ready for name in candidate.files):
+        print("A proposed rule starts as an example and applies nowhere. To apply it, its owner sets "
+              "status: adopted in the pull request.")
+    if any(candidate.destination == str(Role.TEAM) for candidate in ready):
+        print("Before applications connect the Team, add an adopted policies/ai-use.md and approve coding tools in "
+              "permissions/ai-tools.json. Without them, coding tools cannot run discovery.")
+
+
 def review(folder, candidates, selected):
     requested = set(require_unique(selected, "proposals"))
     if requested - {c.token for c in candidates}:
         raise DataError("Unknown or stale proposal. Review the latest diffs.")
     failed = 0
+    ready = []
     for candidate in sorted(candidates, key=lambda c: (c.destination, c.owner, c.key)):
         print(f"\n{candidate.destination} · owner {candidate.owner} · {candidate.key}")
         for path, content in candidate.files.items():
@@ -243,6 +270,7 @@ def review(folder, candidates, selected):
         try:
             path = _store(folder, candidate)
             print(f"  Local proposal ready at {path}")
+            ready.append(candidate)
         except (DataError, OSError) as error:
             print(f"  Proposal failed · {error}")
             failed += 1
@@ -260,4 +288,5 @@ def review(folder, candidates, selected):
     if requested:
         print(f"{len(requested) - failed} ready · {failed} failed. Repeat the same selection to retry.")
     print("No branch, remote change, installation or activation. A layered Team does not enable signed publishing.")
+    _next_steps(ready)
     return int(bool(failed))

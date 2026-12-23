@@ -187,6 +187,9 @@ Core and Project need no remote. Git stores the lock separately on each branch.
 
 **Opt in.** Existing Team installations continue unchanged until you opt in.
 Use a test checkout first. Layered sync replaces managed files only after it validates the lock.
+With a Team installed, prefer `tug init --migrate --preview`. For the manual steps below, declare `team` in the
+configuration. `tug lock` refuses a new lock without it, because that lock would remove the Team's protections.
+`tug sync` also refuses a lock that has no configuration.
 A missing source or an invalid lock blocks guarded actions. Tugboat never substitutes a previous Team copy.
 
 1. Declare optional sources in `.tugboat/config.yaml`. Omit this file for Core alone.

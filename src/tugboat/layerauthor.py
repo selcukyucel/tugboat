@@ -177,6 +177,17 @@ def _team_evidence(repo: Path) -> str | None:
     return None
 
 
+def refuse_lock_over_team(repo: Path) -> None:
+    """A lock without the Team would replace the Team setup and drop its protections."""
+    if os.path.lexists(repo / apprepo.LOCK):
+        return
+    if apprepo.has_layered_config(repo) and layers.read_application(repo).team:
+        return  # The documented manual opt-in: the lock keeps the Team as a source.
+    if evidence := _team_evidence(repo):
+        raise DataError(f"{evidence} A lock without that Team would replace its setup and protections. Nothing was "
+                        "changed. Run tug init, then review tug init --migrate --preview.")
+
+
 def _folder(path: Path) -> Path:
     """Resolve the parents. The folder itself must not redirect writes elsewhere."""
     path = Path(os.path.abspath(path.expanduser()))

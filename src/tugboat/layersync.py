@@ -14,6 +14,7 @@ from pathlib import Path
 
 from tugboat import agentdefs, aitools, apprepo, codexhooks, configlock, formats, frontmatter
 from tugboat import hostfiles, observed, permissions, promptcontracts, reviewplan, settingsmerge, syncgate, team_repo
+from tugboat import teamcopy
 from tugboat.errors import DataError
 from tugboat.layers import Role
 from tugboat.strict_json import canonical_json, parse_json, pretty_json, read_json_file
@@ -376,7 +377,16 @@ def _apply(repo: Path, wanted: Plan, journal: Path, *, inputs: dict[str, bytes] 
     return len(changes)
 
 
+def _refuse_over_team(repo: Path) -> None:
+    """Migration and layered setup always write the configuration. A lock without it replaces a Team by mistake."""
+    if teamcopy.read_state(repo) and not os.path.lexists(repo / apprepo.CONFIG):
+        raise DataError(f"This checkout has a Team installation, and {apprepo.LOCK} has no {apprepo.CONFIG}. "
+                        "Syncing would remove the Team's protections, so nothing was changed. "
+                        f"Delete {apprepo.LOCK} to keep the Team setup.")
+
+
 def sync(repo: Path, *, online: bool, surface: str | None = None) -> str:
+    _refuse_over_team(repo)  # Before anything is recorded, so that a refusal leaves no trace.
     try:
         return _sync(repo, online=online, surface=surface)
     except (DataError, OSError) as error:

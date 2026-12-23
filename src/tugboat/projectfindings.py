@@ -145,6 +145,7 @@ def _review(repo, args):
         raise DataError("Finish the previous installation before importing findings.")
     if apprepo.trust_file(repo).is_symlink():
         raise DataError("Unsafe trust file.")
+    layerauthor.refuse_lock_over_team(repo)
     current, _ = layersync.active(repo)
     if not layers.read_application(repo).project:
         raise DataError("Create and install the Project first. Run tug init --layered --project NAME --preview.")

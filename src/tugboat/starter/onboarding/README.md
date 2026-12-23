@@ -2,7 +2,7 @@
 
 **[Join or resume this project](#join-or-resume-this-project)** · [Choose a setup](#choose-a-setup) · [Explore fictional CHECKOUT-42](#explore)
 
-[Project overview](../README.md) · Guide updated 22 December 2026
+[Project overview](../README.md) · Guide updated 23 December 2026
 
 You only need a browser to read the fictional CHECKOUT-42 example.
 You can try every activity without installing tools, signing in to a tracker or requesting permissions.
@@ -16,6 +16,7 @@ Bookmark an activity to return later.
 | Find a blocker | [Manager](#manager) |
 | Review a screen | [Designer](#designer) |
 | Change the app | [Developer](#developer) |
+| Create or improve guidance | [Create guidance](#create-guidance) |
 | Try a fictional checkout | [Explore](#explore) |
 
 ## Join or resume this project
@@ -162,6 +163,35 @@ If onboarding stops, run `tug init --resume` in the same app folder.
 Use `tug init --check` to see the next step without changing any files.
 
 [See the test plan](#qa) · [Choose another activity](#start-here)
+
+## Create guidance
+
+Guidance is what your team and coding tools should know before they change the app.
+Start from what you have. Every step previews first, and nothing becomes active by itself.
+
+| You have | First step | Full steps |
+| --- | --- | --- |
+| One application | Ask the coding tool to **bootstrap this repository and help me create its Project layer** | [Project guidance](https://github.com/selcukyucel/tugboat#create-project-guidance-from-findings) |
+| An idea and no code | Run `tug bootstrap interview` | [Start without code](https://github.com/selcukyucel/tugboat/blob/main/docs/bootstrap.md#start-without-code) |
+| Several applications of one product | Run `tug bootstrap team FILE` | [Compare applications](https://github.com/selcukyucel/tugboat/blob/main/docs/team-bootstrap.md) |
+| A standards document for many teams | Run `tug bootstrap organisation FILE` | [Organisation guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/organisation-bootstrap.md) |
+| Instructions that coding tools already read | Run `tug bootstrap import --path PATH` | [Import guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/bootstrap.md#import-existing-guidance) |
+
+Before you accept a finding, see who should own it.
+
+- Run `tug bootstrap classify RUN` for [a suggested owner and type](https://github.com/selcukyucel/tugboat/blob/main/docs/finding-routes.md).
+- Run `tug bootstrap report RUN` to [review every finding on one page](https://github.com/selcukyucel/tugboat/blob/main/docs/assessment-report.md).
+
+Then keep it useful.
+
+1. Run `tug bootstrap gaps` to [find missing and stale guidance](https://github.com/selcukyucel/tugboat/blob/main/docs/guidance-gaps.md).
+2. Run `tug bootstrap refresh` after a change to [reassess what it affects](https://github.com/selcukyucel/tugboat/blob/main/docs/bootstrap.md#reassess-a-change).
+3. Run `tug bootstrap promote FILE` to [share one resource](https://github.com/selcukyucel/tugboat/blob/main/docs/promotion.md) without breaking applications that pin it.
+
+A suggestion, an approved draft, a merged change and an installed version are different things.
+An owner approves each change in its own repository. This page grants no approval.
+
+[Choose another activity](#start-here)
 
 ## Explore
 

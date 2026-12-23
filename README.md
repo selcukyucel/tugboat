@@ -773,6 +773,25 @@ See [review findings on one page](docs/assessment-report.md) for counts, edits a
 
 Run `tug bootstrap gaps` to [find missing and stale guidance](docs/guidance-gaps.md) without changing anything.
 
+### Compare applications for a new Team
+
+1. List two or more application checkouts, one feature and its owners in a private input file.
+2. Run `tug bootstrap team ~/checkout.json`, then repeat with the printed `--confirm TOKEN`.
+3. Save each proposal you agree with, using `--propose TOKEN`, and submit it as its own pull request.
+
+Platform differences stay in each application's Project. Disagreements stay open until someone resolves them.
+See [compare one feature across applications](docs/team-bootstrap.md).
+
+### Import what coding tools already read
+
+Run `tug bootstrap import --path AGENTS.md` to review existing instructions, agents, skills and documents offline.
+Your original files stay. See [import existing guidance](docs/bootstrap.md#import-existing-guidance).
+
+### Check what a change affects
+
+Run `tug bootstrap refresh` to reassess only the findings that depend on changed code, documents or policy.
+See [reassess a change](docs/bootstrap.md#reassess-a-change).
+
 ### Build Organisation guidance from existing standards
 
 1. Create the layer with `tug layer new organisation` and push it to `main`.

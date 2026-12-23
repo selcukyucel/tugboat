@@ -5,8 +5,25 @@ The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current age
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 Ask **How does bootstrap work?** for help without a scan.
 
-For a new Team, [compare one feature across application repositories](team-bootstrap.md) in Terminal.
-For an Organisation, [build guidance from existing standards](organisation-bootstrap.md) in Terminal.
+## Choose where to start
+
+| You have | Command | Guide |
+| --- | --- | --- |
+| One application | Ask the coding agent, or `tug bootstrap plan` | [Private discovery](#private-discovery-before-team-setup) |
+| No code yet | `tug bootstrap interview` | [Start without code](#start-without-code) |
+| Instructions that coding tools already read | `tug bootstrap import` | [Import existing guidance](#import-existing-guidance) |
+| Several applications of one product | `tug bootstrap team FILE` | [Compare applications](team-bootstrap.md) |
+| Standards across teams | `tug bootstrap organisation FILE` | [Organisation guidance](organisation-bootstrap.md) |
+
+| You want to | Command | Guide |
+| --- | --- | --- |
+| Review many findings on one page | `tug bootstrap report` | [Assessment report](assessment-report.md) |
+| Reassess after a change | `tug bootstrap refresh` | [Reassess a change](#reassess-a-change) |
+| Find missing and stale guidance | `tug bootstrap gaps` | [Guidance gaps](guidance-gaps.md) |
+| Share one resource between applications | `tug bootstrap promote FILE` | [Promotion](promotion.md) |
+
+A suggestion, an approved draft, a merged change and an installed revision are different states.
+None of these commands approves a source or merges a change.
 
 ## Start without code
 

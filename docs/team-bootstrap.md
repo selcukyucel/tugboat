@@ -148,3 +148,45 @@ Each Team folder contains a layer manifest and the selected files. Project folde
 The command creates no Git branches or pull requests. Review the files before a separate repository change.
 Attaching a layered Team does not enable signed publishing.
 Team policy, coding tool approval and local hook trust remain separate.
+
+## Submit each proposal
+
+Tugboat creates no branch or pull request here. Submit each saved folder as its own pull request.
+
+A proposed rule has `status: example` and applies nowhere. When its owner agrees, set `status: adopted`
+in that pull request. The command names any compared application that does it differently. Check those first.
+Knowledge notes, skills and agents apply as soon as an application locks the merged revision.
+
+### Prepare a new Team repository
+
+1. Create an empty Team repository with a first commit on `main`, then clone it.
+2. On a branch, add `policies/ai-use.md` with `status: adopted` and the headings in the
+   [team contract](team-repo-contract.md).
+3. Add `permissions/ai-tools.json` with the coding tools you approve. Codex needs its own entry.
+4. Commit, push and open a pull request.
+
+Without an adopted AI use policy, coding tools cannot run discovery in connected applications.
+
+### A Team proposal
+
+Repeat these steps for each Team proposal folder.
+
+1. Create a branch from `main`.
+2. Copy the files of that one folder into it.
+3. Commit, push and open a pull request for the owner shown.
+
+Every folder holds the same manifest, so the pull requests can merge in any order.
+
+### A Project proposal
+
+1. Create a branch in the application that the proposal names.
+2. Copy the `.tugboat` folder of the proposal into it.
+3. If the application has no Project, run `tug layer new project --id NAME --preview`, then repeat with `--yes`.
+4. For an installed application, run `tug lock update`. Review the lock, then run `tug sync --offline`.
+5. Commit and open a pull request for the owner shown.
+
+### An exception request
+
+Send the `requests` file to the Organisation owner shown. The parent requirement stays in force until they change it.
+
+After a merge, an administrator [approves the commit](layered-setup.md) for each application.
