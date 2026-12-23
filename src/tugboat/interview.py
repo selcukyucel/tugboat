@@ -344,9 +344,11 @@ def setup_steps(record: dict) -> list[str]:
         return steps
     if scope == "product":
         return ["Run tug layer new team FOLDER --id NAME --format layered --preview for a new empty repository.",
-                "Add a Project in each application when it has its own commands."]
+                "Add a Project in each application when it has its own commands.",
+                "When two applications have code, compare one feature with tug bootstrap team FILE."]
     return ["Run tug layer new organisation FOLDER --id NAME --preview for a new empty repository.",
-            f"Plan each team later: tug bootstrap interview --name TEAM --scope product --from {name}"]
+            f"Plan each team later: tug bootstrap interview --name TEAM --scope product --from {name}",
+            "With existing applications or standards documents, assess them with tug bootstrap organisation FILE."]
 
 
 def show(record: dict) -> None:

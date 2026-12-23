@@ -96,6 +96,23 @@ class PlanTests(AuthoringFixture):
         self.assertIn("no Team installation to migrate", self.plan("--goal application --intent migrate --preview"))
         self.assertIn("Only --intent create", self.plan("--goal application --intent inspect --material code", False))
 
+    def test_each_goal_is_led_to_its_bootstrap_command(self):
+        cases = {
+            "application": ("tug bootstrap plan --path MODULE --preview", "tug bootstrap interview --scope app",
+                            "tug bootstrap import --path PATH"),
+            "product": ("tug bootstrap team FILE", "tug bootstrap interview --scope product",
+                        "tug bootstrap import --path PATH"),
+            "organisation": ("run tug bootstrap organisation FILE", "tug bootstrap interview --scope organisation"),
+        }
+        for goal, commands in cases.items():
+            with self.subTest(goal):
+                out = self.plan(f"--goal {goal} --material code --material documents --material interview --preview")
+                for command in commands:
+                    self.assertIn(command, out)
+                if goal == "organisation":
+                    self.assertNotIn("tug bootstrap plan", out)
+                    self.assertNotIn("tug bootstrap import", out)
+
     def test_changed_identity_commit_and_trust_withdraw_confirmation(self):
         self.plan("--goal product --material code --yes")
         (self.app / "Cart.swift").write_text("struct Cart { let id: Int }\n")

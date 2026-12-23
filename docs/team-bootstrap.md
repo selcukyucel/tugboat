@@ -148,3 +148,32 @@ Each Team folder contains a layer manifest and the selected files. Project folde
 The command creates no Git branches or pull requests. Review the files before a separate repository change.
 Attaching a layered Team does not enable signed publishing.
 Team policy, coding tool approval and local hook trust remain separate.
+
+## Submit each proposal
+
+Tugboat creates no branch or pull request here. Submit each saved folder yourself.
+
+### A Team proposal
+
+1. Create an empty Team repository with a first commit on `main`, then clone it.
+2. Create a branch and copy the files of the Team proposal folders into it. Every folder holds the same manifest.
+3. Add `policies/ai-use.md` with `status: adopted` and the headings in the [team contract](team-repo-contract.md).
+4. Add `permissions/ai-tools.json` with the coding tools you approve.
+5. Commit, push and open a pull request for the owner shown.
+
+Without an adopted AI use policy, coding tools cannot run discovery in connected applications.
+Codex also needs its own entry in the tool list.
+
+### A Project proposal
+
+1. Create a branch in the application that the proposal names.
+2. Copy the `.tugboat` folder of the proposal into it.
+3. If the application has no Project, run `tug layer new project --id NAME --preview`, then repeat with `--yes`.
+4. For an installed application, run `tug lock update`. Review the lock, then run `tug sync --offline`.
+5. Commit and open a pull request for the owner shown.
+
+### An exception request
+
+Send the `requests` file to the Organisation owner shown. The parent requirement stays in force until they change it.
+
+After a merge, an administrator [approves the commit](layered-setup.md) for each application.

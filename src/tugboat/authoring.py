@@ -214,11 +214,22 @@ def _governed(where: Place) -> bool:
 
 def _gather(choices: Choices, where: Place) -> list[Step]:
     steps = []
+    wide = "project" not in choices.sources
+    team = wide and "team" in choices.sources
+    organisation = choices.sources == ("organisation",)
+    scope = "organisation" if "organisation" in choices.sources else "product" if "team" in choices.sources else "app"
     for material in choices.materials:
         if material == "templates":
             continue  # The create step writes them.
         command, procedure = "", "authoring.md"
-        if material == "code":
+        if organisation and material in ("code", "documents"):
+            needs, procedure = ("Create and push the Organisation layer. Then run tug bootstrap organisation FILE with "
+                                "the applications and documents you choose."), PROCEDURES["organisation"]
+        elif team and material == "code":
+            needs, procedure = ("Run in Terminal with two or more application checkouts and a private input file."
+                                ), PROCEDURES["team"]
+            command = "tug bootstrap team FILE"
+        elif material == "code":
             procedure = "discovery.md"
             if _governed(where):
                 needs = "Ask your coding tool to bootstrap the module. It checks host access before reading."
@@ -231,6 +242,7 @@ def _gather(choices: Choices, where: Place) -> list[Step]:
                 command = "tug bootstrap import --path PATH"
         else:
             needs = "Say how you work. Mark what nobody has decided yet."
+            command = f"tug bootstrap interview --scope {scope}"
         steps.append(Step(f"gather-{material}", f"Collect from {MATERIALS[material].lower()}",
                           command=command, needs=needs, procedure=procedure))
     return steps

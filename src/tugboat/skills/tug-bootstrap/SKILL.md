@@ -1,6 +1,6 @@
 ---
 name: tug-bootstrap
-description: Use in a Tugboat checkout when the user says “bootstrap the project”, requests an onboarding guide to the app or a module, or asks to create, connect, review or migrate engineering guidance or an Organisation, Team or Project layer. Skip new app creation, environment setup, Bootstrap CSS, command help and reviews of individual changes.
+description: Use in a Tugboat checkout when the user says “bootstrap the project”, requests an onboarding guide to the app or a module, or asks to create, connect, review or migrate engineering guidance or an Organisation, Team or Project layer, or what guidance is missing, stale or affected by a change. Skip new app creation, environment setup, Bootstrap CSS, command help and reviews of individual changes.
 ---
 
 # Bootstrap a project and its guidance
@@ -15,6 +15,7 @@ Only a request for a guide starts discovery, or an authoring plan the user confi
 | Bootstrap the project, or a guide to the app or a module | [discovery](discovery.md), then [rendering](rendering.md) |
 | Explicitly create, connect, review or migrate guidance or a layer | [authoring](authoring.md) |
 | Share selected findings of a delivered guide | [team proposals](proposals.md) |
+| Find gaps or affected guidance, review many findings or share a resource between applications | [maintenance](maintenance.md) |
 
 A bare “Bootstrap the project” produces a private guide only. It never creates a layer or a plan.
 If the request could mean either a guide or a layer, ask one question before any command.
