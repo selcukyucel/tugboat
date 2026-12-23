@@ -5,6 +5,51 @@ The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current age
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 Ask **How does bootstrap work?** for help without a scan.
 
+## Start without code
+
+Use this when there is nothing to scan yet. It works before a checkout exists and needs no account.
+
+1. Run `tug bootstrap interview` in Terminal.
+2. Choose one application, a shared product or an organisation.
+3. Answer what you know. Type `unknown`, `skip`, `template`, `back` or `stop` at any question.
+4. Read the proposed resources, unanswered decisions, owners and next steps.
+5. Run `tug bootstrap interview handoff FOLDER` when the repository exists.
+6. After the first commit, run `tug bootstrap interview check` in that application.
+
+Stop at any point. The same command continues where you left off.
+Use `--name` to keep several interviews. A team interview can reuse shared answers of an organisation.
+
+~~~sh
+tug bootstrap interview --name acme --scope organisation
+tug bootstrap interview --name shop --scope product --from acme
+~~~
+
+Without a terminal, give each answer with `--answer QUESTION=VALUE`. The output names the next question.
+Add `--decided QUESTION=REFERENCE` to say what approved an answer. Tugboat does not verify that reference.
+Add `--deeper` for the optional questions.
+
+| Label | Meaning |
+| --- | --- |
+| `provisional choice` | Your answer. Nobody approved it yet |
+| `decided, not verified` | You named a reference for the decision |
+| `suggested example` | A template value. It stays a suggestion until you answer yourself |
+| `pending, no owner` | The proposal waits until someone is accountable |
+
+`check` compares platforms and iOS or Android interface choices with committed files.
+It finds web and backend code through common framework dependencies, so it can miss other frameworks.
+It also asks you to confirm an architecture choice and a test command, because code cannot verify them.
+Choose `keep`, `change` or `later` for each with `--resolve`. For a confirmation, change the choice with `--answer`.
+Code alone never changes the plan.
+
+An application interview run inside a checkout is linked to it. Elsewhere, use `handoff`.
+A linked interview with open choices adds a reminder to `tug bootstrap plan`.
+
+`tug bootstrap interview export` prints chosen answers with owners as findings for [classification](finding-routes.md).
+Suggestions and proposals without an owner are left out.
+
+Answers stay under `TUG_HOME/interviews/`. The interview writes no guidance or configuration and contacts nobody.
+Run `tug bootstrap interview discard` to delete one.
+
 ## Private discovery before Team setup
 
 The Terminal scanner supports Core alone and Core with Project, including checkouts without an origin remote.

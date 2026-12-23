@@ -622,6 +622,9 @@ def completed(repo: Path, ctx: dict, folder: Path, key: str) -> tuple[dict, dict
 
 def run(args: argparse.Namespace) -> int:
     action = args.action
+    if action == "interview":  # works before there is a checkout
+        from tugboat import interview
+        return interview.run(args)
     repo = apprepo.find_app_repo(".")
     if action == "import":
         from tugboat import bootstrap_import
@@ -646,7 +649,9 @@ def run(args: argparse.Namespace) -> int:
         if action == "history" and args.remote:
             coordination.show_reviews(ctx)
     elif action == "plan":
+        from tugboat import interview
         plan_scan(repo, folder, ctx, args)
+        interview.notice(repo)
     elif action == "export":
         from tugboat import bootstrap_proposals
         bootstrap_proposals.export(repo, ctx, folder, args)

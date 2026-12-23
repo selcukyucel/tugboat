@@ -596,6 +596,8 @@ def guided(start: str | os.PathLike[str] = ".", intents: tuple[str, ...] = tuple
                 return cancel(where)
             if action == "leave":
                 return 0
+        if not where.commit:
+            print("No code yet? Run tug bootstrap interview to start without code.")
         choices: dict = {}
         if saved:
             previous = saved[0]

@@ -2449,6 +2449,11 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     plan.add_argument("--history", default=20, type=int, help="first-parent commits to compare, 0–100")
     plan.add_argument("--model", help="optional team-approved local Ollama model ID")
     plan.add_argument("--preview", action="store_true", help="show the scan plan without writing files")
+    from tugboat import interview
+
+    interview.configure(actions.add_parser(
+        "interview", help="start without code: plan an app, product or organisation", allow_abbrev=False,
+        description="Start without code. Answers stay private and nothing becomes active guidance."))
     actions.add_parser("status", help="show accepted team baselines and local progress")
     history = actions.add_parser("history", help="show merged bootstrap records and private attempt events")
     history.add_argument("--remote", action="store_true", help="also check recent review outcomes using GitHub CLI")

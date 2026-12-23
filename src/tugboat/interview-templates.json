@@ -1,0 +1,9 @@
+{
+  "schema": "tug.interview-templates/1",
+  "version": "1.0.0",
+  "scopes": {
+    "app": {"release_review": "one"},
+    "product": {"release_review": "one"},
+    "organisation": {"release_review": "two"}
+  }
+}

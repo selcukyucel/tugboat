@@ -93,6 +93,8 @@ Keep generated files and unsigned [local task records](docs/layered-setup.md#wor
 See [setup modes, source approvals, migration and rollback](docs/layered-setup.md) for the complete workflow.
 Run the [offline release demonstration](docs/configuration-evidence.md#reproduce-the-rollout-offline) to check all four scenarios.
 
+No code yet? Run `tug bootstrap interview` to [plan from a short interview](docs/bootstrap.md#start-without-code).
+
 To write your own standards, run `tug author` to [plan the guidance](docs/layered-setup.md#plan-your-guidance).
 
 Already using Core? Run `tug setup layers` to [add guidance to this checkout](docs/layered-setup.md#change-guidance-in-an-existing-checkout).
@@ -669,6 +671,8 @@ Maintainers review each issue, ask follow-up questions, apply labels, and link a
 Exit codes: `0` success, `1` error, `2` usage error (agent tools read `2` from a hook as "deny"), `3` command not built yet.
 
 ## Bootstrap an app
+
+For an empty repository or a new product, [start without code](docs/bootstrap.md#start-without-code).
 
 ### Ask the coding agent in chat
 
