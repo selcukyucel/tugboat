@@ -63,20 +63,20 @@
     },
     {
       "id": "tug-bootstrap",
-      "version": 3,
+      "version": 4,
       "intent": "explain-project",
-      "trigger": "Explain an existing app or module",
-      "exclude": "Bootstrap questions, project creation or dependency installation",
+      "trigger": "Explain an existing app or module, or author engineering guidance on explicit request",
+      "exclude": "Bootstrap questions, new app creation or dependency installation",
       "preconditions": "Require current tug guide-access JSON eligibility for the host before reading source. Check source, model and MCP policy separately.",
-      "inputs": "App checkout and requested scope",
-      "procedure": "Pin scope and revision. Trace success and failure. Render one inventory.",
+      "inputs": "Checkout, requested scope and any saved authoring plan",
+      "procedure": "Route to the guide or authoring procedure. For a guide, pin scope, trace success and failure and render one inventory.",
       "delegation": "No independent role required by this skill.",
       "handoffs": [],
-      "validation": "Reconcile partial coverage and safe local outputs. Require a separate proposal request.",
-      "output": "App guide with evidence",
+      "validation": "Reconcile partial coverage and safe local outputs. Require a confirmed preview before writes and a separate proposal request.",
+      "output": "App guide with evidence, or an authoring plan and previewed files",
       "recovery": "Report unreadable modules",
       "exit": "Report the result and any limitations.",
-      "next_event": "Return the guide"
+      "next_event": "Return the guide or the next plan step"
     },
     {
       "id": "tug-bug-learning",

@@ -172,8 +172,14 @@ def choose(start: str | os.PathLike[str], team: str | None, *, installed: bool =
         default = "check"
     if installed:
         options.append(("layers", "Review guidance sources and migration (tug setup layers)"))
+    options.append(("create-guidance", "Create engineering guidance"))
+    options.append(("review-guidance", "Review existing guidance"))
     question = "What do you want to do?" if installed else "What do you want to do first?"
     activity = prompts.one(question, options, default=default)
+    if activity in ("create-guidance", "review-guidance"):
+        from tugboat import authoring
+        intents = ("create",) if activity == "create-guidance" else ("inspect", "connect", "migrate")
+        return authoring.guided(start, intents)
     if activity == "layers":
         from tugboat import layersetup
         return layersetup.run(start)

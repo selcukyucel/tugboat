@@ -193,6 +193,7 @@ def route(start: str | os.PathLike[str] = ".") -> int | None:
             mode = _inspect(repo)
             if mode == "layered":
                 print("To add or change guidance, run tug init --layers or tug setup layers.")
+                print("To create or review guidance, run tug author.")
                 return _layered(repo)
         except (OSError, UnicodeError) as error:
             raise DataError(f"Cannot inspect local setup. {error}") from error

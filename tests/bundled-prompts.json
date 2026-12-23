@@ -77,17 +77,21 @@
       "assets": {
         "assets/report.md": "a6d07a8a7c76b1ebf20901a8181933c02d7a4a1ba476a48bcc36750b61f3651c",
         "assets/review.html": "83f9b1d32ef4474d7b430295f6afecfcc8ff056a1ea95b4fd3a727cf72f65bc9",
+        "authoring.md": "202b973bece8e4d26a17ac6118a4439475eff9e1b6d8296dc55ed294e619fde3",
         "discovery.md": "8a8d000857b5a43f2539059e1dd8da9501cbbac72ed214007bd6f6bfe51c5879",
+        "organisation.md": "6cf278951d36c3714699f0c0b87ddf55ecda8a03f0e69811e0a12d0f31d3f0e7",
+        "project.md": "b41b9346bf53dda7aa54aa4ef04b9bc1890f87035926697822fc853927cb80aa",
         "proposals.md": "c393acc769d5f6f2ed6996ed407d26833b51694e59823cb50e09e38f710dbc29",
-        "rendering.md": "76f3229cc73c52dada0a6be6845f93bbcf012a4f38a843493922b24a025a39ca"
+        "rendering.md": "76f3229cc73c52dada0a6be6845f93bbcf012a4f38a843493922b24a025a39ca",
+        "team.md": "40fbb9482f142efbd03a53977d12d1f0b57d306569fde39177f6eb24dad813a6"
       },
       "contract": {
         "handoffs": [],
-        "sha256": "08e1a15d57491e3a2d585df0652837e5b81385b8b1422e4284f4913ad16ca81f",
-        "version": 3
+        "sha256": "7db4b77dd2aded938745ae8891671001bf3df939959cb4d5ea70ef04eb7ea274",
+        "version": 4
       },
       "kind": "skill",
-      "sha256": "b6a623296e062c2e1d63595bf7775c7b65de41ee2eed65f002e7650d782f5523",
+      "sha256": "01ec653c051eba0cd323e536032b2f1376498cdc33d1eaf057eae809fc0be280",
       "source": "skills/tug-bootstrap/SKILL.md"
     },
     "tug-bug-learning": {
