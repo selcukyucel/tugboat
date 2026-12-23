@@ -751,6 +751,16 @@ Run `tug bootstrap classify RUN` to see a suggested resource type, owning layer 
 The command shows contrary evidence, the closest existing resource and any doubt. It changes no layer.
 See [route findings to an owner](docs/finding-routes.md) for corrections, conflicts and findings from documents.
 
+### Review many findings on one page
+
+1. Run `tug bootstrap report RUN` and open the printed file in a browser.
+2. Filter the findings, compare the text and record your choices. Then download them.
+3. Run `tug bootstrap apply-review RUN --review tugboat-review.json` to check them.
+4. To save, repeat with the printed `--confirm DIGEST`.
+
+Add `--findings ../findings.json` to both commands for findings from a file. The page works offline and changes no layer.
+See [review findings on one page](docs/assessment-report.md) for counts, edits and refused choices.
+
 ### Team review
 
 Use Tugboat 0.75.0 or later to share selected findings after preview.
