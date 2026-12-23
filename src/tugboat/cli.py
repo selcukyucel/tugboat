@@ -2395,7 +2395,11 @@ def _proposal(args: argparse.Namespace) -> int:
 
 
 def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
+    from tugboat import bootstrap_import
+
     actions = parser.add_subparsers(dest="action", required=True, metavar="<action>")
+    bootstrap_import.configure(actions.add_parser("import", help="review selected existing guidance and documents offline"))
+
     team = actions.add_parser("team", help="compare a feature across local repositories for a new layered Team")
     team.add_argument("spec", type=Path, metavar="FILE", help="private tug.team-bootstrap/1 comparison")
     team.add_argument("--confirm", metavar="PLAN", help="authorise the exact offline workload shown by the preview")
@@ -2423,7 +2427,8 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     classify.add_argument("--findings", type=Path, metavar="FILE", help="findings as tug.findings/1 JSON")
     classify.add_argument("--finding", metavar="KEY", help="show or choose one finding")
     classify.add_argument("--json", action="store_true", help="print the recommendations as JSON")
-    classify.add_argument("--choice", choices=("accept", "decline", "defer"), help="save a private choice for --finding")
+    classify.add_argument("--choice", choices=("accept", "decline", "defer", "investigate"),
+                          help="save a private choice for --finding")
     classify.add_argument("--rationale", help="why, for the saved choice")
     classify.add_argument("--type", choices=("knowledge", "decision", "rule", "requirement", "command", "agent", "skill"),
                           help="correct the resource type")
@@ -2431,6 +2436,23 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     classify.add_argument("--owner", help="correct the accountable owner")
     classify.add_argument("--destination", help="correct the file an accepted change would edit")
     classify.add_argument("--store", type=Path, help="private proposal record file, if not the default")
+
+    report = actions.add_parser(
+        "report", help="write an offline page to review every finding in one place",
+        description="Write one self-contained HTML page from a completed run, a findings file, or both. "
+        "The page loads nothing from the network. Choices made there are saved only by apply-review.")
+    apply = actions.add_parser(
+        "apply-review", help="check the choices exported from the report, then save them",
+        description="Recheck every exported choice and preview it. Nothing is saved without --confirm.")
+    for action in (report, apply):
+        action.add_argument("id", metavar="RUN", nargs="?", help="a completed run")
+        action.add_argument("--findings", type=Path, metavar="FILE", help="findings as tug.findings/1 JSON")
+        action.add_argument("--store", type=Path, help="private proposal record file, if not the default")
+    output = report.add_mutually_exclusive_group()
+    output.add_argument("--output", type=Path, metavar="FILE", help="where to write the page, outside the checkout")
+    output.add_argument("--json", action="store_true", help="print the assessment as JSON and write nothing")
+    apply.add_argument("--review", type=Path, metavar="FILE", required=True, help="choices exported from the report")
+    apply.add_argument("--confirm", metavar="DIGEST", help="save the previewed choices")
 
     plan = actions.add_parser("plan", help="inspect the committed tree and save a local plan")
     plan.add_argument("--commit", default="HEAD", help="HEAD or a local Git commit hash")

@@ -169,8 +169,8 @@ def save(path, state):
         if os.path.exists(name):
             os.unlink(name)
 
-def default_store():
-    return paths.tug_home() / 'proposal-review' / digest(str(Path.cwd().resolve()))[:24] / 'review.json'
+def default_store(root=None):
+    return paths.tug_home() / 'proposal-review' / digest(str((root or Path.cwd()).resolve()))[:24] / 'review.json'
 
 def private_store(path):
     path = path.absolute()

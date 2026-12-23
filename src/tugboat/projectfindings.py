@@ -9,6 +9,7 @@ from pathlib import Path
 
 from tugboat import apprepo, bootstrap_classify, bootstrap_source, configlock, finding_routes as routes
 from tugboat import formats, frontmatter, layerauthor, layerinit, layers, layersync, syncgate
+from tugboat import import_sources
 from tugboat.errors import DataError
 from tugboat.strict_json import pretty_json, read_json_file, read_text_file
 from tugboat.validate import validate_relative_path, validate_slug
@@ -37,7 +38,9 @@ def _verify(repo, finding):
     for evidence in finding.evidence:
         path = repo / evidence.path
         source = evidence.path.removeprefix(".github/workflows/")
-        if (not bootstrap_source.clean_path(source) or path.resolve() != path or not path.is_file()
+        eligible = bootstrap_source.clean_path(source) or (
+            not finding.command and import_sources.eligible_evidence(repo, evidence.path))
+        if (not eligible or path.resolve() != path or not path.is_file()
                 or not bootstrap_classify._verified(repo, evidence)):
             raise DataError(f"{finding.key}: unavailable or stale evidence at {evidence.path}.")
         text = read_text_file(path, max_bytes=bootstrap_classify.MAX_INPUT)

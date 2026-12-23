@@ -22,7 +22,7 @@ NOTE = {"title": "Cart totals", "owner": "cart-owner", "repo": "acme/shop-ios", 
         "last_verified": "2026-01-01"}
 
 
-class LayeredTests(InitFixture):
+class LayeredFixture(InitFixture):
     """A connected Organisation, Team and Project, with one mandatory requirement."""
 
     def setUp(self):
@@ -74,6 +74,8 @@ class LayeredTests(InitFixture):
     def snapshot(self):
         return {str(p): p.read_bytes() for p in self.base.rglob("*") if p.is_file() and ".git" not in p.parts}
 
+
+class LayeredTests(LayeredFixture):
     def test_labelled_findings(self):
         self.connect()
         self.save(*(self.finding(cites=case["cites"], **case["finding"]) for case in LABELS))

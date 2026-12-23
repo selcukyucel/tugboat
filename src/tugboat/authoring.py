@@ -226,7 +226,9 @@ def _gather(choices: Choices, where: Place) -> list[Step]:
                 needs = "Run in Terminal, or ask your coding tool to bootstrap the module."
                 command = "tug bootstrap plan --path MODULE --preview"
         elif material == "documents":
-            needs = "Name the documents. Keep only what you agree for the files you create."
+            needs = "Name the files you want to review. Run the command in Terminal from the application checkout."
+            if where.app:
+                command = "tug bootstrap import --path PATH"
         else:
             needs = "Say how you work. Mark what nobody has decided yet."
         steps.append(Step(f"gather-{material}", f"Collect from {MATERIALS[material].lower()}",

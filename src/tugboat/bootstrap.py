@@ -621,14 +621,23 @@ def completed(repo: Path, ctx: dict, folder: Path, key: str) -> tuple[dict, dict
 
 
 def run(args: argparse.Namespace) -> int:
-    if args.action == "team":
+    action = args.action
+    if action == "team":
         from tugboat import bootstrap_team
         return bootstrap_team.run(args)
     repo = apprepo.find_app_repo(".")
-    action = args.action
+    if action == "import":
+        from tugboat import bootstrap_import
+        return bootstrap_import.run(repo, args)
     if action == "classify":
         from tugboat import bootstrap_classify
         return bootstrap_classify.run(repo, args)
+    if action == "report":
+        from tugboat import assessment
+        return assessment.run(repo, args)
+    if action == "apply-review":
+        from tugboat import assessment_review
+        return assessment_review.run(repo, args)
     ctx = identify(repo)
     if ctx.get("local") and (action in ("review", "propose", "export") or (action == "history" and args.remote)):
         raise DataError("Private drafts cannot use Team review, export, remote history or publication. Inspect them with tug bootstrap preview.")

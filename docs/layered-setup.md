@@ -266,7 +266,8 @@ The plan asks for a goal and suggests its sources with a reason for each. You ca
 
 Choose to create, connect, inspect or migrate. To create, choose code, documents, interview answers, starter files or several.
 Code needs an application checkout with a commit.
-Documents and answers have no import command. You or your coding tool copy what you agree into the files.
+Use [Bootstrap import](bootstrap.md#import-existing-guidance) to review selected documents from an application checkout.
+Review interview answers before you reuse them as guidance.
 
 ```console
 $ tug author plan --goal application --preview

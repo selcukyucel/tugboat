@@ -12,6 +12,7 @@ import os
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
+from typing import NamedTuple
 
 from tugboat import (
     apprepo,
@@ -40,8 +41,9 @@ from tugboat.validate import utc_now
 FILE = "routes.json"
 MAX_INPUT = 1024 * 1024
 MAX_SHOWN = 5
-CHOICES = ("accept", "decline", "defer")
-_STATES = {"accept": "accepted", "decline": "declined", "defer": "deferred by the reviewer"}
+CHOICES = ("accept", "decline", "defer", "investigate")
+_STATES = {"accept": "accepted", "decline": "declined", "defer": "deferred by the reviewer",
+           "investigate": "further investigation requested"}
 
 
 # --------------------------------------------------------------- resources
@@ -67,7 +69,7 @@ def _resource(definition: resolution.Definition) -> routes.Resource:
         item.kind, item.id, role, state, definition.path, title=fields.get("title") or fields.get("description", ""),
         category=str(item.category), paths=tuple(fields.get("paths", ())), owner=fields.get("owner"),
         command=item.command, enabled=item.enabled, tools=item.tools, digests=frozenset(digests), file=file,
-        scope=item.scope.lower() if item.kind in ("knowledge", "decision") else "all")
+        scope=item.scope.lower() if item.kind in ("knowledge", "decision") else "all", body=body or "")
 
 
 def _team_layer(repo: Path, state: dict) -> layers.Layer:
@@ -264,6 +266,11 @@ def _saved(folder: Path) -> dict:
     return bootstrap.load(path)["choices"] if path.exists() or path.is_symlink() else {}
 
 
+def own_context(ctx: routes.Context, proposals: list[tuple[str, routes.Resource]], key: str) -> routes.Context:
+    """A finding must not match the proposal that was exported from it."""
+    return replace(ctx, resources=ctx.resources + tuple(r for other, r in proposals if other != key))
+
+
 def _identity(finding: routes.Finding) -> str:
     """Scan and file findings can share a short key. Their origin keeps choices apart."""
     return ("scan:" if finding.resource else "file:") + finding.key
@@ -274,8 +281,7 @@ def judge(found: list[routes.Finding], ctx: routes.Context, saved: dict,
     """Recommend, apply the choices that still match, then compare the findings with each other."""
     results, states = [], {}
     for finding in found:
-        # A finding must not match the proposal that was exported from it.
-        own = replace(ctx, resources=ctx.resources + tuple(r for key, r in proposals if key != finding.key))
+        own = own_context(ctx, proposals, finding.key)
         fresh = routes.recommend(finding, own)
         choice = saved.get(_identity(finding))
         states[finding.key] = ""
@@ -310,7 +316,7 @@ def _choose(repo: Path, folder: Path, args: argparse.Namespace, found: list[rout
                                   or source.sensitive(value)):
             raise DataError("Use a short plain owner and rationale without contact details or secrets.")
     _, states = judge(found, ctx, saved, proposals)
-    own = replace(ctx, resources=ctx.resources + tuple(r for key, r in proposals if key != finding.key))
+    own = own_context(ctx, proposals, finding.key)
     fresh = routes.recommend(finding, own)
     previous = saved.get(_identity(finding))
     if previous and states[finding.key] != "changed" and args.choice != "decline":
@@ -400,18 +406,28 @@ def _record(result: routes.Recommendation, state: str) -> dict:
         conflicts=[dict(sources=[c.first, c.second], reason=c.reason) for c in result.conflicts])
 
 
-def run(repo: Path, args: argparse.Namespace) -> int:
+class Scan(NamedTuple):
+    plan: dict
+    run: dict
+    files: list[dict]
+
+
+class Gathered(NamedTuple):
+    context: routes.Context
+    problems: list[str]
+    findings: list[routes.Finding]
+    proposals: list[tuple[str, routes.Resource]]
+    scan: Scan | None
+
+
+def gather(repo: Path, args: argparse.Namespace) -> Gathered:
+    """Read the findings and everything they are compared with. Writes nothing."""
     from tugboat import bootstrap
 
     if not args.id and not args.findings:
         raise DataError("Name a completed run, a findings file with --findings, or both.")
-    corrected = [name for name in ("type", "layer", "owner", "destination") if getattr(args, name)]
-    if args.choice and not (args.finding and args.rationale):
-        raise DataError("A choice needs --finding and --rationale.")
-    if not args.choice and (corrected or args.rationale):
-        raise DataError("Add --choice accept or --choice defer to save a correction.")
     ctx, problems = context(repo)
-    found = []
+    found, scan = [], None
     if args.id:
         session = bootstrap.identify(repo)
         if not session["current"]:
@@ -422,15 +438,34 @@ def run(repo: Path, args: argparse.Namespace) -> int:
         if guide["problems"]:
             raise DataError("Resolve team guidance errors before classification.")
         found += scanned(plan, attempt, files, history, guide, ctx.app)
+        scan = Scan(plan, attempt, files)
     if args.findings:
         found += load(repo, args.findings, ctx.app)
     if len({f.key for f in found}) != len(found):
         raise DataError("The run and the findings file use the same key. Rename the finding in the file.")
+    return Gathered(ctx, problems, found, _proposals(proposal_review.peek(args.store), ctx.app), scan)
+
+
+def choices_folder(repo: Path, *, create: bool) -> Path:
+    """Where this checkout keeps its private review choices."""
+    from tugboat import bootstrap
+
+    owner = dict(local=True, checkout=str(repo.resolve()), actor=f"local-{os.getuid()}")
+    return bootstrap.private_folder(repo, owner, create=create)
+
+
+def run(repo: Path, args: argparse.Namespace) -> int:
+    from tugboat import bootstrap
+
+    corrected = [name for name in ("type", "layer", "owner", "destination") if getattr(args, name)]
+    if args.choice and not (args.finding and args.rationale):
+        raise DataError("A choice needs --finding and --rationale.")
+    if not args.choice and (corrected or args.rationale):
+        raise DataError("Add --choice accept or --choice defer to save a correction.")
+    ctx, problems, found, proposals, _ = gather(repo, args)
     if args.finding and args.finding not in {f.key for f in found}:
         raise DataError("Unknown finding. Run the command without --finding to list the findings.")
-    proposals = _proposals(proposal_review.peek(args.store), ctx.app)
-    owner = dict(local=True, checkout=str(repo.resolve()), actor=f"local-{os.getuid()}")
-    folder = bootstrap.private_folder(repo, owner, create=bool(args.choice))
+    folder = choices_folder(repo, create=bool(args.choice))
     if args.choice:
         with bootstrap.scan_lock(folder) as locked:
             if not locked:
