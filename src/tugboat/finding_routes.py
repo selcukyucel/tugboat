@@ -298,14 +298,24 @@ def parse_finding(value: object, app: str) -> Finding:
     )
 
 
-def parse(data: object, app: str) -> list[Finding]:
+def finding_rows(data: object) -> dict[str, Mapping]:
+    """Check the envelope and key uniqueness before selecting any finding payloads."""
     document = require_object(data, "findings")
     require_exact_fields(document, required=frozenset({"schema", "findings"}), label="findings")
     if document["schema"] != SCHEMA:
         raise DataError(f"Use the findings schema {SCHEMA}.")
-    found = [parse_finding(item, app) for item in require_list(document["findings"], "findings", maximum=MAX_FINDINGS)]
-    require_unique([item.key for item in found], "findings")
-    return found
+    rows = {}
+    for item in require_list(document["findings"], "findings", maximum=MAX_FINDINGS):
+        row = require_object(item, "finding")
+        key = validate_slug(row.get("key"), "finding key", 80)
+        if key in rows:
+            raise DataError(f"findings lists '{key}' more than once")
+        rows[key] = row
+    return rows
+
+
+def parse(data: object, app: str) -> list[Finding]:
+    return [parse_finding(row, app) for row in finding_rows(data).values()]
 
 
 # -------------------------------------------------------------- comparison

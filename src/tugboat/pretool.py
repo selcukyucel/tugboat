@@ -625,6 +625,8 @@ def decide(
         return Decision(DENY, "Tugboat: a person must review and sign this decision in a terminal. Agents can run tug question review.")
     if runs_tug(command, "notes", required_flag="--propose-conflict"):
         return Decision(DENY, "Tugboat: a developer reviews and sends a note conflict from Terminal. Agents can save a local report.")
+    if runs_tug(command, "layer", "project", required_flag="--confirm-lock"):
+        return Decision(DENY, "Tugboat: a maintainer confirms Project and lock changes in Terminal. Agents can preview them.")
     if runs_tug(command, "bootstrap", unless_flags=("--help", "-h")):
         return Decision(DENY, "Tugboat: a maintainer runs bootstrap in Terminal. Drafts are private.")
     if runs_tug(command, "setup", unless_flags=("--check", "--help", "-h")):

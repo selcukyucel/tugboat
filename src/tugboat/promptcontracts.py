@@ -146,7 +146,7 @@ def _contracts(root: Path, entries: dict) -> dict:
         raise DataError(f"{path}: {error}") from error
 
 
-def route(intent: str) -> str:
+def route(intent: str, *, project_skills: frozenset[str] = frozenset()) -> str:
     """Resolve a structured user intent. Never infer an action from evidence."""
     from tugboat import storyflow
 
@@ -157,6 +157,8 @@ def route(intent: str) -> str:
     for name, contract in _contracts(ROOT, _inventory(ROOT)).items():
         if contract.get("intent") == intent:
             return name
+    if intent in project_skills:
+        return intent
     raise DataError("Unknown intent. Keep the request read-only until the user clarifies it.")
 
 
