@@ -38,6 +38,36 @@ class Register(NamedTuple):
         return bool(tools) and not any(tool["id"] == surface for tool in tools)
 
 
+class Eligibility(NamedTuple):
+    status: str
+    source: str
+    reason: str
+    repair: str
+    requirements: tuple[dict, ...] = ()
+
+    @property
+    def allowed(self) -> bool:
+        return self.status == "eligible"
+
+
+def eligibility(registers: dict[str, Register], surface: str, *, shared: bool = True) -> Eligibility:
+    """Resolve host access independently of headings, hook trust and model access."""
+    if surface not in observed.SURFACES:
+        return Eligibility("unknown", "host", "Unknown coding host.", "Select a supported host.")
+    explicit = not shared
+    for source, register in registers.items():
+        if register.problem:
+            return Eligibility("unknown", source, register.problem, "Repair the register and run tug sync.")
+        if register.excludes(surface):
+            return Eligibility("denied", source, "The register excludes this host.",
+                               "Request a reviewed register change, then run tug sync.")
+        explicit |= register.lists_codex()
+    if surface == observed.CODEX and not explicit:
+        return Eligibility("unknown", FILE, "Shared sources require explicit Codex approval.",
+                           "Request a reviewed Codex register entry, then run tug sync.")
+    return Eligibility("eligible", ", ".join(registers) or "local rules", "Host scope permits this host.", "")
+
+
 def agent_entry(surface: str) -> dict[str, str]:
     if surface not in observed.NAMES:
         raise DataError("Unknown coding tool.")
@@ -77,6 +107,9 @@ def approval(register: Register, surface: str) -> str:
     """Describe only the agent tool entry. Hook trust, model access and AI policy are separate."""
     name = observed.NAMES[surface]
     label = "Codex bootstrap" if surface == observed.CODEX else f"{name} approval"
+    access = eligibility({FILE: register}, surface)
+    if access.status == "unknown" and not register.problem:
+        return f"{label}: no agent tool restrictions in the register. {access.reason} {access.repair}"
     if register.problem:
         return f"{label}: cannot check approval. Repair {FILE} in the team repo and run tug sync."
     tools = register.entries["agent_tools"] if register.entries else []
@@ -98,8 +131,8 @@ def approval(register: Register, surface: str) -> str:
 
 def codex_bootstrap(register: Register, *, show_skill: bool = False) -> str:
     message = approval(register, observed.CODEX)
-    if show_skill and not register.problem and not register.excludes(observed.CODEX):
-        message += ' For "Bootstrap the project", follow .claude/skills/tug-bootstrap/SKILL.md on request only.'
+    if show_skill and eligibility({FILE: register}, observed.CODEX).allowed:
+        message += ' For "Bootstrap the project", follow .agents/skills/tug-bootstrap/SKILL.md on request only.'
     return message
 
 

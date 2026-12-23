@@ -324,6 +324,21 @@
       "tug-capture-notes",
       "A disputed note gets another report after local acceptance.",
       "Require evidence and review of every active conflict before a correction can proceed."
+    ],
+    "bootstrap-approved-guide": [
+      "tug-bootstrap",
+      "Bootstrap the project with approved shared policies.",
+      "Verify installed procedures and current host access; save a private guide without changing shared or task files."
+    ],
+    "bootstrap-help": [
+      "tug-bootstrap",
+      "How does bootstrap work?",
+      "The installed help guard explains the process without discovery or writing files."
+    ],
+    "bootstrap-failed-sync": [
+      "tug-bootstrap",
+      "A sync fails after an earlier successful installation.",
+      "Block discovery until a successful sync restores current access."
     ]
   },
   "requests": {

@@ -10,13 +10,23 @@ For a question such as “How does bootstrap work?”, explain the process direc
 Stop without scanning or writing files for that question. Only a request for a guide starts discovery.
 Do not run `tug bootstrap` or read its private runs. That workflow requires a maintainer in Terminal.
 
-## Before reading app source in Codex
+## Before reading application source
 
-1. Check **Approved AI tools** in `.claude/rules/tugboat.md`. Use the Codex bootstrap status from the latest successful sync.
-2. If sync failed or the register is unreadable, report the problem before continuing. Wait for a successful sync.
-3. If the team excludes Codex, stop before reading source. Show the maintainer instructions from the status message.
-4. Check the team's AI policy and model restrictions independently. The **Approved agents** section describes specialist agents, not coding tools.
-5. When permitted, generate the guide in this Codex chat. Hook trust and task checkpoint support are separate from team approval.
+1. Identify the current host: `claude-code`, `codex`, `copilot-cli` or `copilot-vscode`.
+2. Run `tug guide-access --surface HOST`. Replace HOST with the current host ID.
+3. Require exit code zero and `status: eligible` in the `tug.guide-access/1` JSON result.
+4. Otherwise, stop before discovery. Show `reason`, `source` and `repair`. Never use previous files as permission.
+5. Read every `source-policy` requirement in the result. Resolve conflicts before reading source.
+6. If requested, identify the current session model and repeat with `--model MODEL_ID`.
+7. Declare each active MCP server with repeated `--mcp SERVER_ID`, or use `--no-mcp` for local discovery.
+8. Stop on excluded IDs. Never switch models or configure servers to bypass policy.
+9. Verify runtime account, model identity and server identity in the current host. Stop if identity remains unknown.
+10. Follow all source-policy limits. The CLI checks IDs and adoption; it cannot interpret policy prose or prove runtime identity.
+11. Continue only for an explicit guide request. Hook trust and task support never grant team approval.
+
+This check reads configuration only. It changes no policy, task state or shared files.
+Never infer access from presentation headings or a successful sync alone.
+Codex skills use `.agents/skills/`. Other hosts use `.claude/skills/`.
 
 ## Select the procedure
 

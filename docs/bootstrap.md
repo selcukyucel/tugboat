@@ -5,6 +5,42 @@ The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current age
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 Ask **How does bootstrap work?** for help without a scan.
 
+## Check chat access
+
+Before discovery, the skill runs `tug guide-access --surface HOST`.
+Host IDs are `claude-code`, `codex`, `copilot-cli` and `copilot-vscode`.
+The command returns `tug.guide-access/1` JSON without reading application source or writing task records.
+The check requires an adopted AI use policy for each shared source.
+It returns those policies as `source-policy` requirements. Read them and resolve conflicts before discovery.
+When a register restricts models, supply the current model ID with `--model MODEL_ID`.
+When a register restricts MCP servers, supply each active server with `--mcp SERVER_ID`.
+Use `--no-mcp` when discovery uses local tools only.
+The check intersects all registers. An unknown or excluded ID cannot pass.
+IDs describe the current session. They cannot prove runtime identity, account ownership, retention or policy compliance.
+The host must verify those conditions before source access.
+An `unknown` or `denied` result gives the affected source, reason and repair step.
+
+Layered checks verify frozen inputs, trust expiry and installed file hashes.
+Existing Team checks require a successful sync and matching generated files.
+An incomplete or failed sync blocks discovery, including when older generated files remain valid.
+Only a completed installation or successful sync clears that local failure record.
+Shared sources require explicit Codex approval. Local rules need no shared register.
+Local hook trust cannot grant team permission. Unavailable runtime controls remain unverified.
+Help questions do not run this check or start discovery.
+
+## Offline acceptance checks
+
+Run `PYTHONPATH=src:tests uv run python -m unittest test_guideaccess test_layersync test_aitools` from the Tugboat repository.
+These checks generate all eight optional-layer combinations and an existing Team installation.
+They exercise the four host IDs and the installed `.agents/skills/` and `.claude/skills/` procedures.
+They cover failed sync recovery, expired trust, changed approvals, conflicting registers and missing policy.
+They also check model and MCP restrictions, private guide output, and unchanged policy and task files.
+
+Run `uv run python tests/prompt_eval.py --workers` for the wider offline prompt evaluation.
+The Bootstrap cases replay approved guide output, inspect the installed help guard, and reject previous files after failed sync.
+These fixtures do not start installed coding hosts or measure live model behavior.
+Runtime identity, host trust and policy prose still require checks in the current host.
+
 ## Request a private guide
 
 1. Type **Bootstrap the Checkout module** to limit discovery to Checkout and its direct dependencies.
@@ -97,7 +133,7 @@ The app's `.tugboat/team/` folder is a read-only copy.
 2. Open a new Codex chat in that checkout.
 3. Type **Bootstrap the project**.
 
-If Codex cannot discover the skill, type **Read .claude/skills/tug-bootstrap/SKILL.md and bootstrap the project**.
+If Codex cannot discover the skill, type **Read .agents/skills/tug-bootstrap/SKILL.md and bootstrap the project**.
 Tugboat installs this skill in the app checkout. No global Codex skill or contract upgrade is required for the guide.
 The Terminal scanner has a separate workflow.
 

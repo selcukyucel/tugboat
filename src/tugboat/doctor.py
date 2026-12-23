@@ -520,6 +520,16 @@ def check_copy(repo: Path, address: TeamRepoAddress, state: dict[str, Any]) -> l
     return [Check(PASSED, f"The copy in `.tugboat/team/` holds revision {newest[:7]}, the newest this machine has fetched.")]
 
 
+def check_guide_access(repo: Path, surfaces=observed.SURFACES) -> list[Check]:
+    from tugboat import guideaccess
+    checks = []
+    for surface in surfaces:
+        access = guideaccess.check(repo, surface)
+        status = PASSED if access.allowed else ADVISORY if access.status == "denied" else UNTESTED
+        checks.append(Check(status, guideaccess.describe(access, surface), access.repair))
+    return checks
+
+
 def check_inventory(repo: Path, address: TeamRepoAddress) -> list[Check]:
     units, problems = hostfiles.desired_units(repo, address)
     expected = {path: data for unit in units for path, data in unit.files.items()}
@@ -528,7 +538,7 @@ def check_inventory(repo: Path, address: TeamRepoAddress) -> list[Check]:
     checks = [Check(FAILED, problem) for problem in problems]
     for surface, name in observed.NAMES.items():
         codex = surface == observed.CODEX
-        if register.problem or register.excludes(surface) or (codex and not register.lists_codex()):
+        if not aitools.eligibility({aitools.COPY_PATH: register}, surface).allowed:
             status = "unapproved" if register.excludes(surface) else "no explicit approval"
             checks.append(Check(ADVISORY, f"{name}: approval unverified." if register.problem else f"{name}: {status}."))
             continue
@@ -799,6 +809,7 @@ def run(start: str | os.PathLike[str] = ".") -> Report:
     checks += check_copy(repo, address, state)
     checks += check_host_files(repo)
     checks += check_inventory(repo, address)
+    checks += check_guide_access(repo)
     checks += check_hooks(repo)
     try:
         if codexhooks.installed(repo):

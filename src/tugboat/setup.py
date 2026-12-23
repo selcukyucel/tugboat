@@ -64,6 +64,8 @@ def report(repo: Path, surface: str, address: TeamRepoAddress) -> str:
     """Print the tool check and return the first step still needed."""
     from tugboat import doctor
 
+    from tugboat import guideaccess
+    print(guideaccess.describe(guideaccess.check(repo, surface), surface))
     name = observed.NAMES[surface]
     print(aitools.approval(aitools.load(repo), surface))
     _review_agents(repo, surface)
