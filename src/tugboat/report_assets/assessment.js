@@ -145,7 +145,7 @@ const core = (() => {
     const lines = [`Bootstrap assessment for ${data.app} · ${data.coverage.state} coverage`,
       Object.entries(found).map(([name, keys]) => `${name} ${keys.length}`).join(" · ")];
     for (const item of data.items) {
-      lines.push(`- ${item.key} · ${item.title} · ${item.type} in ${item.layer} · ${item.status} · ${choiceOf(item, drafts) || "no choice"}`);
+      lines.push(`- ${item.key} · ${item.shared_title} · ${item.type} in ${item.layer} · ${item.status} · ${choiceOf(item, drafts) || "no choice"}`);
     }
     return lines.join("\n");
   }
@@ -226,7 +226,7 @@ function start(data) {
     if (count) {
       countList.append(`${count}: `);
       found[count].forEach((key, index) => {
-        countList.append(index ? ", " : "", el("a", { href: "#item-" + key, onclick: () => open(key) }, key));
+        countList.append(index ? ", " : "", jump(key));
       });
       if (!found[count].length) countList.append("none");
     }
@@ -242,10 +242,17 @@ function start(data) {
   function open(key) {
     const card = cards.get(key);
     if (!card) return;
+    if (card.node.hidden) {
+      clearFilters();
+      announce(`Cleared the filters to show ${key}.`);
+    }
     card.details.open = true;
     card.fill();
     card.summary.focus();
   }
+
+  // Fragment navigation would take the focus away from the finding, so the link only calls open.
+  const jump = (key) => el("a", { href: "#item-" + key, onclick: (event) => { event.preventDefault(); open(key); } }, key);
 
   function badges(item) {
     const choice = core.choiceOf(item, drafts);
@@ -280,7 +287,7 @@ function start(data) {
       listOf("Open questions", item.questions),
       listOf("Conflicts", item.conflicts.map((c) => `${c.sources.join(" and ")}: ${c.reason}`)),
       listOf("Depends on", item.dependencies.map((d) => `${d.name}: ${d.state}${d.findings.length ? " · findings " + d.findings.join(", ") : ""}`)),
-      item.blocked_by.length ? [el("h4", {}, "Waits for"), el("p", {}, item.blocked_by.map((key, index) => [index ? ", " : "", el("a", { href: "#item-" + key, onclick: () => open(key) }, key)]))] : [],
+      item.blocked_by.length ? [el("h4", {}, "Waits for"), el("p", {}, item.blocked_by.flatMap((key, index) => [index ? ", " : "", jump(key)]))] : [],
       listOf("Permissions", item.permissions),
       el("h4", {}, "Lock"), el("p", {}, item.lock),
     ];
@@ -367,16 +374,14 @@ function start(data) {
     controls.push(field(name[0].toUpperCase() + name.slice(1),
       select([["", "All"], ...[...found].sort().map((value) => [value, value])], "", (event) => { filters[name] = event.target.value; update(); })));
   }
-  controls.push(el("button", {
-    type: "button",
-    onclick: () => {
-      for (const name of Object.keys(filters)) delete filters[name];
-      for (const control of filterRow.querySelectorAll("input, select")) control.value = "";
-      count = "";
-      update();
-    },
-  }, "Clear filters"));
+  controls.push(el("button", { type: "button", onclick: () => clearFilters() }, "Clear filters"));
   const filterRow = el("div", { className: "row" }, controls);
+  function clearFilters() {
+    for (const name of Object.keys(filters)) delete filters[name];
+    for (const control of filterRow.querySelectorAll("input, select")) control.value = "";
+    count = "";
+    update();
+  }
 
   let bulkChoice = "defer";
   const bulkRationale = el("input", { maxLength: 300 });
@@ -420,13 +425,13 @@ function start(data) {
   const exportNow = (download) => {
     const { review, missing, unchosen } = core.exportReview(data, drafts);
     if (unchosen.length) {
-      announce("Choose a decision for the findings you changed: " + unchosen.join(", "));
       open(unchosen[0]);
+      announce("Choose a decision for the findings you changed: " + unchosen.join(", "));
       return;
     }
     if (missing.length) {
-      announce("Add a rationale to: " + missing.join(", "));
       open(missing[0]);
+      announce("Add a rationale to: " + missing.join(", "));
       return;
     }
     if (!review.decisions.length) return announce("Make a choice first.");
