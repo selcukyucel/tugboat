@@ -13,7 +13,7 @@ from test_init import FIRST, TEAM
 from test_publish import PublishCase
 from test_records import CLAIM
 from tugboat import hook, paths, publish
-from tugboat import apprepo, hostfiles, layers, layersync, locksource, observed, team_repo, teamcopy
+from tugboat import apprepo, hostfiles, layers, layersync, localtasks, locksource, observed, team_repo, teamcopy
 from tugboat.gitrun import git
 
 
@@ -100,7 +100,9 @@ class InitTests(InitFixture):
         team = self.repo("product", "team")
         org = self.repo("standards", "organisation")
         self.cmd("init --solo --platform ios --project shop --yes")
+        solo = json.loads(self.cmd("explain --json"))["locked"]
         self.cmd("task start WORK-2")
+        start = localtasks._events(self.app)[0]
         self.approve(team=team)
         before = self.config.read_bytes(), self.lock.read_bytes()
         attach = "init --layered --team-repo https://github.com/acme/product"
@@ -110,6 +112,13 @@ class InitTests(InitFixture):
         self.approve(team=team, organisation=org)
         self.cmd("init --organisation https://github.com/acme/standards --yes")
         self.assertEqual(json.loads(self.config.read_text())["project"]["id"], "shop")
+        self.assertEqual(localtasks._events(self.app), [start])
+        history = json.loads(self.cmd(f"explain --task WORK-2 --run {start['id']} --json"))
+        self.assertEqual(history["recorded"], solo)
+        self.assertEqual(set(history["current"]["revisions"]), {"team", "organisation"})
+        self.cmd("task release WORK-2 --reason pause --next review")
+        self.cmd("task resume WORK-2")
+        self.assertEqual([event["action"] for event in localtasks._events(self.app)], ["start", "release", "resume"])
         self.assertIn("WORK-2", self.cmd("task report"))
         self.cmd("init --detach organisation --yes", False)
         self.config.unlink()
