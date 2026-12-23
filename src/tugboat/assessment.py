@@ -202,6 +202,14 @@ def _scrub(value, places: list[tuple[str, str]]):
     return value
 
 
+def machine_places(repo: Path) -> list[tuple[str, str]]:
+    """The folders of this machine and the placeholders that replace them, longest first."""
+    return sorted({(str(folder), shown) for folder, shown in (
+        (repo.resolve(), "<checkout>"), (repo.absolute(), "<checkout>"),
+        (paths.tug_home().resolve(), "<tugboat home>"), (paths.tug_home().absolute(), "<tugboat home>"),
+        (Path.home(), "~")) if len(str(folder)) > 1}, key=lambda place: -len(place[0]))
+
+
 def build(repo: Path, gathered: classify.Gathered, saved: dict, *, supplied: bool) -> dict:
     """The `tug.assessment/1` data. The same inputs always give the same ID."""
     context, problems, findings, proposals, scan = gathered
@@ -220,11 +228,7 @@ def build(repo: Path, gathered: classify.Gathered, saved: dict, *, supplied: boo
         schema=SCHEMA, app=context.app, platform=context.platform, revision=source.revision(repo, "HEAD"),
         run=scan.run["id"] if scan else None, layers=sorted(context.connected, key=routes.RANK.get), lock=lock,
         coverage=_coverage(scan, items, supplied), problems=problems, counts=counts(items), items=items)
-    places = sorted({(str(folder), shown) for folder, shown in (
-        (repo.resolve(), "<checkout>"), (repo.absolute(), "<checkout>"),
-        (paths.tug_home().resolve(), "<tugboat home>"), (paths.tug_home().absolute(), "<tugboat home>"),
-        (Path.home(), "~")) if len(str(folder)) > 1}, key=lambda place: -len(place[0]))
-    data = _scrub(data, places)
+    data = _scrub(data, machine_places(repo))
     return dict(data, id=routes.digest(data))
 
 
@@ -287,7 +291,7 @@ def render(data: dict) -> str:
     )
 
 
-def write(repo: Path, target: Path, html: str) -> Path:
+def write(repo: Path, target: Path, html: str, *, marker: str = MARKER) -> Path:
     """Write the page for this account only. Replace nothing but an earlier report."""
     target = target.expanduser().absolute()
     if target.is_symlink():
@@ -299,7 +303,7 @@ def write(repo: Path, target: Path, html: str) -> Path:
     try:
         if target.exists():
             with target.open("rb") as handle:
-                if handle.read(len(MARKER)) != MARKER.encode():
+                if handle.read(len(marker)) != marker.encode():
                     raise DataError(f"{target.name} is not an earlier report. Choose another file.")
         descriptor, temporary = tempfile.mkstemp(dir=target.parent, prefix=".report-")
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
