@@ -557,7 +557,7 @@ def run(args: argparse.Namespace) -> int:
     ctx["actor"] = ctx["account"] or f"local-{os.getuid()}"
     folder = private_folder(repo, ctx)
     action = args.action
-    if not ctx["current"] and action in ("plan", "start", "resume", "clarify", "review", "propose"):
+    if not ctx["current"] and action in ("plan", "start", "resume", "clarify", "review", "propose", "export"):
         raise DataError("Run tug sync before analysing against a changed team revision.")
     if action in ("status", "history"):
         status(folder, ctx, action == "history")
@@ -565,6 +565,9 @@ def run(args: argparse.Namespace) -> int:
             coordination.show_reviews(ctx)
     elif action == "plan":
         plan_scan(repo, folder, ctx, args)
+    elif action == "export":
+        from tugboat import bootstrap_proposals
+        bootstrap_proposals.export(repo, ctx, folder, args)
     elif action in ("cancel", "preview"):
         key = identifier(args.id)
         attempt = load(folder / f"run-{key}.json")

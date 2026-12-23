@@ -3483,3 +3483,5 @@ refreshes recorded check status, including stale results.
 Export selected stages with `tug visual export --stage implemented --output record.html`.
 Use `tug visual publish --stage implemented` from your terminal to preview a snapshot
 before proposing a team pull request. Repeat `--stage` to include more stages.
+
+See [proposal review](docs/proposals.md) for explicit draft decisions, evidence checks, and separate publication records.
