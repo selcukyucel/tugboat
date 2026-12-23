@@ -128,6 +128,13 @@ class ReportTests(AssessmentFixture):
                      "insertAdjacentHTML", "document.write", "http:", "https:"):
             self.assertNotIn(word, script)
 
+    def test_shared_titles_hold_no_path_of_any_machine(self):
+        self.connect()
+        titles = ("See /Users/someoneelse/project/notes", r"Build from C:\Users\pat\app", f"Copy of {self.app}/a",
+                  "Logs under ~/private", "Read/write order")
+        self.save(*(self.finding(f"note-{n}", title=title, forms=["behaviour"]) for n, title in enumerate(titles)))
+        self.assertEqual([item["shared_title"] for item in self.data()["items"]], ["[redacted]"] * 4 + ["Read/write order"])
+
     def test_writes_only_its_own_private_file(self):
         self.connect()
         self.save(self.finding(forms=["behaviour"]))
@@ -262,6 +269,39 @@ class ApplyReviewTests(AssessmentFixture):
         self.assertIn("Refused cart · The finding or what it was compared with changed", preview)
         self.assertEqual({key: row["choice"] for key, row in self.rows().items()}, {"cart": None, "other": "accept"})
 
+    def test_preview_names_the_proposals_and_approvals_it_would_change(self):
+        cited = dict(kind="code", path="Sources/Cart/Cart.swift", revision="a" * 40, sha256="0" * 64)
+        proposal = dict(
+            key="screens", source="acme/shop-ios", source_revision="a" * 40, observation="Screens repeat.",
+            content="Check the list first.", evidence=[cited], coverage=["Cart"], exceptions=[],
+            confidence_rationale="One module.", owner="alice", resource_kind="skill", destination="skills/screens/SKILL.md",
+            validation="passed", adoption="proposed", enforcement="advisory", inheritance="default")
+        write(self.base / "proposal.json", proposal)
+        store = self.base / "private" / "store.json"
+        self.cmd(f"proposal --store {store} import {self.base / 'proposal.json'}")
+        self.export({"key": "screens", "choice": "accept", "correction": {"owner": "bob"}},
+                    {"key": "cart", "choice": "accept", "correction": {"owner": "bob"}})
+        before = self.snapshot()
+        preview = self.apply(f"--store {store}")
+        self.assertIn("will change and need validation and review again.\n", preview)
+        self.assertNotIn("approval will be removed", preview)
+        self.assertIn("Saving also changes private proposals: 1. Approvals removed: 0.", preview)
+        self.assertEqual(self.snapshot(), before)
+        token = re.search(r"--confirm ([a-f0-9]{64})", preview)[1]
+
+        # An approval granted after the preview is not removed without a new one.
+        state = json.loads(store.read_text())
+        next(iter(state["findings"].values()))["approval"] = {"owner": "alice"}
+        store.write_text(json.dumps(state))
+        self.assertIn("Preview again", self.apply(f"--store {store} --confirm {token}", False))
+        preview = self.apply(f"--store {store}")
+        self.assertIn("Its earlier approval will be removed.", preview)
+        self.assertIn("Approvals removed: 1.", preview)
+        token = re.search(r"--confirm ([a-f0-9]{64})", preview)[1]
+        self.assertIn("The earlier approval no longer applies.", self.apply(f"--store {store} --confirm {token}"))
+        item = next(iter(json.loads(store.read_text())["findings"].values()))
+        self.assertEqual((item["approval"], item["proposal"]["owner"]), (None, "bob"))
+
     def test_edited_text_reaches_the_findings_file(self):
         edited = "Check the list and the empty state first."
         self.export({"key": "screens", "choice": "accept", "content": edited},
@@ -307,21 +347,75 @@ class ProjectHandoffTests(AssessmentFixture):
         self.assertIn("already in effect", item["lock"])
 
 
+# Enough of a document to run the page. It refuses a child that a browser would print as "[object ...]".
+DOCUMENT = """
+const input = JSON.parse(require('fs').readFileSync(0));
+let focused = null;
+class Element {
+  constructor(tagName) { this.tagName = tagName; this.children = []; this.dataset = {}; this.listeners = {}; this.hidden = false; }
+  append(...found) {
+    for (const child of found) {
+      if (typeof child !== "string" && !(child instanceof Element)) throw new Error("Not a node or text: " + String(child));
+      this.children.push(child);
+    }
+  }
+  replaceChildren(...found) { this.children = []; this.append(...found); }
+  addEventListener(name, listener) { this.listeners[name] = listener; }
+  setAttribute(name, value) { if (name === "data-count") this.dataset.count = value; else this[name] = value; }
+  querySelectorAll() { return []; }
+  focus() { focused = this; }
+  fire(name) { this.listeners[name]({ target: this, preventDefault() {} }); }
+}
+const all = (node) => [node, ...node.children.filter((child) => child instanceof Element).flatMap(all)];
+const root = new Element("main");
+global.window = { localStorage: { getItem: () => null, setItem() {}, removeItem() {} } };
+global.document = { createElement: (tag) => new Element(tag), addEventListener() {},
+  getElementById: (id) => id === "app" ? root : { textContent: JSON.stringify(input) } };
+"""
+
+
 @unittest.skipUnless(shutil.which("node"), "requires Node.js")
 class PageLogicTests(AssessmentFixture):
-    """The counts, filters and export of the page, run without a browser."""
+    """The counts, filters, links and export of the page, run without a browser."""
 
-    def node(self, body):
-        program = f"const core = require({json.dumps(str(SCRIPT))});\nconst input = JSON.parse(require('fs').readFileSync(0));\n{body}"
+    def node(self, body, setup="const input = JSON.parse(require('fs').readFileSync(0));"):
+        program = f"{setup}\nconst core = require({json.dumps(str(SCRIPT))});\n{body}"
         done = subprocess.run([shutil.which("node"), "-e", program], input=json.dumps(self.given), capture_output=True,
                               text=True, timeout=30, check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
 
+    def test_every_card_renders_and_links_show_hidden_findings(self):
+        self.connect()
+        self.save(*(self.finding(cites=case["cites"], **case["finding"]) for case in LABELS))
+        self.given = self.data()
+        result = self.node("""
+const nodes = () => all(root);
+for (const details of nodes().filter((n) => n.tagName === "details")) { details.open = true; details.fire("toggle"); }
+const item = input.items.find((entry) => entry.blocked_by.length);
+const card = (key) => nodes().find((n) => n.id === "item-" + key);
+const links = all(card(item.key)).filter((n) => n.tagName === "a");
+const target = card(links[0].children[0]);
+const search = nodes().find((n) => n.type === "search");
+search.value = item.key; search.fire("input");
+const hiddenBefore = target.hidden;
+links[0].fire("click");
+const details = all(target).find((n) => n.tagName === "details");
+process.stdout.write(JSON.stringify({
+  links: links.map((n) => n.children[0]), waits: item.blocked_by, hiddenBefore, hidden: target.hidden, open: details.open,
+  focused: focused === all(details).find((n) => n.tagName === "summary"),
+  message: nodes().find((n) => n.role === "status").textContent,
+}));
+""", DOCUMENT)
+        self.assertEqual(result["links"], result["waits"])
+        self.assertEqual((result["hiddenBefore"], result["hidden"], result["open"], result["focused"]), (True, False, True, True))
+        self.assertEqual(result["message"], f"Cleared the filters to show {result['waits'][0]}.")
+
     def test_counts_filters_and_export_round_trip(self):
         self.connect()
         self.save(*(self.finding(cites=case["cites"], **case["finding"]) for case in LABELS),
-                  self.finding("screens", title="Screen steps", forms=["procedure"], content="Check the list."))
+                  self.finding("screens", title="Screen steps", forms=["procedure"], content="Check the list."),
+                  self.finding("elsewhere", title="Copy from /Users/someoneelse/app", forms=["behaviour"]))
         data = self.data()
         self.given = data
         result = self.node("""
@@ -360,7 +454,8 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(result["kept"], "Check the list twice.")
         self.assertEqual(result["restored"]["drafts"]["screens"]["content"], "Check the list twice.")
         self.assertEqual(result["changed"], {"drafts": {}, "skipped": ["screens"]})
-        for hidden in ("Sources/", "Check the list", "Checked", "application maintainer"):
+        self.assertIn("- elsewhere · [redacted] · ", result["summary"])
+        for hidden in ("Sources/", "/Users/someoneelse", "Check the list", "Checked", "application maintainer"):
             self.assertNotIn(hidden, result["summary"])
 
         # The exported file is what the CLI accepts.

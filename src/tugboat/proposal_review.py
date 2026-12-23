@@ -209,18 +209,31 @@ def peek(path):
     path = path or default_store()
     return _read(private_store(path)) if path.exists() or path.is_symlink() else empty()
 
+def _correction(state, source, key, changes):
+    """The exported proposal that a correction replaces, with its new version. None if nothing changes."""
+    identifier = digest([source, key])[:24]
+    item = state['findings'].get(identifier)
+    if not item or all(item['proposal'][name] == value for name, value in changes.items()):
+        return None
+    return identifier, item, validate({**item['proposal'], **changes, 'validation': 'unverified'})
+
+def planned_revision(path, source, key, changes):
+    """What `revise` would do, without writing. Returns the ID and whether an approval would be dropped, or None."""
+    found = _correction(peek(path), source, key, changes) if changes else None
+    return (found[0], found[1]['approval'] is not None) if found else None
+
 def revise(path, source, key, changes):
     """Correct an exported finding. Returns its ID and whether an approval was dropped, or None if nothing changed."""
     path = path or default_store()
     if not changes or not path.exists():
         return None
     with opened(path) as (store, state):
-        identifier = digest([source, key])[:24]
-        item = state['findings'].get(identifier)
-        if not item or all(item['proposal'][name] == value for name, value in changes.items()):
+        found = _correction(state, source, key, changes)
+        if not found:
             return None
+        identifier, item, proposal = found
         approved = item['approval'] is not None
-        put(state, validate({**item['proposal'], **changes, 'validation': 'unverified'}))
+        put(state, proposal)
         save(store, state)
         return identifier, approved
 
