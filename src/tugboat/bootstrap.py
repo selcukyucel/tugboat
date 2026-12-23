@@ -780,6 +780,9 @@ def run(args: argparse.Namespace) -> int:
     if action == "report":
         from tugboat import assessment
         return assessment.run(repo, args)
+    if action == "gaps":
+        from tugboat import gaps
+        return gaps.run(repo, args)
     if action == "apply-review":
         from tugboat import assessment_review
         return assessment_review.run(repo, args)

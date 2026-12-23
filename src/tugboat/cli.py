@@ -2466,6 +2466,12 @@ def _configure_bootstrap(parser: argparse.ArgumentParser) -> None:
     apply.add_argument("--review", type=Path, metavar="FILE", required=True, help="choices exported from the report")
     apply.add_argument("--confirm", metavar="DIGEST", help="save the previewed choices")
 
+    from tugboat import gaps
+
+    gaps.configure(actions.add_parser(
+        "gaps", help="say what guidance is missing or stale, without changing anything",
+        description="Read the declared, locked and installed guidance and the committed tree. Each finding names "
+        "its evidence, who decides and the next step. Nothing is fetched, published or adopted."))
     plan = actions.add_parser("plan", help="inspect the committed tree and save a local plan")
     refresh = actions.add_parser("refresh", help="preview changes since the last accepted assessment")
     for command in (plan, refresh):
