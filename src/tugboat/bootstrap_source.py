@@ -9,6 +9,7 @@ import selectors
 import subprocess
 import time
 from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 
 from tugboat import (
@@ -84,7 +85,10 @@ def read(repo: Path, *args: str, limit: int = MAX_TREE) -> bytes:
 def revision(repo: Path, value: str) -> str:
     if value != "HEAD" and not re.fullmatch("[a-fA-F0-9]{7,64}", value):
         raise DataError("Select HEAD or a commit hash of at least seven characters.")
-    return read(repo, "rev-parse", "--verify", value + "^{commit}", limit=128).decode("ascii").strip()
+    try:
+        return read(repo, "rev-parse", "--verify", value + "^{commit}", limit=128).decode("ascii").strip()
+    except DataError as error:
+        raise DataError("No readable commit was selected. Commit eligible source files, then run tug bootstrap plan.") from error
 
 
 def clean_path(path: str) -> bool:
@@ -123,10 +127,36 @@ def module(path: str, roots: set[str]) -> str:
     return parts[0] if parts else "(root)"
 
 
+def ignored(repo: Path, names: list[str]) -> set[str]:
+    """Apply current exclusions to snapshot paths, including paths absent from the index."""
+    if not names:
+        return set()
+    raw = b"\0".join(name.encode() for name in names) + b"\0"
+    if len(raw) > MAX_TREE:
+        raise DataError("Too many paths for exclusion checks. Select a narrower --path.")
+    try:
+        result = subprocess.run(["git", "-c", "core.fsmonitor=false", "check-ignore", "--no-index", "--stdin", "-z"],
+                                cwd=repo, env=dict(gitrun.git_environment(), GIT_ALLOW_PROTOCOL="", GIT_NO_LAZY_FETCH="1"),
+                                input=raw, capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise DataError("Cannot check local exclusions. Repair Git exclusions before planning.") from error
+    if result.returncode not in (0, 1) or len(result.stdout) > MAX_TREE:
+        raise DataError("Cannot check local exclusions. Repair Git exclusions before planning.")
+    return set(result.stdout.decode("utf-8", "replace").split("\0")) - {""}
+
+
+def exclusions(repo: Path, commit: str, scope: str) -> str:
+    return digest(sorted(ignored(repo, [name for name, *_ in tree(repo, commit, scope)])))
+
+
 def inventory(repo: Path, commit: str, scope: str) -> tuple[list[dict], Counter]:
     files, roots, excluded = [], set(), Counter()
-    for name, mode, blob, size in tree(repo, commit, scope):
-        if mode not in ("100644", "100755"):
+    entries = list(tree(repo, commit, scope))
+    omitted = ignored(repo, [entry[0] for entry in entries])
+    for name, mode, blob, size in entries:
+        if name in omitted:
+            excluded["ignored path"] += 1
+        elif mode not in ("100644", "100755"):
             excluded["link or submodule"] += 1
         elif "\ufffd" in name or not clean_path(name):
             excluded["restricted, generated or unsupported path"] += 1
@@ -140,7 +170,7 @@ def inventory(repo: Path, commit: str, scope: str) -> tuple[list[dict], Counter]
             else:
                 files.append(dict(path=name, blob=blob, size=size))
     if not files:
-        raise DataError("No eligible source files in this snapshot and scope.")
+        raise DataError("No eligible source files in this snapshot and scope. Commit source files or select another --path.")
     for file in files:
         file["module"] = module(file["path"], roots)
     return sorted(files, key=lambda f: (f["module"], f["path"])), excluded
@@ -161,10 +191,51 @@ def source(repo: Path, blob: str) -> tuple[str, str]:
     return text, ""
 
 
+def local_context(repo: Path) -> dict:
+    """Validate installed inputs before deciding that no shared policy applies."""
+    from tugboat import apprepo, layers, layersync, resolution, syncgate
+
+    incomplete = syncgate.problem(repo)
+    if incomplete:
+        raise DataError(f"{incomplete['reason']} Run tug sync before Bootstrap.")
+    if apprepo.has_layered_config(repo):
+        result, _ = layersync.active(repo)
+        if result.document["sources"]:
+            raise DataError("Shared layers apply. Use the approved chat discovery workflow; private mode cannot bypass shared policy.")
+        snapshot = result.snapshot
+        configuration = result.document
+    else:
+        # A damaged or deleted legacy state must not become an ungoverned scan.
+        markers = (repo / ".tugboat/state.json", teamcopy.copy_path(repo), repo / layersync.MANIFEST,
+                   repo / apprepo.PROJECT)
+        if any(os.path.lexists(path) for path in markers):
+            raise DataError("Existing Tugboat inputs need repair. Run tug init --resume or restore the Team configuration.")
+        snapshot = resolution.resolve((layers.core(),), platform="general", repo=None)
+        configuration = [asdict(definition.item) for definition in snapshot.effective]
+    guide = dict(notes=[], decisions=[], rules=[], policy=False, register={}, problems=0)
+    for definition in snapshot.effective:
+        item = definition.item
+        if item.kind == "rule" and item.status == "adopted":
+            text = item.content if definition.role == layers.Role.CORE else parse_json(item.content)[1]
+            guide["rules"].append(dict(id=item.id, text=text, mode=item.mode))
+        elif item.kind in ("knowledge", "decision"):
+            fields, body = parse_json(item.content)
+            validate = formats.validate_note if item.kind == "knowledge" else formats.validate_decision
+            value = validate(fields, body)
+            if item.kind == "knowledge" or value["status"] == "accepted":
+                guide["notes" if item.kind == "knowledge" else "decisions"].append(value)
+    checkout = str(repo.resolve())
+    return dict(local=True, checkout=checkout, team="private", app=repo.name, actor=f"local-{os.getuid()}",
+                account=None, revision=digest(configuration), current=True, guide=guide)
+
+
 def context(repo: Path) -> dict:
+    from tugboat import apprepo
+    if apprepo.has_layered_config(repo):
+        return local_context(repo)
     state = teamcopy.read_state(repo)
     if not state:
-        raise DataError("Run tug init in this app checkout first.")
+        return local_context(repo)
     address = parse_team_repo_address(state["team_repo"])
     remote = detect.remote_address(repo)
     if not remote or remote.host != address.host:
@@ -182,6 +253,8 @@ def context(repo: Path) -> dict:
 
 def guidance(ctx: dict, *, include_notes: bool = True) -> dict:
     """Use the fetched team commit, never uncommitted settings or app instructions."""
+    if ctx.get("local"):
+        return ctx["guide"]
     current = dict(notes=[], decisions=[], rules=[], policy=False, register={}, problems=0)
     for path, mode, blob, size in tree(ctx["clone"], ctx["revision"]):
         if path.rsplit("/", 1)[-1] == "README.md":

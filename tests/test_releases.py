@@ -270,7 +270,9 @@ class VersionInTheReportTests(InitCase):
         self.assertIn("Update it with `tug update`. Until then Tugboat opens no pull request in the team repo and publishes no task record.", out.splitlines()[0])
         self.assertIn("Copy in this repo: refreshed", out)  # it still syncs
         text = json.loads(hook.session_start(json.dumps({"cwd": os.fspath(self.ios)})))["additionalContext"]
-        self.assertEqual(text.splitlines()[1][:27], "This project needs tug 99.0")
+        warning = out.splitlines()[0]
+        self.assertIn(warning, text)
+        self.assertLess(text.index(warning), text.index("Team repo:"))
 
     def test_a_proposal_that_is_not_merged_cannot_lower_the_minimum(self):
         self.minimum("99.0.0")

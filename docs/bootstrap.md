@@ -5,6 +5,56 @@ The [chat skill](../README.md#ask-the-coding-agent-in-chat) uses the current age
 It uses a [report template](../src/tugboat/skills/tug-bootstrap/assets/report.md) adapted from [North Starr](https://github.com/selcukyucel/north-starr/blob/main/skills/bootstrap/SKILL.md).
 Ask **How does bootstrap work?** for help without a scan.
 
+## Private discovery before Team setup
+
+The Terminal scanner supports Core alone and Core with Project, including checkouts without an origin remote.
+A checkout without Tugboat setup can also use the installed Core scanner.
+Commit eligible source files before planning. An empty repository cannot supply evidence.
+
+1. Run `tug bootstrap plan --path Sources/Cart --preview` with your module path.
+2. Check the commit, exclusions and private storage location.
+3. Run the same command without `--preview` to save the plan.
+4. Run the printed `tug bootstrap start PLAN` command in Terminal.
+5. Confirm your authority to inspect the snapshot.
+6. Run the printed `tug bootstrap preview RUN` command to inspect citations.
+
+Preview changes no files. The default scan needs no model, network, tracker, signer or Team account.
+Plans, packet checkpoints and drafts remain in private storage outside the checkout under `TUG_HOME/bootstrap/`.
+The plan reports that location before collection. Raw source text does not enter stored evidence.
+Tracked ignored paths, restricted paths, links, generated files and sensitive content remain excluded.
+Content screening follows metadata screening when the scan starts.
+
+Use `--limit 1` with `start` to pause after one packet.
+Run `tug bootstrap resume RUN` to continue unchanged inputs.
+Run `tug bootstrap status` to find the run ID after interruption.
+Run `tug bootstrap cancel RUN` to stop further packets.
+Run `tug bootstrap discard RUN` to delete an attempt after confirmation.
+The scanner writes each checkpoint atomically. A failed write cannot install partial packet evidence.
+
+Private plans bind the checkout, selected revision, scope, configuration, exclusions and analyser.
+A changed input requires a new plan. `HEAD` plans also become stale after a new commit.
+An explicit commit hash remains pinned when other commits appear.
+Completed private drafts remain evidence for inspection. They do not establish policy or accepted shared history.
+Inspect the cited lines before a separate layer-authoring task.
+
+Connecting a Team never uploads private evidence or converts it into shared history.
+Private runs cannot create claims, review Team notes, publish proposals or use remote history.
+Optional model analysis requires a separate registered Team workflow and explicit model approval.
+Existing Team installations retain their scanner, claims, review and publication checks.
+Shared layered installations use approved chat discovery. Missing, damaged or expired shared inputs block private fallback.
+
+## Host boundaries
+
+The Terminal scanner remains under maintainer control across all four coding hosts.
+Codex loads chat skills from `.agents/skills/`. Claude Code and both Copilot hosts use `.claude/skills/`.
+Their instructions direct chat requests to `tug-bootstrap`, independently of private scanner records.
+The shared command guard refuses scanner commands from agent tools when its hooks run.
+Codex command checks require trusted full hooks. Claude Code requires enabled hooks.
+Copilot CLI and Copilot in VS Code require trusted hooks; Claude Code permission rules do not govern them.
+Team policy, tool approval and local hook trust remain separate checks.
+Use the approved chat workflow when Terminal scanning is unavailable.
+Unsafe chat destinations keep guide output in chat, under the existing skill rules.
+
 ## Check chat access
 
 Before discovery, the skill runs `tug guide-access --surface HOST`.

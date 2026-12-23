@@ -90,8 +90,8 @@ class CodexHooks(Commands, StartCase):
         for text in (context, setup_check(), self.cli("status"), (self.ios / ".claude/rules/tugboat.md").read_text()):
             self.assertIn("lists Codex as an approved agent tool", text)
             self.assertNotIn("Codex is not approved", text)
-        self.assertIn(".claude/skills/tug-bootstrap/SKILL.md", context)
-        self.assertTrue((self.ios / ".claude/skills/tug-bootstrap/assets/report.md").is_file())
+        self.assertIn(".agents/skills/tug-bootstrap/SKILL.md", context)
+        self.assertTrue((self.ios / ".agents/skills/tug-bootstrap/assets/report.md").is_file())
         self.assertEqual(before, self.file.read_bytes())
         result = appsync.run(self.ios, self.address)
         offline = appsync.render(result._replace(sync=result.sync._replace(ok=False, error="offline")))

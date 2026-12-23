@@ -111,6 +111,8 @@ def window(repo: Path, plan: dict) -> str:
 
 def records(ctx: dict) -> list[dict]:
     """Read the additions on the first-parent chain, including squash and ordinary merges."""
+    if ctx.get("local"):
+        return []
     clone, rev, app = ctx["clone"], ctx["revision"], ctx["app"]
     prefix = folder(app)
     log = source.read(clone, "log", "--first-parent", "--diff-merges=first-parent", "--no-renames",
@@ -148,7 +150,7 @@ def records(ctx: dict) -> list[dict]:
 
 def show(ctx: dict, rows: list[dict], *, detail: bool = False) -> None:
     if not rows:
-        print("No accepted team bootstrap history for this app.")
+        print("Private runs have no shared history." if ctx.get("local") else "No accepted team bootstrap history for this app.")
         return
     latest = {r["scope"]: r for r in rows}
     for row in rows if detail else latest.values():
@@ -164,6 +166,8 @@ def show(ctx: dict, rows: list[dict], *, detail: bool = False) -> None:
 
 
 def proposal(repo: Path, ctx: dict, plan: dict, run: dict, files: list[dict], keys: list[str]) -> tuple[str, bytes]:
+    if ctx.get("local") or plan.get("local"):
+        raise DataError("Private evidence cannot enter shared history. Create a separate Team plan after setup.")
     rows = records(ctx)
     if plan.get("sequence") != len(rows) + 1:
         raise DataError("The shared baseline changed. Run tug sync and make a new plan.")
